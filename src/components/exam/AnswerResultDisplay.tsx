@@ -1,0 +1,496 @@
+"use client";
+
+import "katex/dist/katex.min.css";
+import { Check, FileText, Minus, X } from "lucide-react";
+import { renderLatexHtml } from "@/lib/latex";
+import type { QuestionType } from "@/lib/types/exam";
+
+export interface AnswerResultDisplayProps {
+  type: QuestionType | string;
+  options?: unknown;
+  studentAnswer: unknown;
+  correctAnswer?: unknown;
+  /** Whether to show expected/correct answer comparison (default true when correctAnswer is defined). */
+  showCorrectAnswer?: boolean;
+  /** Slightly denser spacing for side-drawer views. */
+  compact?: boolean;
+}
+
+interface OptionLike {
+  key: string;
+  html: string;
+  isTrue?: boolean;
+}
+
+interface EssayFileLike {
+  fileName: string;
+  url: string;
+}
+
+const MATH_SPLIT_REGEX =
+  /((?<!\\)\$\$[\s\S]+?\$\$|(?<!\\)\$(?!\$)(?:\\.|[^$\\\n])+?\$)/g;
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Escapes HTML outside math delimiters while rendering `$...$` / `$$...$$`
+ * via KaTeX. Safe for plain-text student answers and short-answer chips.
+ */
+function renderPlainTextWithLatex(text: string): string {
+  if (!text) return "";
+  if (text.includes('class="katex"') || text.includes("class='katex'")) {
+    return text;
+  }
+
+  const parts = text.split(MATH_SPLIT_REGEX);
+  return parts
+    .map((part) => {
+      if (!part) return "";
+      if (part.startsWith("$")) {
+        return renderLatexHtml(part);
+      }
+      return escapeHtml(part).replace(/\n/g, "<br />");
+    })
+    .join("");
+}
+
+function parseOptionItems(options: unknown): OptionLike[] {
+  if (!Array.isArray(options)) return [];
+  const out: OptionLike[] = [];
+  for (const item of options) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const key = typeof rec.key === "string" ? rec.key.trim() : "";
+    if (!key) continue;
+    const html = typeof rec.html === "string" ? rec.html : "";
+    const isTrue = typeof rec.isTrue === "boolean" ? rec.isTrue : undefined;
+    out.push({ key, html, isTrue });
+  }
+  return out;
+}
+
+function extractMcqKey(raw: unknown): string {
+  if (typeof raw === "string") return raw.trim().toUpperCase();
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const obj = raw as Record<string, unknown>;
+    const candidate = obj.selected ?? obj.key ?? obj.answer ?? "";
+    return typeof candidate === "string" || typeof candidate === "number"
+      ? String(candidate).trim().toUpperCase()
+      : "";
+  }
+  return "";
+}
+
+function extractTrueFalseMap(raw: unknown): Record<string, boolean> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const obj = raw as Record<string, unknown>;
+  const target =
+    obj.answers && typeof obj.answers === "object" && !Array.isArray(obj.answers)
+      ? (obj.answers as Record<string, unknown>)
+      : obj;
+
+  const out: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(target)) {
+    if (typeof v === "boolean") {
+      out[k.trim().toLowerCase()] = v;
+    }
+  }
+  return out;
+}
+
+function resolveExpectedTrueFalse(
+  correctAnswer: unknown,
+  options: OptionLike[]
+): Record<string, boolean> {
+  const fromCorrect = extractTrueFalseMap(correctAnswer);
+  if (Object.keys(fromCorrect).length > 0) return fromCorrect;
+
+  const fromOptions: Record<string, boolean> = {};
+  for (const opt of options) {
+    if (typeof opt.isTrue === "boolean") {
+      fromOptions[opt.key.toLowerCase()] = opt.isTrue;
+    }
+  }
+  return fromOptions;
+}
+
+function extractShortAnswerText(raw: unknown): string {
+  if (raw === null || raw === undefined) return "";
+  if (typeof raw === "string") return raw;
+  if (typeof raw === "number" || typeof raw === "boolean") return String(raw);
+  if (typeof raw === "object" && !Array.isArray(raw)) {
+    const rec = raw as Record<string, unknown>;
+    if (typeof rec.text === "string" || typeof rec.text === "number") {
+      return String(rec.text);
+    }
+    if (typeof rec.answer === "string" || typeof rec.answer === "number") {
+      return String(rec.answer);
+    }
+  }
+  return "";
+}
+
+function extractShortAnswerVariants(raw: unknown): string[] {
+  if (raw === null || raw === undefined) return [];
+  if (Array.isArray(raw)) {
+    return raw.map((v) => String(v).trim()).filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+      try {
+        const parsed = JSON.parse(trimmed) as unknown;
+        if (Array.isArray(parsed)) {
+          return parsed.map((v) => String(v).trim()).filter(Boolean);
+        }
+      } catch {
+        // fall through to plain string / pipe-delimited parsing
+      }
+    }
+    if (trimmed.includes("|")) {
+      return trimmed
+        .split("|")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    return [trimmed];
+  }
+  if (typeof raw === "number") return [String(raw)];
+  return [];
+}
+
+function extractEssayPayload(raw: unknown): {
+  text: string;
+  files: EssayFileLike[];
+} {
+  if (raw === null || raw === undefined) return { text: "", files: [] };
+  if (typeof raw === "string") return { text: raw, files: [] };
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    return { text: "", files: [] };
+  }
+
+  const rec = raw as Record<string, unknown>;
+  const text = typeof rec.text === "string" ? rec.text : "";
+  const rawFiles = Array.isArray(rec.files) ? rec.files : [];
+  const files: EssayFileLike[] = [];
+
+  for (const item of rawFiles) {
+    if (!item || typeof item !== "object") continue;
+    const f = item as Record<string, unknown>;
+    const fileName =
+      typeof f.fileName === "string" && f.fileName.trim()
+        ? f.fileName.trim()
+        : typeof f.name === "string" && f.name.trim()
+          ? f.name.trim()
+          : "Tệp đính kèm";
+    const url =
+      typeof f.url === "string" && f.url.trim()
+        ? f.url.trim()
+        : typeof f.key === "string" && f.key.trim()
+          ? `/api/files/${f.key.split("/").map(encodeURIComponent).join("/")}`
+          : "";
+    if (url) {
+      files.push({ fileName, url });
+    }
+  }
+
+  return { text, files };
+}
+
+function LatexText({
+  text,
+  className = "",
+}: {
+  text: string;
+  className?: string;
+}) {
+  if (text.includes("$") || text.includes('class="katex"')) {
+    return (
+      <span
+        className={className}
+        dangerouslySetInnerHTML={{ __html: renderPlainTextWithLatex(text) }}
+      />
+    );
+  }
+  return <span className={className}>{text}</span>;
+}
+
+export function AnswerResultDisplay({
+  type,
+  options,
+  studentAnswer,
+  correctAnswer,
+  showCorrectAnswer,
+  compact = false,
+}: AnswerResultDisplayProps) {
+  const canShowExpected = showCorrectAnswer ?? correctAnswer !== undefined;
+  const parsedOptions = parseOptionItems(options);
+  const padClass = compact ? "p-2.5 text-xs" : "p-3 text-xs sm:text-sm";
+
+  if (type === "MCQ") {
+    const optionMap = new Map(
+      parsedOptions.map((o) => [o.key.toUpperCase(), o.html])
+    );
+    const chosenKey = extractMcqKey(studentAnswer);
+    const expectedKey = canShowExpected ? extractMcqKey(correctAnswer) : "";
+    const chosenHtml = chosenKey ? optionMap.get(chosenKey) ?? "" : "";
+    const expectedHtml = expectedKey ? optionMap.get(expectedKey) ?? "" : "";
+    const hasComparison = Boolean(expectedKey);
+    const isMatch = hasComparison && chosenKey === expectedKey;
+
+    return (
+      <div className={`mt-3 grid gap-2 rounded-lg bg-slate-50 ${padClass} ${hasComparison ? "sm:grid-cols-2" : ""}`}>
+        <div className="min-w-0">
+          <div className="mb-1 font-semibold text-slate-600">Bài làm:</div>
+          {chosenKey ? (
+            <div className="flex items-start gap-2">
+              <span
+                className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border px-1.5 font-bold ${
+                  hasComparison
+                    ? isMatch
+                      ? "border-emerald-300 bg-emerald-100 text-emerald-800"
+                      : "border-rose-300 bg-rose-100 text-rose-800"
+                    : "border-blue-300 bg-blue-100 text-blue-800"
+                }`}
+              >
+                {chosenKey}
+              </span>
+              {chosenHtml.trim() && chosenHtml.trim() !== chosenKey && (
+                <div
+                  className="min-w-0 flex-1 leading-relaxed text-slate-800 [&_p]:m-0 [&_p]:inline"
+                  dangerouslySetInnerHTML={{ __html: renderLatexHtml(chosenHtml) }}
+                />
+              )}
+            </div>
+          ) : (
+            <span className="italic text-slate-400">Chưa trả lời</span>
+          )}
+        </div>
+
+        {hasComparison && (
+          <div className="min-w-0">
+            <div className="mb-1 font-semibold text-emerald-700">Đáp án đúng:</div>
+            <div className="flex items-start gap-2">
+              <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border border-emerald-300 bg-emerald-100 px-1.5 font-bold text-emerald-800">
+                {expectedKey}
+              </span>
+              {expectedHtml.trim() && expectedHtml.trim() !== expectedKey && (
+                <div
+                  className="min-w-0 flex-1 leading-relaxed text-emerald-900 [&_p]:m-0 [&_p]:inline"
+                  dangerouslySetInnerHTML={{ __html: renderLatexHtml(expectedHtml) }}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (type === "TRUE_FALSE") {
+    const studentMap = extractTrueFalseMap(studentAnswer);
+    const expectedMap = canShowExpected
+      ? resolveExpectedTrueFalse(correctAnswer, parsedOptions)
+      : {};
+    const hasExpected = Object.keys(expectedMap).length > 0;
+
+    const subItems: Array<{ key: string; html: string }> =
+      parsedOptions.length > 0
+        ? parsedOptions.map((o) => ({ key: o.key, html: o.html }))
+        : Array.from(
+            new Set([
+              ...Object.keys(expectedMap),
+              ...Object.keys(studentMap),
+              ...(Object.keys(expectedMap).length === 0 &&
+              Object.keys(studentMap).length === 0
+                ? ["a", "b", "c", "d"]
+                : []),
+            ])
+          ).map((k) => ({ key: k, html: "" }));
+
+    return (
+      <div className={`mt-3 space-y-1.5 rounded-lg bg-slate-50 ${padClass}`}>
+        {subItems.map((sub) => {
+          const normKey = sub.key.toLowerCase();
+          const studentChoice = studentMap[normKey];
+          const expectedChoice = hasExpected ? expectedMap[normKey] : undefined;
+          const hasRightWrong = typeof expectedChoice === "boolean";
+          const isSubCorrect =
+            hasRightWrong &&
+            typeof studentChoice === "boolean" &&
+            studentChoice === expectedChoice;
+          const isSubWrong =
+            hasRightWrong &&
+            typeof studentChoice === "boolean" &&
+            studentChoice !== expectedChoice;
+
+          const studentLabel =
+            studentChoice === true
+              ? "Đúng"
+              : studentChoice === false
+                ? "Sai"
+                : "Chưa chọn";
+
+          const studentBadgeCls = isSubCorrect
+            ? "border-emerald-300 bg-emerald-100 text-emerald-800"
+            : isSubWrong
+              ? "border-rose-300 bg-rose-100 text-rose-800"
+              : studentChoice === true
+                ? "border-blue-200 bg-blue-50 text-blue-800"
+                : studentChoice === false
+                  ? "border-slate-300 bg-slate-100 text-slate-700"
+                  : "border-slate-200 bg-white text-slate-400";
+
+          return (
+            <div
+              key={sub.key}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200/80 bg-white px-2.5 py-1.5"
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-1.5">
+                <span className="shrink-0 font-semibold text-slate-700">
+                  {sub.key})
+                </span>
+                {sub.html.trim() ? (
+                  <div
+                    className="min-w-0 flex-1 leading-relaxed text-slate-800 [&_p]:m-0 [&_p]:inline"
+                    dangerouslySetInnerHTML={{ __html: renderLatexHtml(sub.html) }}
+                  />
+                ) : (
+                  <span className="text-slate-500">Ý {sub.key}</span>
+                )}
+              </div>
+
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${studentBadgeCls}`}
+                >
+                  {isSubCorrect && <Check className="h-3 w-3" />}
+                  {isSubWrong && <X className="h-3 w-3" />}
+                  {studentChoice === undefined && <Minus className="h-3 w-3" />}
+                  {studentLabel}
+                </span>
+
+                {hasRightWrong && (
+                  <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                    Đáp án: {expectedChoice ? "Đúng" : "Sai"}
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (type === "ESSAY") {
+    const { text, files } = extractEssayPayload(studentAnswer);
+    const expectedVariants = canShowExpected
+      ? extractShortAnswerVariants(correctAnswer)
+      : [];
+    const hasContent = Boolean(text.trim() || files.length > 0);
+
+    return (
+      <div className={`mt-3 space-y-2.5 rounded-lg bg-slate-50 ${padClass}`}>
+        <div>
+          <div className="mb-1 font-semibold text-slate-600">Bài làm tự luận:</div>
+          {!hasContent ? (
+            <span className="italic text-slate-400">Chưa trả lời</span>
+          ) : (
+            <div className="space-y-2">
+              {text.trim() && (
+                <div className="rounded-md border border-slate-200 bg-white px-3 py-2 leading-relaxed whitespace-pre-wrap text-slate-800">
+                  <LatexText text={text} />
+                </div>
+              )}
+              {files.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {files.map((file, idx) => (
+                    <a
+                      key={`${file.url}-${idx}`}
+                      href={file.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                    >
+                      <FileText className="h-3.5 w-3.5 shrink-0" />
+                      <span className="max-w-[220px] truncate">{file.fileName}</span>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {expectedVariants.length > 0 && (
+          <div>
+            <div className="mb-1 font-semibold text-emerald-700">
+              Gợi ý / Đáp án:
+            </div>
+            <div className="rounded-md border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-emerald-900">
+              {expectedVariants.map((v, i) => (
+                <div key={i}>
+                  <LatexText text={v} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // SHORT_ANSWER and any fallback text-based question type
+  const studentText = extractShortAnswerText(studentAnswer);
+  const acceptedVariants = canShowExpected
+    ? extractShortAnswerVariants(correctAnswer)
+    : [];
+
+  return (
+    <div
+      className={`mt-3 grid gap-2 rounded-lg bg-slate-50 ${padClass} ${
+        acceptedVariants.length > 0 ? "sm:grid-cols-2" : ""
+      }`}
+    >
+      <div className="min-w-0">
+        <div className="mb-1 font-semibold text-slate-600">Bài làm:</div>
+        {studentText.trim() ? (
+          <div className="inline-flex max-w-full items-center rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-900">
+            <LatexText text={studentText} />
+          </div>
+        ) : (
+          <span className="italic text-slate-400">Chưa trả lời</span>
+        )}
+      </div>
+
+      {acceptedVariants.length > 0 && (
+        <div className="min-w-0">
+          <div className="mb-1 font-semibold text-emerald-700">
+            Đáp án chấp nhận:
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {acceptedVariants.map((variant, idx) => (
+              <span
+                key={`${variant}-${idx}`}
+                className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800"
+              >
+                <LatexText text={variant} />
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default AnswerResultDisplay;

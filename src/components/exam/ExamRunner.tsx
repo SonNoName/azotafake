@@ -2,12 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import katex from "katex";
 import "katex/dist/katex.min.css";
 import {
   AlertCircle,
   Ban,
-  CheckCircle2,
   Clock,
   FileText,
   Flag,
@@ -16,9 +14,11 @@ import {
   ShieldCheck,
   WifiOff,
 } from "lucide-react";
+import { AttemptResultView } from "@/components/exam/AttemptResultView";
 import MathSymbolPad from "@/components/exam/MathSymbolPad";
 import SupervisionGuard from "@/components/exam/SupervisionGuard";
 import type { VisibleAttemptResult } from "@/lib/exam-visibility";
+import { renderLatexHtml } from "@/lib/latex";
 import type { McqOptionItem, TrueFalseSubItem } from "@/lib/types/exam";
 
 export interface RunnerSection {
@@ -64,29 +64,6 @@ export interface RunnerStartPayload {
 export interface ExamRunnerProps {
   initialData: RunnerStartPayload;
   onExitToLobby?: () => void;
-}
-
-function renderLatexHtml(rawHtml: string): string {
-  if (!rawHtml) return "";
-  if (rawHtml.includes('class="katex"')) return rawHtml;
-
-  let out = rawHtml.replace(/\$\$([\s\S]+?)\$\$/g, (_m, tex: string) => {
-    try {
-      return katex.renderToString(tex.trim(), { displayMode: true, throwOnError: false });
-    } catch {
-      return `$$${tex}$$`;
-    }
-  });
-
-  out = out.replace(/(?<!\\)\$([^$\n]+?)\$/g, (_m, tex: string) => {
-    try {
-      return katex.renderToString(tex.trim(), { displayMode: false, throwOnError: false });
-    } catch {
-      return `$${tex}$`;
-    }
-  });
-
-  return out;
 }
 
 function isQuestionAnswered(q: RunnerQuestion, val: unknown): boolean {
@@ -417,142 +394,22 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
   // Render Post-Submit Result View
   if (result) {
     return (
-      <div className="mx-auto max-w-4xl space-y-6 py-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
-                <CheckCircle2 className="h-4 w-4" />
-                Đã nộp bài thành công
-              </div>
-              <h1 className="mt-2 text-xl font-bold text-slate-900">
-                {initialData.exam.title}
-              </h1>
-              <p className="mt-1 text-sm text-slate-600">
-                Mã đề: <span className="font-semibold">{result.examCode}</span> · Lần thi #{result.attemptNumber} · Vi phạm giám sát: {result.violationCount}
-              </p>
-            </div>
-
-            {result.canViewScore ? (
-              <div className="rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-center">
-                <div className="text-xs font-medium text-blue-700">Điểm số</div>
-                <div className="text-3xl font-bold text-blue-700">
-                  {result.totalScore !== null
-                    ? `${result.totalScore} / ${result.maxPoints}`
-                    : result.autoScore !== null
-                      ? `${result.autoScore} / ${result.maxPoints}`
-                      : "Đã nộp"}
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-                {result.scoreHiddenReason || "Điểm đang được ẩn theo cài đặt của giáo viên."}
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-            {onExitToLobby && (
-              <button
-                type="button"
-                onClick={onExitToLobby}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Quay lại trang đề thi
-              </button>
-            )}
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-            >
-              <Home className="h-4 w-4" />
-              Về trang chủ
-            </Link>
-          </div>
+      <div className="mx-auto max-w-4xl space-y-4 py-4">
+        <AttemptResultView
+          result={result}
+          examTitle={initialData.exam.title}
+          onRetry={onExitToLobby}
+          retryLabel="Quay lại trang đề thi"
+        />
+        <div className="flex justify-end">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            <Home className="h-4 w-4" />
+            Về trang chủ
+          </Link>
         </div>
-
-        {!result.canViewAnswers ? (
-          <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600 shadow-sm">
-            {result.answerHiddenReason || "Đáp án chi tiết hiện chưa được mở."}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {result.hiddenWrongCount > 0 && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
-                Đã ẩn {result.hiddenWrongCount} câu trả lời sai theo cấu hình bài thi.
-              </div>
-            )}
-            {result.questions.map((q, idx) => (
-              <div
-                key={q.id}
-                className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-              >
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-slate-900">
-                    Câu {idx + 1} ({q.points} điểm)
-                  </span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                      q.isCorrect === true
-                        ? "bg-emerald-100 text-emerald-700"
-                        : q.isCorrect === false
-                          ? "bg-red-100 text-red-700"
-                          : "bg-slate-100 text-slate-700"
-                    }`}
-                  >
-                    {q.pointsEarned !== null
-                      ? `${q.pointsEarned}/${q.points} đ`
-                      : "Chờ chấm"}
-                  </span>
-                </div>
-                {q.promptHtml && (
-                  <div
-                    className="prose prose-sm max-w-none text-slate-800"
-                    dangerouslySetInnerHTML={{ __html: renderLatexHtml(q.promptHtml) }}
-                  />
-                )}
-                <div className="mt-3 grid gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-700 sm:grid-cols-2">
-                  <div>
-                    <span className="font-semibold">Bài làm: </span>
-                    <span>
-                      {q.studentAnswer !== null && q.studentAnswer !== undefined
-                        ? typeof q.studentAnswer === "string"
-                          ? q.studentAnswer
-                          : JSON.stringify(q.studentAnswer)
-                        : "Chưa trả lời"}
-                    </span>
-                  </div>
-                  {q.correctAnswer !== undefined && (
-                    <div>
-                      <span className="font-semibold text-emerald-700">Đáp án đúng: </span>
-                      <span className="font-medium text-emerald-800">
-                        {typeof q.correctAnswer === "string"
-                          ? q.correctAnswer
-                          : JSON.stringify(q.correctAnswer)}
-                      </span>
-                    </div>
-                  )}
-                </div>
-                {q.teacherFeedback && (
-                  <div className="mt-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800">
-                    <span className="font-semibold">Nhận xét giáo viên: </span>
-                    {q.teacherFeedback}
-                  </div>
-                )}
-                {q.explanationHtml && (
-                  <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                    <div className="mb-1 font-semibold">Lời giải:</div>
-                    <div
-                      dangerouslySetInnerHTML={{
-                        __html: renderLatexHtml(q.explanationHtml),
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     );
   }

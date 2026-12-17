@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getGuestIdFromCookies, getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { filterAttemptResultForViewer } from "@/lib/exam-visibility";
 
 export async function GET(
   _req: Request,
@@ -58,7 +59,14 @@ export async function GET(
   };
 
   if (exam.requireLogin && !session) {
-    return NextResponse.json({ exam: info, requiresAuth: true, classes: [], activeAttempt: null, attemptsUsed: 0 });
+    return NextResponse.json({
+      exam: info,
+      requiresAuth: true,
+      classes: [],
+      activeAttempt: null,
+      attemptsUsed: 0,
+      finishedAttempts: [],
+    });
   }
 
   const owner = session
@@ -68,17 +76,88 @@ export async function GET(
       : null;
   let activeAttempt: { id: string; expiresAt: Date } | null = null;
   let attemptsUsed = 0;
-  let finished: Array<{ id: string; attemptNumber: number; status: string }> = [];
+  let finished: Array<{
+    id: string;
+    attemptNumber: number;
+    status: string;
+    startedAt: Date;
+    submittedAt: Date | null;
+    canViewScore: boolean;
+    totalScore: number | null;
+    maxPoints: number;
+    scoreHiddenReason: string | null;
+  }> = [];
   if (owner) {
     const attempts = await prisma.examAttempt.findMany({
       where: { examId: exam.id, ...owner },
       orderBy: { attemptNumber: "asc" },
-      select: { id: true, attemptNumber: true, status: true, expiresAt: true },
+      select: {
+        id: true,
+        examCode: true,
+        attemptNumber: true,
+        status: true,
+        startedAt: true,
+        expiresAt: true,
+        submittedAt: true,
+        autoScore: true,
+        manualScore: true,
+        totalScore: true,
+        violationCount: true,
+      },
     });
     attemptsUsed = attempts.length;
     const act = attempts.find((a) => a.status === "IN_PROGRESS" && a.expiresAt > now);
     activeAttempt = act ? { id: act.id, expiresAt: act.expiresAt } : null;
-    finished = attempts.filter((a) => a.status !== "IN_PROGRESS" || a.expiresAt <= now);
+    finished = attempts
+      .filter((a) => a.status !== "IN_PROGRESS" || a.expiresAt <= now)
+      .sort((a, b) => {
+        const tA = (a.submittedAt ?? a.startedAt).getTime();
+        const tB = (b.submittedAt ?? b.startedAt).getTime();
+        if (tB !== tA) return tB - tA;
+        return b.attemptNumber - a.attemptNumber;
+      })
+      .map((a) => {
+        const vis = filterAttemptResultForViewer(
+          {
+            id: exam.id,
+            title: exam.title,
+            mode: exam.mode,
+            totalPoints: exam.totalPoints,
+            closeAt: exam.closeAt,
+            showScoreMode: exam.showScoreMode,
+            showAnswerMode: exam.showAnswerMode,
+            minScoreToViewAnswer: exam.minScoreToViewAnswer,
+            hideWrongAnswers: exam.hideWrongAnswers,
+            questions: [],
+          },
+          {
+            id: a.id,
+            examCode: a.examCode,
+            attemptNumber: a.attemptNumber,
+            status: a.status,
+            startedAt: a.startedAt,
+            expiresAt: a.expiresAt,
+            submittedAt: a.submittedAt,
+            autoScore: a.autoScore,
+            manualScore: a.manualScore,
+            totalScore: a.totalScore,
+            violationCount: a.violationCount,
+            answers: [],
+          },
+          now
+        );
+        return {
+          id: a.id,
+          attemptNumber: a.attemptNumber,
+          status: a.status,
+          startedAt: a.startedAt,
+          submittedAt: a.submittedAt,
+          canViewScore: vis.canViewScore,
+          totalScore: vis.totalScore,
+          maxPoints: vis.maxPoints,
+          scoreHiddenReason: vis.scoreHiddenReason,
+        };
+      });
   }
 
   return NextResponse.json({

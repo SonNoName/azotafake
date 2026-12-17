@@ -5,14 +5,19 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   Clock,
+  Eye,
+  History,
   Home,
   Lock,
   Play,
   RotateCcw,
   ShieldCheck,
   UserCheck,
+  X,
 } from "lucide-react";
 import ExamRunner, { type RunnerStartPayload } from "@/components/exam/ExamRunner";
+import { AttemptResultView } from "@/components/exam/AttemptResultView";
+import type { VisibleAttemptResult } from "@/lib/exam-visibility";
 
 interface RosterEntryItem {
   id: string;
@@ -48,6 +53,18 @@ interface ExamLobbyInfo {
   status: "OPEN" | "NOT_OPEN" | "CLOSED";
 }
 
+interface FinishedAttemptItem {
+  id: string;
+  attemptNumber: number;
+  status: string;
+  startedAt: string;
+  submittedAt: string | null;
+  canViewScore: boolean;
+  totalScore: number | null;
+  maxPoints: number;
+  scoreHiddenReason: string | null;
+}
+
 interface LobbyResponse {
   exam: ExamLobbyInfo;
   requiresAuth: boolean;
@@ -55,7 +72,17 @@ interface LobbyResponse {
   classes: ClassroomItem[];
   activeAttempt: { id: string; expiresAt: string } | null;
   attemptsUsed: number;
-  finishedAttempts?: Array<{ id: string; attemptNumber: number; status: string }>;
+  finishedAttempts?: FinishedAttemptItem[];
+}
+
+function getAttemptStatusMeta(status: string): { label: string; className: string } {
+  if (status === "GRADED") {
+    return { label: "Đã chấm", className: "bg-emerald-50 text-emerald-700" };
+  }
+  if (status === "SUBMITTED") {
+    return { label: "Đã nộp", className: "bg-blue-50 text-blue-700" };
+  }
+  return { label: "Hết giờ", className: "bg-amber-50 text-amber-800" };
 }
 
 export default function StudentExamPage() {
@@ -73,6 +100,14 @@ export default function StudentExamPage() {
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [runnerData, setRunnerData] = useState<RunnerStartPayload | null>(null);
+
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewData, setReviewData] = useState<{
+    examTitle: string;
+    result: VisibleAttemptResult;
+  } | null>(null);
 
   const loadLobby = useCallback(async () => {
     if (!slug) return;
@@ -111,6 +146,42 @@ export default function StudentExamPage() {
   useEffect(() => {
     void loadLobby();
   }, [loadLobby]);
+
+  useEffect(() => {
+    if (!reviewOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setReviewOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [reviewOpen]);
+
+  const handleReviewAttempt = async (attemptId: string) => {
+    setReviewOpen(true);
+    setReviewLoading(true);
+    setReviewError(null);
+    setReviewData(null);
+    try {
+      const res = await fetch(`/api/attempts/${attemptId}`, { cache: "no-store" });
+      const data = (await res.json()) as {
+        exam?: { title?: string };
+        result?: VisibleAttemptResult;
+        error?: string;
+      };
+      if (!res.ok || !data.result) {
+        setReviewError(data.error || "Không thể tải chi tiết bài làm.");
+        return;
+      }
+      setReviewData({
+        examTitle: data.exam?.title || lobby?.exam.title || "",
+        result: data.result,
+      });
+    } catch {
+      setReviewError("Lỗi kết nối khi tải chi tiết bài làm.");
+    } finally {
+      setReviewLoading(false);
+    }
+  };
 
   const handleStart = async () => {
     if (!slug || starting) return;
@@ -394,6 +465,110 @@ export default function StudentExamPage() {
           </div>
         )}
       </div>
+
+      {(lobby.finishedAttempts?.length ?? 0) > 0 && (
+        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <History className="h-4 w-4 text-blue-600" />
+              Lịch sử làm bài của bạn ({lobby.finishedAttempts?.length ?? 0})
+            </h2>
+          </div>
+
+          <div className="space-y-3">
+            {lobby.finishedAttempts?.map((att) => {
+              const meta = getAttemptStatusMeta(att.status);
+              const timeText = att.submittedAt
+                ? `Nộp lúc ${new Date(att.submittedAt).toLocaleString("vi-VN")}`
+                : `Bắt đầu lúc ${new Date(att.startedAt).toLocaleString("vi-VN")}`;
+              return (
+                <div
+                  key={att.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-slate-900">
+                        Lần {att.attemptNumber}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta.className}`}
+                      >
+                        {meta.label}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500">{timeText}</p>
+                    <p className="text-xs font-medium text-slate-700">
+                      {att.canViewScore ? (
+                        att.totalScore !== null ? (
+                          <span className="text-emerald-700">
+                            Điểm: {att.totalScore} / {att.maxPoints}
+                          </span>
+                        ) : (
+                          <span className="text-slate-600">Đang chờ chấm điểm</span>
+                        )
+                      ) : (
+                        <span className="text-amber-700">
+                          {att.scoreHiddenReason || "Điểm đang được ẩn"}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleReviewAttempt(att.id)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    Xem lại bài làm
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {reviewOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => setReviewOpen(false)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-slate-50 p-4 shadow-2xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
+              <h2 className="text-base font-bold text-slate-900">
+                Chi tiết bài làm — {exam.title}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setReviewOpen(false)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                <X className="h-3.5 w-3.5" />
+                Đóng
+              </button>
+            </div>
+
+            {reviewLoading ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                Đang tải chi tiết bài làm...
+              </div>
+            ) : reviewError ? (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                {reviewError}
+              </div>
+            ) : reviewData ? (
+              <AttemptResultView
+                result={reviewData.result}
+                examTitle={reviewData.examTitle}
+              />
+            ) : null}
+          </div>
+        </div>
+      )}
     </main>
   );
 }

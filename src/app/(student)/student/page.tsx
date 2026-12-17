@@ -97,12 +97,20 @@ export default function StudentDashboardPage() {
             Theo dõi lớp học, bài tập về nhà và các kỳ thi trực tuyến của bạn.
           </p>
         </div>
-        <Link
-          href="/student/classes/join"
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-        >
-          + Tham gia lớp mới
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/student/history"
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Lịch sử làm bài
+          </Link>
+          <Link
+            href="/student/classes/join"
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            + Tham gia lớp mới
+          </Link>
+        </div>
       </div>
 
       {error && (

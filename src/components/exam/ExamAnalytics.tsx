@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import "katex/dist/katex.min.css";
 import {
   BarChart3,
   Eye,
@@ -9,7 +10,9 @@ import {
   ShieldAlert,
   X,
 } from "lucide-react";
+import { AnswerResultDisplay } from "@/components/exam/AnswerResultDisplay";
 import type { ExamAnalyticsSummary } from "@/lib/analytics";
+import { renderLatexHtml } from "@/lib/latex";
 
 export interface AnalyticsQuestionRow {
   id: string;
@@ -17,6 +20,9 @@ export interface AnalyticsQuestionRow {
   type: string;
   promptHtml: string;
   points: number;
+  options?: unknown;
+  correctAnswer?: unknown;
+  explanationHtml?: string | null;
 }
 
 export interface AnalyticsAnswerRow {
@@ -101,22 +107,6 @@ function isAttemptKicked(att: AnalyticsAttemptRow): boolean {
   return att.logs.some(
     (l) => typeof l.details === "string" && l.details.includes("[BỊ KICK]")
   );
-}
-
-function renderStudentAnswerSummary(data: unknown): string {
-  if (data === null || data === undefined) return "Chưa trả lời";
-  if (typeof data === "string") return data || "Chưa trả lời";
-  if (typeof data === "object" && !Array.isArray(data)) {
-    const rec = data as { text?: string; files?: Array<{ fileName: string; url: string }> };
-    if ("text" in rec || "files" in rec) {
-      const parts: string[] = [];
-      if (rec.text) parts.push(rec.text);
-      if (rec.files?.length) parts.push(`[${rec.files.length} tệp đính kèm]`);
-      return parts.join(" ") || "Chưa trả lời";
-    }
-    return JSON.stringify(data);
-  }
-  return JSON.stringify(data);
 }
 
 export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
@@ -467,20 +457,61 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                         key={q.id}
                         className="rounded-lg border border-slate-200 p-4"
                       >
-                        <div className="mb-2 flex items-center justify-between">
+                        <div className="mb-2 flex items-center justify-between gap-2">
                           <span className="text-sm font-bold text-slate-900">
                             Câu {idx + 1} ({TYPE_LABEL[q.type] ?? q.type} · {q.points} đ)
                           </span>
-                          <span className="text-xs font-semibold text-blue-700">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              ans?.isCorrect === true
+                                ? "bg-emerald-100 text-emerald-700"
+                                : ans?.isCorrect === false
+                                  ? "bg-rose-100 text-rose-700"
+                                  : "bg-blue-50 text-blue-700"
+                            }`}
+                          >
                             {ans?.pointsEarned !== null && ans?.pointsEarned !== undefined
                               ? `${ans.pointsEarned}/${q.points} đ`
                               : "0 đ"}
                           </span>
                         </div>
-                        <div className="rounded bg-slate-50 p-2.5 text-xs text-slate-700">
-                          <span className="font-semibold">Bài làm: </span>
-                          {renderStudentAnswerSummary(ans?.answerData)}
-                        </div>
+                        {q.promptHtml && (
+                          <div
+                            className="prose prose-sm max-w-none text-slate-800 [&_img]:my-2 [&_img]:max-h-56 [&_img]:rounded"
+                            dangerouslySetInnerHTML={{
+                              __html: renderLatexHtml(q.promptHtml),
+                            }}
+                          />
+                        )}
+                        <AnswerResultDisplay
+                          type={q.type}
+                          options={q.options}
+                          studentAnswer={ans?.answerData ?? null}
+                          correctAnswer={q.correctAnswer}
+                          showCorrectAnswer={
+                            q.correctAnswer !== undefined || q.type === "TRUE_FALSE"
+                          }
+                          compact
+                        />
+                        {ans?.teacherFeedback && (
+                          <div className="mt-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                            <span className="font-semibold">Nhận xét giáo viên: </span>
+                            {ans.teacherFeedback}
+                          </div>
+                        )}
+                        {q.explanationHtml && (
+                          <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                            <div className="mb-1 font-semibold text-slate-800">
+                              Lời giải:
+                            </div>
+                            <div
+                              className="prose prose-sm max-w-none text-slate-700 [&_img]:my-2 [&_img]:max-h-56 [&_img]:rounded"
+                              dangerouslySetInnerHTML={{
+                                __html: renderLatexHtml(q.explanationHtml),
+                              }}
+                            />
+                          </div>
+                        )}
                       </div>
                     );
                   })}
