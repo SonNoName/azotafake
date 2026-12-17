@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import ExcelJS from "exceljs";
 import { createSupervisionTracker, detectMobileClient, type ViolationEvent } from "@/lib/supervision";
@@ -118,6 +120,55 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     expect(violations).toHaveLength(1);
     expect(violations[0].eventType).toBe("TAB_SWITCH");
     tracker.destroy();
+  });
+
+  it("supports tightened 3000ms grace window and enforces no-webcam / fullscreen-lock / click-type-only exam UI contracts", () => {
+    const violations: ViolationEvent[] = [];
+    const tracker = createSupervisionTracker({
+      isMobile: false,
+      graceMs: 3000,
+      onViolation: (ev) => violations.push(ev),
+    });
+
+    tracker.onFullscreenExit();
+    vi.advanceTimersByTime(2500);
+    tracker.onFullscreenReturn();
+    vi.advanceTimersByTime(3000);
+    expect(violations).toHaveLength(0);
+
+    tracker.onFullscreenExit();
+    vi.advanceTimersByTime(3000);
+    expect(violations).toHaveLength(1);
+    expect(violations[0].eventType).toBe("FULLSCREEN_EXIT");
+    expect(violations[0].durationSeconds).toBe(3);
+    tracker.destroy();
+
+    const guardSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/SupervisionGuard.tsx"),
+      "utf8"
+    );
+    expect(guardSrc).not.toContain("getUserMedia");
+    expect(guardSrc).not.toContain("<video");
+    expect(guardSrc).not.toContain("WEBCAM_SNAPSHOT");
+    expect(guardSrc).toContain("Bắt buộc chế độ Toàn màn hình để làm bài");
+    expect(guardSrc).toContain("Vào Toàn màn hình để làm bài");
+    expect(guardSrc).toContain("graceMs: 3000");
+
+    const runnerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/ExamRunner.tsx"),
+      "utf8"
+    );
+    expect(runnerSrc).not.toContain('type="file"');
+    expect(runnerSrc).not.toContain("handleEssayFileUpload");
+    expect(runnerSrc).not.toContain("setUploadGrace");
+    expect(runnerSrc).toContain("Nhập câu trả lời...");
+
+    const thiPageSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/app/thi/[slug]/page.tsx"),
+      "utf8"
+    );
+    expect(thiPageSrc).toContain("requestFullscreen");
+    expect(thiPageSrc).not.toContain("Yêu cầu bật Camera");
   });
 });
 

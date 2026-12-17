@@ -65,7 +65,6 @@ export default function TeacherExamDetailPage() {
   const [hideWrongAnswers, setHideWrongAnswers] = useState(false);
   const [enableSupervision, setEnableSupervision] = useState(true);
   const [blockCopyPaste, setBlockCopyPaste] = useState(true);
-  const [requireWebcam, setRequireWebcam] = useState(false);
   const [isPublished, setIsPublished] = useState(false);
   const [classIds, setClassIds] = useState<string[]>([]);
 
@@ -121,7 +120,6 @@ export default function TeacherExamDetailPage() {
       setHideWrongAnswers(!!exam.hideWrongAnswers);
       setEnableSupervision(exam.enableSupervision ?? true);
       setBlockCopyPaste(exam.blockCopyPaste ?? true);
-      setRequireWebcam(!!exam.requireWebcam);
       setIsPublished(!!exam.isPublished);
       setClassIds(
         Array.isArray(exam.classes)
@@ -264,7 +262,7 @@ export default function TeacherExamDetailPage() {
         hideWrongAnswers,
         enableSupervision,
         blockCopyPaste,
-        requireWebcam,
+        requireWebcam: false,
         totalPoints: computedTotalPoints,
         isPublished: nextPublished,
         classIds,
@@ -621,7 +619,7 @@ export default function TeacherExamDetailPage() {
                 checked={enableSupervision}
                 onChange={(e) => setEnableSupervision(e.target.checked)}
               />
-              Giám sát chống chuyển tab
+              Giám sát thi (Bắt buộc toàn màn hình, phát hiện chuyển tab)
             </label>
             <label className="flex items-center gap-2">
               <input
@@ -630,14 +628,6 @@ export default function TeacherExamDetailPage() {
                 onChange={(e) => setBlockCopyPaste(e.target.checked)}
               />
               Chặn sao chép / dán
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={requireWebcam}
-                onChange={(e) => setRequireWebcam(e.target.checked)}
-              />
-              Yêu cầu webcam
             </label>
           </div>
 

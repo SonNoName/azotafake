@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  Camera,
   Clock,
   Lock,
   Play,
@@ -114,6 +113,9 @@ export default function StudentExamPage() {
 
   const handleStart = async () => {
     if (!slug || starting) return;
+    if (lobby?.exam.enableSupervision && typeof document !== "undefined") {
+      document.documentElement?.requestFullscreen?.().catch(() => {});
+    }
     setStarting(true);
     setStartError(null);
     try {
@@ -228,23 +230,17 @@ export default function StudentExamPage() {
           </div>
         </div>
 
-        {(exam.enableSupervision || exam.requireWebcam || exam.blockCopyPaste) && (
+        {(exam.enableSupervision || exam.blockCopyPaste) && (
           <div className="mt-4 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900">
             <div className="flex items-center gap-1.5 font-semibold">
               <ShieldCheck className="h-4 w-4 text-amber-700" />
               Quy định giám sát bài thi
             </div>
             {exam.enableSupervision && (
-              <p>• Không chuyển tab, thu nhỏ trình duyệt hoặc thoát toàn màn hình quá 5 giây.</p>
+              <p>• Bắt buộc chế độ Toàn màn hình trong suốt quá trình làm bài; không chuyển tab hoặc thoát toàn màn hình quá 3 giây.</p>
             )}
             {exam.blockCopyPaste && (
               <p>• Vô hiệu hóa thao tác sao chép, cắt, dán và chuột phải trong lúc làm bài.</p>
-            )}
-            {exam.requireWebcam && (
-              <p className="inline-flex items-center gap-1">
-                <Camera className="h-3.5 w-3.5" />
-                Yêu cầu bật Camera trong suốt quá trình làm bài.
-              </p>
             )}
           </div>
         )}

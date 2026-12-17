@@ -69,7 +69,7 @@ export default function GuidePage() {
                 <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
                   <li>Chọn 1 trong 3 chế độ: <strong>Tách câu từ Word/PDF</strong> (hỗ trợ nút <em>Chạy thử nhận dạng đề mẫu 4 dạng</em>), <strong>Phiếu PDF chia đôi</strong>, hoặc <strong>Tạo thủ công</strong> với số câu tùy ý (1–500+ câu).</li>
                   <li>Tùy biến điểm theo từng dạng câu hỏi (Trắc nghiệm, Đúng/Sai 3 chế độ, Trả lời ngắn, Tự luận) bằng <em>Điểm mỗi câu</em> hoặc <em>Tổng điểm cả dạng</em>.</li>
-                  <li>Bật giám sát thi (5 giây gia hạn khi rời màn hình, tạm dừng khi tải file tự luận, tùy chọn webcam) và tải báo cáo <strong>Xuất Excel (3 sheet)</strong> tại mục <strong>Kết quả</strong>.</li>
+                  <li>Bật giám sát thi (<strong>Bắt buộc Toàn màn hình</strong> trên máy tính, tự khóa giao diện nếu thoát toàn màn hình, phát hiện chuyển tab, <strong>không cần bật webcam</strong>) và tải báo cáo <strong>Xuất Excel (3 sheet)</strong> tại mục <strong>Kết quả</strong>.</li>
                 </ol>
               </div>
             </div>
@@ -102,7 +102,7 @@ export default function GuidePage() {
                 <div className="rounded-xl bg-slate-50 p-4">
                   <h3 className="font-semibold text-slate-900">C. Làm bài thi trực tuyến (/thi/[mã])</h3>
                   <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    Đáp án tự động lưu liên tục (có thể bấm <strong>F5</strong> làm tiếp nếu mất kết nối). Dùng nút <strong>Đặt cờ</strong> ở bảng câu hỏi để đánh dấu câu cần kiểm tra lại trước khi bấm <strong>Nộp bài</strong>.
+                    Khi bắt đầu thi, hệ thống <strong>bắt buộc Toàn màn hình</strong> (không cần bật webcam). Học sinh chỉ cần <strong>bấm chọn đáp án</strong> (Trắc nghiệm, Đúng/Sai) và <strong>nhập Trả lời ngắn</strong> hoặc nội dung Tự luận trực tiếp (không cần tải file khi làm đề thi). Đáp án tự động lưu liên tục (có thể bấm <strong>F5</strong> làm tiếp) và có nút <strong>Đặt cờ</strong> để kiểm tra lại trước khi bấm <strong>Nộp bài</strong>.
                   </p>
                 </div>
               </div>

@@ -32,7 +32,7 @@ const SIMPLE = [
   "durationMinutes", "maxAttempts", "shuffleQuestions", "shuffleOptions",
   "trueFalseScoringMode", "scoringConfig", "showScoreMode", "showAnswerMode",
   "minScoreToViewAnswer", "hideWrongAnswers", "enableSupervision",
-  "blockCopyPaste", "requireWebcam", "totalPoints", "isPublished",
+  "blockCopyPaste", "totalPoints", "isPublished",
 ];
 
 export async function PUT(req: Request, ctx: Ctx) {
@@ -65,7 +65,7 @@ export async function PUT(req: Request, ctx: Ctx) {
       }
       b.folderId = folderId;
     }
-    const data: Record<string, unknown> = {};
+    const data: Record<string, unknown> = { requireWebcam: false };
     for (const k of SIMPLE) if (k in b) data[k] = b[k];
     if ("maxAttempts" in b && b.maxAttempts !== undefined && b.maxAttempts !== null) {
       data.maxAttempts = Number.isFinite(Number(b.maxAttempts))

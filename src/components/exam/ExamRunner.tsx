@@ -9,15 +9,11 @@ import {
   Clock,
   FileText,
   Flag,
-  Paperclip,
   Send,
   ShieldCheck,
-  Upload,
   WifiOff,
-  X,
 } from "lucide-react";
 import SupervisionGuard from "@/components/exam/SupervisionGuard";
-import type { SupervisionTracker } from "@/lib/supervision";
 import type { VisibleAttemptResult } from "@/lib/exam-visibility";
 import type { McqOptionItem, TrueFalseSubItem } from "@/lib/types/exam";
 
@@ -178,9 +174,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<VisibleAttemptResult | null>(null);
-  const [uploadingQid, setUploadingQid] = useState<string | null>(null);
 
-  const trackerRef = useRef<SupervisionTracker | null>(null);
   const dirtyRef = useRef<boolean>(false);
   const answersRef = useRef(answers);
   const flaggedRef = useRef(flaggedIds);
@@ -341,46 +335,6 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
         ? prev.filter((id) => id !== questionId)
         : [...prev, questionId]
     );
-  };
-
-  const handleEssayFileUpload = async (questionId: string, files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    setUploadingQid(questionId);
-    trackerRef.current?.setUploadGrace(true);
-    try {
-      const uploaded: Array<{
-        fileName: string;
-        storageKey: string;
-        url: string;
-        sizeBytes: number;
-      }> = [];
-      for (const file of Array.from(files)) {
-        const fd = new FormData();
-        fd.append("file", file);
-        fd.append("folder", `essay-${initialData.attemptId}`);
-        const res = await fetch("/api/files/upload", { method: "POST", body: fd });
-        if (res.ok) {
-          const item = (await res.json()) as {
-            fileName: string;
-            storageKey: string;
-            url: string;
-            sizeBytes: number;
-          };
-          uploaded.push(item);
-        }
-      }
-      if (uploaded.length > 0) {
-        const current = (answersRef.current[questionId] as EssayAnswerValue | undefined) ?? {};
-        const next: EssayAnswerValue = {
-          text: current.text ?? "",
-          files: [...(current.files ?? []), ...uploaded],
-        };
-        updateAnswer(questionId, next);
-      }
-    } finally {
-      trackerRef.current?.setUploadGrace(false);
-      setUploadingQid(null);
-    }
   };
 
   const sectionMap = useMemo(
@@ -689,70 +643,23 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
       );
     }
 
-    // ESSAY
-    const essayVal: EssayAnswerValue =
+    // ESSAY (text-only)
+    const essayText =
       typeof val === "string"
-        ? { text: val, files: [] }
+        ? val
         : val && typeof val === "object" && !Array.isArray(val)
-          ? (val as EssayAnswerValue)
-          : { text: "", files: [] };
+          ? ((val as EssayAnswerValue).text ?? "")
+          : "";
 
     return (
-      <div className="mt-2 space-y-2.5">
+      <div className="mt-2">
         <textarea
           rows={4}
-          value={essayVal.text ?? ""}
-          onChange={(e) =>
-            updateAnswer(q.id, { ...essayVal, text: e.target.value })
-          }
-          placeholder="Nhập bài làm tự luận hoặc tải ảnh/PDF bài viết tay..."
+          value={essayText}
+          onChange={(e) => updateAnswer(q.id, { text: e.target.value })}
+          placeholder="Nhập câu trả lời..."
           className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
         />
-        <div className="flex flex-wrap items-center gap-2">
-          <label
-            onClick={() => trackerRef.current?.setUploadGrace(true)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            {uploadingQid === q.id ? "Đang tải tệp..." : "Đính kèm ảnh / bài làm"}
-            <input
-              type="file"
-              multiple
-              accept="image/*,.pdf"
-              className="hidden"
-              onChange={(e) => {
-                void handleEssayFileUpload(q.id, e.target.files);
-                e.target.value = "";
-              }}
-            />
-          </label>
-          {essayVal.files && essayVal.files.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {essayVal.files.map((f, fIdx) => (
-                <span
-                  key={`${f.storageKey}-${fIdx}`}
-                  className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs text-blue-800"
-                >
-                  <Paperclip className="h-3 w-3" />
-                  <a href={f.url} target="_blank" rel="noreferrer" className="underline">
-                    {f.fileName}
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextFiles = (essayVal.files ?? []).filter((_, i) => i !== fIdx);
-                      updateAnswer(q.id, { ...essayVal, files: nextFiles });
-                    }}
-                    className="ml-0.5 text-blue-600 hover:text-red-600"
-                    aria-label="Xóa tệp"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
     );
   };
@@ -764,12 +671,8 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
       attemptId={initialData.attemptId}
       enableSupervision={initialData.exam.enableSupervision}
       blockCopyPaste={initialData.exam.blockCopyPaste}
-      requireWebcam={initialData.exam.requireWebcam}
       isSubmitted={Boolean(result)}
       onViolationCountChange={setViolationCount}
-      onTrackerReady={(t) => {
-        trackerRef.current = t;
-      }}
     >
       {/* Top Sticky Exam Bar */}
       <header className="sticky top-0 z-20 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">

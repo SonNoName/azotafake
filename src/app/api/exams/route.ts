@@ -85,7 +85,7 @@ export async function POST(req: Request) {
           hideWrongAnswers: !!b.hideWrongAnswers,
           enableSupervision: b.enableSupervision ?? true,
           blockCopyPaste: b.blockCopyPaste ?? true,
-          requireWebcam: !!b.requireWebcam,
+          requireWebcam: false,
           totalPoints: Number(b.totalPoints) || 10,
           isPublished: !!b.isPublished,
         },
