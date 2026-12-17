@@ -254,6 +254,11 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
       "utf8"
     );
     expect(mathPadSrc).toContain("Bảng ký hiệu toán học chuẩn");
+    expect(mathPadSrc).toContain("Bàn phím số");
+    expect(mathPadSrc).toContain("NUMPAD_KEYS");
+    for (const d of ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]) {
+      expect(mathPadSrc).toContain(`"${d}"`);
+    }
     expect(mathPadSrc).toContain("Xóa hết");
 
     const analyticsSrc = fs.readFileSync(
