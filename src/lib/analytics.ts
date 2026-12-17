@@ -30,6 +30,8 @@ export interface AnalyticsAttemptInput {
   totalScore?: number | null;
   violationCount?: number;
   guestName?: string | null;
+  studentId?: string | null;
+  rosterEntryId?: string | null;
   student?: { fullName: string; email?: string | null } | null;
   rosterEntry?: {
     fullName: string;
@@ -137,11 +139,61 @@ export function resolveStudentDisplayName(attempt: AnalyticsAttemptInput): strin
   );
 }
 
+function getNormalizedFreeGuestName(att: AnalyticsAttemptInput): string | null {
+  const isGuestOnly =
+    !att.student && !att.rosterEntry && !att.studentId && !att.rosterEntryId;
+  if (!isGuestOnly) return null;
+  const norm = (att.guestName ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  return norm || null;
+}
+
+export function deduplicateLatestGuestAttempts<T extends AnalyticsAttemptInput>(
+  attempts: T[]
+): T[] {
+  const isCompleted = (att: AnalyticsAttemptInput) =>
+    att.status !== undefined && att.status !== "IN_PROGRESS";
+
+  const timestampOf = (att: AnalyticsAttemptInput) => {
+    const raw = att.submittedAt ?? att.startedAt;
+    if (!raw) return 0;
+    const ms = raw instanceof Date ? raw.getTime() : Date.parse(String(raw));
+    return Number.isFinite(ms) ? ms : 0;
+  };
+
+  const isBetterGuestAttempt = (candidate: T, current: T): boolean => {
+    const candDone = isCompleted(candidate);
+    const currDone = isCompleted(current);
+    if (candDone !== currDone) return candDone;
+    const candTime = timestampOf(candidate);
+    const currTime = timestampOf(current);
+    if (candTime !== currTime) return candTime > currTime;
+    return (candidate.attemptNumber ?? 0) > (current.attemptNumber ?? 0);
+  };
+
+  const bestByGuestName = new Map<string, T>();
+  for (const att of attempts) {
+    const normGuestName = getNormalizedFreeGuestName(att);
+    if (!normGuestName) continue;
+
+    const existing = bestByGuestName.get(normGuestName);
+    if (!existing || isBetterGuestAttempt(att, existing)) {
+      bestByGuestName.set(normGuestName, att);
+    }
+  }
+
+  const bestGuestIds = new Set(Array.from(bestByGuestName.values(), (a) => a.id));
+  return attempts.filter((att) => {
+    const normGuestName = getNormalizedFreeGuestName(att);
+    return !normGuestName || bestGuestIds.has(att.id);
+  });
+}
+
 export function computeExamAnalytics(
-  attempts: AnalyticsAttemptInput[],
+  rawAttempts: AnalyticsAttemptInput[],
   questions: AnalyticsQuestionInput[],
   opts?: { maxScale?: number }
 ): ExamAnalyticsSummary {
+  const attempts = deduplicateLatestGuestAttempts(rawAttempts);
   const totalAttempts = attempts.length;
   const inProgressAttempts = attempts.filter((a) => a.status === "IN_PROGRESS").length;
   const completedList = attempts.filter((a) => a.status !== "IN_PROGRESS");
@@ -435,8 +487,9 @@ function appendFormattedSheet(
 
 export async function buildExamExportWorkbook(
   exam: ExportExamInput,
-  attempts: AnalyticsAttemptInput[]
+  rawAttempts: AnalyticsAttemptInput[]
 ): Promise<Buffer> {
+  const attempts = deduplicateLatestGuestAttempts(rawAttempts);
   const questions = exam.questions ?? [];
   const summary = computeExamAnalytics(attempts, questions, {
     maxScale: exam.totalPoints ?? undefined,
@@ -444,7 +497,7 @@ export async function buildExamExportWorkbook(
 
   const subtitle = `Số lượt nộp: ${summary.completedAttempts}/${summary.totalAttempts} | Điểm TB: ${summary.avgScore} | Trung vị: ${summary.medianScore} | Cao nhất: ${summary.maxScore} | Thấp nhất: ${summary.minScore}`;
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Azota";
+  wb.creator = "Azuta";
   wb.created = new Date();
 
   // Sheet 1: Bảng điểm

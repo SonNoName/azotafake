@@ -532,7 +532,7 @@ export function ExamEditor({
               {q.type === "SHORT_ANSWER" && (
                 <div className="space-y-1">
                   <label className="block text-xs font-medium text-slate-600">
-                    Đáp án chấp nhận (ngăn cách bằng dấu | nếu có nhiều đáp án, vd: -1.25 | -5/4)
+                    Đáp án chấp nhận (ngăn cách bằng dấu | nếu có nhiều đáp án, vd: -1.25 | -5/4 — chỉ dùng dấu chấm . cho số thập phân)
                   </label>
                   <input
                     type="text"

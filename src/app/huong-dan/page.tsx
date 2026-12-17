@@ -7,7 +7,7 @@ export default function GuidePage() {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5">
           <Link href="/" className="text-lg font-bold text-blue-600">
-            Azota School
+            Azuta
           </Link>
           <div className="flex items-center gap-3 text-sm font-medium">
             <ThemeToggle />
@@ -30,7 +30,7 @@ export default function GuidePage() {
             Tài liệu sử dụng nhanh
           </span>
           <h1 className="text-3xl font-bold text-slate-900">
-            Hướng dẫn sử dụng Azota School
+            Hướng dẫn sử dụng Azuta
           </h1>
           <p className="text-sm text-slate-600">
             Quy trình gọn nhẹ, không quảng cáo dành cho Giáo viên, Học sinh và cách kiểm thử nhanh bằng 2 trình duyệt.

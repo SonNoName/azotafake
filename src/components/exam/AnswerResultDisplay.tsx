@@ -1,7 +1,8 @@
 "use client";
 
 import "katex/dist/katex.min.css";
-import { Check, FileText, Minus, X } from "lucide-react";
+import { Check, FileText, X } from "lucide-react";
+import { normalizeShortAnswer } from "@/lib/grading";
 import { renderLatexHtml } from "@/lib/latex";
 import type { QuestionType } from "@/lib/types/exam";
 
@@ -247,7 +248,7 @@ export function AnswerResultDisplay({
     const isMatch = hasComparison && chosenKey === expectedKey;
 
     return (
-      <div className={`mt-3 grid gap-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 ${padClass} ${hasComparison ? "sm:grid-cols-2" : ""}`}>
+      <div className={`mt-3 grid gap-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 ${padClass} ${hasComparison && !isMatch ? "sm:grid-cols-2" : ""}`}>
         <div className="min-w-0">
           <div className="mb-1 font-semibold text-slate-600 dark:text-slate-300">Bài làm:</div>
           {chosenKey ? (
@@ -275,7 +276,7 @@ export function AnswerResultDisplay({
           )}
         </div>
 
-        {hasComparison && (
+        {hasComparison && !isMatch && (
           <div className="min-w-0">
             <div className="mb-1 font-semibold text-emerald-700 dark:text-emerald-300">Đáp án đúng:</div>
             <div className="flex items-start gap-2">
@@ -327,27 +328,6 @@ export function AnswerResultDisplay({
             hasRightWrong &&
             typeof studentChoice === "boolean" &&
             studentChoice === expectedChoice;
-          const isSubWrong =
-            hasRightWrong &&
-            typeof studentChoice === "boolean" &&
-            studentChoice !== expectedChoice;
-
-          const studentLabel =
-            studentChoice === true
-              ? "Đúng"
-              : studentChoice === false
-                ? "Sai"
-                : "Chưa chọn";
-
-          const studentBadgeCls = isSubCorrect
-            ? "border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-            : isSubWrong
-              ? "border-rose-300 bg-rose-100 text-rose-800 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
-              : studentChoice === true
-                ? "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
-                : studentChoice === false
-                  ? "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                  : "border-slate-200 bg-white text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400";
 
           return (
             <div
@@ -368,21 +348,51 @@ export function AnswerResultDisplay({
                 )}
               </div>
 
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                <span
-                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${studentBadgeCls}`}
-                >
-                  {isSubCorrect && <Check className="h-3 w-3" />}
-                  {isSubWrong && <X className="h-3 w-3" />}
-                  {studentChoice === undefined && <Minus className="h-3 w-3" />}
-                  {studentLabel}
-                </span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {([
+                  { val: true, label: "Đúng" },
+                  { val: false, label: "Sai" },
+                ] as const).map((cell) => {
+                  const isSelected = studentChoice === cell.val;
+                  const isExpected = hasRightWrong && expectedChoice === cell.val;
 
-                {hasRightWrong && (
-                  <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
-                    Đáp án: {expectedChoice ? "Đúng" : "Sai"}
-                  </span>
-                )}
+                  // When student answered correctly, highlight only their right choice without extra answer label.
+                  const showAnswerInCell = !isSubCorrect && isExpected;
+
+                  let cellCls =
+                    "border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-500";
+                  if (hasRightWrong) {
+                    if (isSelected && isExpected) {
+                      cellCls =
+                        "border-emerald-500 bg-emerald-600 text-white";
+                    } else if (isSelected && !isExpected) {
+                      cellCls =
+                        "border-rose-400 bg-rose-100 text-rose-800 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-300";
+                    } else if (showAnswerInCell) {
+                      cellCls =
+                        "border-emerald-400 bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-800";
+                    }
+                  } else if (isSelected) {
+                    cellCls =
+                      cell.val
+                        ? "border-blue-300 bg-blue-100 text-blue-800 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                        : "border-slate-400 bg-slate-200 text-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200";
+                  }
+
+                  return (
+                    <span
+                      key={cell.label}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold ${cellCls}`}
+                    >
+                      {((hasRightWrong && isSelected && isExpected) ||
+                        showAnswerInCell) && <Check className="h-3 w-3" />}
+                      {hasRightWrong && isSelected && !isExpected && (
+                        <X className="h-3 w-3" />
+                      )}
+                      <span>{cell.label}</span>
+                    </span>
+                  );
+                })}
               </div>
             </div>
           );
@@ -454,17 +464,33 @@ export function AnswerResultDisplay({
   const acceptedVariants = canShowExpected
     ? extractShortAnswerVariants(correctAnswer)
     : [];
+  const normalizedStudent = normalizeShortAnswer(studentText);
+  const isShortMatch =
+    acceptedVariants.length > 0 &&
+    normalizedStudent.length > 0 &&
+    acceptedVariants.some(
+      (variant) => normalizeShortAnswer(variant) === normalizedStudent
+    );
 
   return (
     <div
       className={`mt-3 grid gap-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 ${padClass} ${
-        acceptedVariants.length > 0 ? "sm:grid-cols-2" : ""
+        acceptedVariants.length > 0 && !isShortMatch ? "sm:grid-cols-2" : ""
       }`}
     >
       <div className="min-w-0">
         <div className="mb-1 font-semibold text-slate-600 dark:text-slate-300">Bài làm:</div>
         {studentText.trim() ? (
-          <div className="inline-flex max-w-full items-center rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+          <div
+            className={`inline-flex max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1 font-medium ${
+              isShortMatch
+                ? "border-emerald-300 bg-emerald-100 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                : acceptedVariants.length > 0
+                  ? "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                  : "border-slate-200 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            }`}
+          >
+            {isShortMatch && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />}
             <LatexText text={studentText} />
           </div>
         ) : (
@@ -472,7 +498,7 @@ export function AnswerResultDisplay({
         )}
       </div>
 
-      {acceptedVariants.length > 0 && (
+      {acceptedVariants.length > 0 && !isShortMatch && (
         <div className="min-w-0">
           <div className="mb-1 font-semibold text-emerald-700 dark:text-emerald-300">
             Đáp án chấp nhận:

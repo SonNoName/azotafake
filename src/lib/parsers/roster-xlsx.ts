@@ -304,7 +304,7 @@ export async function buildSampleRosterWorkbook(
   opts: SampleRosterWorkbookOptions = {}
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Azota School";
+  wb.creator = "Azuta";
   wb.created = new Date();
 
   const ws = wb.addWorksheet("DanhSachLop", {
@@ -448,7 +448,7 @@ export async function buildSampleRosterWorkbook(
 
   guideSheet.mergeCells("A1:B1");
   const gTitle = guideSheet.getCell("A1");
-  gTitle.value = "HƯỚNG DẪN SỬ DỤNG KHUNG EXCEL DANH SÁCH LỚP AZOTA";
+  gTitle.value = "HƯỚNG DẪN SỬ DỤNG KHUNG EXCEL DANH SÁCH LỚP AZUTA";
   gTitle.font = { bold: true, size: 13, color: { argb: "FFFFFFFF" } };
   gTitle.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1D4ED8" } };
   gTitle.alignment = { vertical: "middle", horizontal: "center" };
@@ -515,7 +515,7 @@ export async function buildStudentCredentialsWorkbook(opts: {
   entries: StudentCredentialExportEntry[];
 }): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Azota School";
+  wb.creator = "Azuta";
   wb.created = new Date();
 
   const ws = wb.addWorksheet("TaiKhoanHocSinh", {

@@ -88,7 +88,7 @@ export async function GET(req: Request, context: RouteContext) {
     headers: {
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="mau-danh-sach-lop-${classroom?.classCode ?? "azota"}.xlsx"`,
+      "Content-Disposition": `attachment; filename="mau-danh-sach-lop-${classroom?.classCode ?? "azuta"}.xlsx"`,
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "no-store",
     },

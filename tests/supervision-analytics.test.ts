@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import ExcelJS from "exceljs";
 import { createSupervisionTracker, detectMobileClient, type ViolationEvent } from "@/lib/supervision";
-import { computeExamAnalytics, buildExamExportWorkbook } from "@/lib/analytics";
+import { computeExamAnalytics, buildExamExportWorkbook, deduplicateLatestGuestAttempts } from "@/lib/analytics";
 
 describe("Supervision Tracker (5-second grace window, OS file picker pause, mobile rules)", () => {
   beforeEach(() => {
@@ -248,7 +248,7 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     expect(runnerSrc).not.toContain("BẠN ĐÃ BỊ ĐUỔI KHỎI BÀI THI");
     expect(runnerSrc).not.toContain("handleKickOut");
     expect(runnerSrc).toContain("Đáp án trả lời ngắn");
-    expect(runnerSrc).toContain("∑ Ký hiệu Toán");
+    expect(runnerSrc).not.toContain("∑ Ký hiệu Toán");
     expect(runnerSrc).toContain("MathSymbolPad");
     expect(runnerSrc).toContain("Về trang chủ");
     expect(runnerSrc).toContain("exam-protected-area");
@@ -257,13 +257,21 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
       path.resolve(process.cwd(), "src/components/exam/MathSymbolPad.tsx"),
       "utf8"
     );
-    expect(mathPadSrc).toContain("Bảng ký hiệu toán học chuẩn");
-    expect(mathPadSrc).toContain("Bàn phím số");
+    expect(mathPadSrc).toContain('useState<"fx" | "keyboard">("keyboard")');
+    expect(mathPadSrc).not.toContain("vd:");
+    expect(mathPadSrc).toContain("MATH_PAD_CATEGORIES");
+    expect(mathPadSrc).toContain("Cơ bản");
+    expect(mathPadSrc).toContain("Nâng cao");
+    expect(mathPadSrc).toContain("Giải tích");
+    expect(mathPadSrc).toContain("Hình học");
+    expect(mathPadSrc).toContain("Đại số");
+    expect(mathPadSrc).toContain("Chữ cái");
     expect(mathPadSrc).toContain("NUMPAD_KEYS");
     for (const d of ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]) {
       expect(mathPadSrc).toContain(`"${d}"`);
     }
-    expect(mathPadSrc).toContain("Xóa hết");
+    expect(mathPadSrc).toContain("Xóa tất cả");
+    expect(mathPadSrc).not.toContain('","');
 
     const analyticsSrc = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/exam/ExamAnalytics.tsx"),
@@ -468,5 +476,50 @@ describe("Exam Analytics (Phổ điểm & Item Analysis) and Multi-Sheet .xlsx E
     const wsLogs = wb.getWorksheet("Lịch sử giám sát")!;
     expect(wsLogs.getCell("B5").value).toBe("Trần Thị Bình");
     expect(wsLogs.getCell("E5").value).toBe(8);
+  });
+
+  it("keeps only the latest completed attempt per duplicate guest name in analytics and export", () => {
+    const duplicateGuestAttempts = [
+      {
+        id: "g-old",
+        status: "GRADED",
+        attemptNumber: 1,
+        startedAt: new Date("2026-12-17T08:00:00Z"),
+        submittedAt: new Date("2026-12-17T08:10:00Z"),
+        totalScore: 3,
+        guestName: "Nguyễn   Văn A ",
+        answers: [{ questionId: "q1", isCorrect: false, pointsEarned: 0 }],
+      },
+      {
+        id: "g-new",
+        status: "GRADED",
+        attemptNumber: 2,
+        startedAt: new Date("2026-12-17T09:00:00Z"),
+        submittedAt: new Date("2026-12-17T09:15:00Z"),
+        totalScore: 9,
+        guestName: "nguyễn văn a",
+        answers: [{ questionId: "q1", isCorrect: true, pointsEarned: 4 }],
+      },
+      {
+        id: "g-other",
+        status: "GRADED",
+        attemptNumber: 1,
+        startedAt: new Date("2026-12-17T08:30:00Z"),
+        submittedAt: new Date("2026-12-17T08:40:00Z"),
+        totalScore: 5,
+        guestName: "Trần Thị B",
+        answers: [{ questionId: "q1", isCorrect: false, pointsEarned: 0 }],
+      },
+    ];
+
+    const deduped = deduplicateLatestGuestAttempts(duplicateGuestAttempts);
+    expect(deduped.map((a) => a.id)).toEqual(["g-new", "g-other"]);
+
+    const summary = computeExamAnalytics(duplicateGuestAttempts, sampleQuestions);
+    expect(summary.totalAttempts).toBe(2);
+    expect(summary.completedAttempts).toBe(2);
+    expect(summary.minScore).toBe(5);
+    expect(summary.maxScore).toBe(9);
+    expect(summary.avgScore).toBe(7);
   });
 });

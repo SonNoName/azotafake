@@ -25,7 +25,7 @@ export default async function StudentLayout({
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex flex-wrap items-center gap-6">
             <Link href="/student" className="text-lg font-bold text-blue-600">
-              Azota Học sinh
+              Azuta Học sinh
             </Link>
             <nav className="flex flex-wrap items-center gap-4 text-sm font-medium text-slate-600">
               {[

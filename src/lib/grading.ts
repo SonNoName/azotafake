@@ -16,6 +16,13 @@ function round4(n: number): number {
   return Math.round(n * 10000) / 10000;
 }
 
+export function hasInvalidDecimalComma(raw: string): boolean {
+  const trimmed = String(raw ?? "")
+    .replace(/[\u2212\u2013]/g, "-")
+    .trim();
+  return /^[+-]?(?:\d+,\d*|\d*,\d+)$/.test(trimmed);
+}
+
 export function normalizeShortAnswer(raw: string): string {
   const collapsed = String(raw ?? "")
     .replace(/[\u2212\u2013]/g, "-")
@@ -24,9 +31,9 @@ export function normalizeShortAnswer(raw: string): string {
     .toLowerCase();
   if (!collapsed) return "";
 
-  if (/^[+-]?\d+([.,]\d+)?$/.test(collapsed)) {
-    const dotted = collapsed.replace(",", ".");
-    const num = Number(dotted);
+  // Only '.' is accepted as a decimal separator; comma decimals remain un-converted.
+  if (/^[+-]?\d+(\.\d+)?$/.test(collapsed)) {
+    const num = Number(collapsed);
     if (Number.isFinite(num)) {
       return Object.is(num, -0) ? "0" : String(num);
     }
