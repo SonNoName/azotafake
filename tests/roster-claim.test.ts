@@ -1,0 +1,541 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import ExcelJS from "exceljs";
+import * as XLSX from "xlsx";
+
+type RosterRecord = {
+  id: string;
+  classId: string;
+  orderIndex: number;
+  fullName: string;
+  phone: string | null;
+  dateOfBirth: string | null;
+  note: string | null;
+  studentId: string | null;
+  boundAt: Date | null;
+  reverifyRequestedAt: Date | null;
+};
+
+type ClassroomRecord = {
+  id: string;
+  name: string;
+  grade: string | null;
+  academicYear: string | null;
+  classCode: string;
+  teacherId: string;
+  createdAt: Date;
+};
+
+const mockState = {
+  currentUser: null as { userId: string; role: "TEACHER" | "STUDENT"; fullName: string } | null,
+  classrooms: new Map<string, ClassroomRecord>(),
+  rosterEntries: new Map<string, RosterRecord>(),
+};
+
+vi.mock("@/lib/auth", () => ({
+  getSessionUser: vi.fn(async () => mockState.currentUser),
+}));
+
+vi.mock("@/lib/db", () => {
+  const prisma = {
+    classroom: {
+      findUnique: vi.fn(async ({ where, include }: { where: { id?: string; classCode?: string }; include?: Record<string, unknown> }) => {
+        let found: ClassroomRecord | undefined;
+        if (where.id) {
+          found = mockState.classrooms.get(where.id);
+        } else if (where.classCode) {
+          for (const c of mockState.classrooms.values()) {
+            if (c.classCode === where.classCode) {
+              found = c;
+              break;
+            }
+          }
+        }
+        if (!found) return null;
+        if (include?.rosterEntries) {
+          const entries = [...mockState.rosterEntries.values()]
+            .filter((e) => e.classId === found!.id)
+            .sort((a, b) => a.orderIndex - b.orderIndex);
+          return {
+            ...found,
+            teacher: { id: found.teacherId, fullName: "Cô Lan" },
+            rosterEntries: entries,
+          };
+        }
+        return { ...found };
+      }),
+      findMany: vi.fn(async () => [...mockState.classrooms.values()]),
+      create: vi.fn(async ({ data }: { data: Omit<ClassroomRecord, "id" | "createdAt"> }) => {
+        const created: ClassroomRecord = {
+          id: `cls_${mockState.classrooms.size + 1}`,
+          name: data.name,
+          grade: data.grade ?? null,
+          academicYear: data.academicYear ?? null,
+          classCode: data.classCode,
+          teacherId: data.teacherId,
+          createdAt: new Date(),
+        };
+        mockState.classrooms.set(created.id, created);
+        return created;
+      }),
+      update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<ClassroomRecord> }) => {
+        const existing = mockState.classrooms.get(where.id);
+        if (!existing) throw new Error("Not found");
+        const updated = { ...existing, ...data };
+        mockState.classrooms.set(where.id, updated);
+        return updated;
+      }),
+      delete: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const existing = mockState.classrooms.get(where.id);
+        mockState.classrooms.delete(where.id);
+        return existing;
+      }),
+    },
+    classRosterEntry: {
+      findFirst: vi.fn(async ({ where, orderBy }: { where: Partial<RosterRecord>; orderBy?: { orderIndex?: "asc" | "desc" } }) => {
+        let items = [...mockState.rosterEntries.values()].filter((e) => {
+          if (where.id !== undefined && e.id !== where.id) return false;
+          if (where.classId !== undefined && e.classId !== where.classId) return false;
+          if (where.studentId !== undefined && e.studentId !== where.studentId) return false;
+          return true;
+        });
+        if (orderBy?.orderIndex === "desc") {
+          items = items.sort((a, b) => b.orderIndex - a.orderIndex);
+        } else {
+          items = items.sort((a, b) => a.orderIndex - b.orderIndex);
+        }
+        return items[0] ?? null;
+      }),
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
+        return mockState.rosterEntries.get(where.id) ?? null;
+      }),
+      create: vi.fn(async ({ data }: { data: Omit<RosterRecord, "id" | "studentId" | "boundAt" | "reverifyRequestedAt"> }) => {
+        const entry: RosterRecord = {
+          id: `entry_${mockState.rosterEntries.size + 1}`,
+          classId: data.classId,
+          orderIndex: data.orderIndex,
+          fullName: data.fullName,
+          phone: data.phone ?? null,
+          dateOfBirth: data.dateOfBirth ?? null,
+          note: data.note ?? null,
+          studentId: null,
+          boundAt: null,
+          reverifyRequestedAt: null,
+        };
+        mockState.rosterEntries.set(entry.id, entry);
+        return entry;
+      }),
+      createMany: vi.fn(async ({ data }: { data: Array<Omit<RosterRecord, "id" | "studentId" | "boundAt" | "reverifyRequestedAt">> }) => {
+        for (const row of data) {
+          const id = `entry_${mockState.rosterEntries.size + 1}`;
+          mockState.rosterEntries.set(id, {
+            id,
+            classId: row.classId,
+            orderIndex: row.orderIndex,
+            fullName: row.fullName,
+            phone: row.phone ?? null,
+            dateOfBirth: row.dateOfBirth ?? null,
+            note: row.note ?? null,
+            studentId: null,
+            boundAt: null,
+            reverifyRequestedAt: null,
+          });
+        }
+        return { count: data.length };
+      }),
+      // Synchronous map mutation inside async mock simulates DB-level atomic row lock on studentId === null
+      updateMany: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { id?: string; classId?: string; studentId?: string | null };
+          data: Partial<RosterRecord>;
+        }) => {
+          if (data.studentId) {
+            for (const existing of mockState.rosterEntries.values()) {
+              if (
+                existing.classId === where.classId &&
+                existing.studentId === data.studentId &&
+                existing.id !== where.id
+              ) {
+                const err = new Error("Unique constraint failed on (classId, studentId)") as Error & {
+                  code: string;
+                };
+                err.code = "P2002";
+                throw err;
+              }
+            }
+          }
+
+          let count = 0;
+          for (const entry of mockState.rosterEntries.values()) {
+            if (where.id !== undefined && entry.id !== where.id) continue;
+            if (where.classId !== undefined && entry.classId !== where.classId) continue;
+            if (where.studentId !== undefined && entry.studentId !== where.studentId) continue;
+            Object.assign(entry, data);
+            count += 1;
+          }
+          return { count };
+        }
+      ),
+      update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<RosterRecord> }) => {
+        const entry = mockState.rosterEntries.get(where.id);
+        if (!entry) throw new Error("Entry not found");
+        Object.assign(entry, data);
+        return { ...entry };
+      }),
+    },
+  };
+  return { prisma };
+});
+
+import {
+  buildSampleRosterWorkbook,
+  generateClassCode,
+  parseRosterWorkbook,
+  parseRosterWorkbookWithMeta,
+} from "@/lib/parsers/roster-xlsx";
+import { POST as claimPost } from "@/app/api/classes/[id]/roster/[entryId]/claim/route";
+import { POST as unverifyPost } from "@/app/api/classes/[id]/roster/[entryId]/unverify/route";
+import { POST as importRosterPost } from "@/app/api/classes/[id]/roster/import/route";
+import { GET as templateGet } from "@/app/api/classes/[id]/roster/template/route";
+import { GET as globalTemplateGet } from "@/app/api/classes/roster-template/route";
+import { POST as importCreatePost } from "@/app/api/classes/import-create/route";
+import { POST as createClassPost } from "@/app/api/classes/route";
+import { GET as joinLookupGet } from "@/app/api/classes/join/route";
+
+describe("roster-xlsx parser & classCode generator", () => {
+  it("generates 6-char uppercase alphanumeric classCode without ambiguous 0/O/1/I/L chars", () => {
+    for (let i = 0; i < 30; i++) {
+      const code = generateClassCode();
+      expect(code).toMatch(/^[A-HJ-KM-NP-Z2-9]{6}$/);
+    }
+  });
+
+  it("parses .xlsx buffer keeping header row, requiring Họ và tên, and normalizing phone to digits-only", () => {
+    const aoa = [
+      ["Họ và tên", "Số điện thoại", "Ngày sinh", "Ghi chú"],
+      ["  Nguyễn Văn An  ", "0912-345-678", "15/05/2008", "Lớp trưởng"],
+      ["Trần Thị Bình", "(+84) 987 654 321", "20/11/2008", ""],
+      ["   ", "0900000000", "01/01/2008", "Dòng trống tên bị bỏ qua"],
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "DanhSach");
+    const buffer = Buffer.from(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
+
+    const rows = parseRosterWorkbook(buffer);
+    expect(rows).toEqual([
+      {
+        fullName: "Nguyễn Văn An",
+        phone: "0912345678",
+        dateOfBirth: "15/05/2008",
+        note: "Lớp trưởng",
+      },
+      {
+        fullName: "Trần Thị Bình",
+        phone: "84987654321",
+        dateOfBirth: "20/11/2008",
+        note: null,
+      },
+    ]);
+  });
+
+  it("rejects workbooks missing Họ và tên column", () => {
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["Mã HS", "Số điện thoại"],
+      ["HS01", "0912345678"],
+    ]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+    const buffer = Buffer.from(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
+
+    expect(() => parseRosterWorkbook(buffer)).toThrow(/Họ và tên/i);
+  });
+
+  it("builds a formatted ExcelJS sample roster workbook with 50 framed rows, leading-zero phones, and metadata", async () => {
+    const buf = await buildSampleRosterWorkbook({
+      className: "11A3 Hóa",
+      grade: "11",
+      academicYear: "2025-2026",
+    });
+    expect(buf.byteLength).toBeGreaterThan(500);
+
+    const parsedMeta = parseRosterWorkbookWithMeta(buf);
+    expect(parsedMeta.className).toBe("11A3 Hóa");
+    expect(parsedMeta.grade).toBe("11");
+    expect(parsedMeta.academicYear).toBe("2025-2026");
+    // Skips empty framed rows 4..50, keeps 3 sample students with leading zero phone preserved
+    expect(parsedMeta.rows).toHaveLength(3);
+    expect(parsedMeta.rows[0].phone).toBe("0912345678");
+
+    // Inspect formatting directly via ExcelJS
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["DanhSachLop", "Hướng dẫn"]);
+    const ws = wb.getWorksheet("DanhSachLop")!;
+    expect(ws.getCell("A1").value).toBe("DANH SÁCH HỌC SINH LỚP");
+    expect(ws.getCell("C6").numFmt).toBe("@");
+    expect(ws.getCell("A55").value).toBe(50);
+    expect(ws.getCell("B55").border?.top?.style).toBe("thin");
+
+    // Placeholder className is ignored by parseRosterWorkbookWithMeta, and blank=1 omits sample rows
+    const blankBuf = await buildSampleRosterWorkbook({ includeSampleRows: false });
+    const blankMeta = parseRosterWorkbookWithMeta(blankBuf);
+    expect(blankMeta.className).toBeNull();
+    expect(blankMeta.rows).toHaveLength(0);
+
+    const res = await templateGet(new Request("http://localhost/api/classes/cls_1/roster/template"), {
+      params: Promise.resolve({ id: "cls_1" }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toContain("spreadsheetml.sheet");
+
+    const globalRes = await globalTemplateGet(
+      new Request("http://localhost/api/classes/roster-template?blank=1")
+    );
+    expect(globalRes.status).toBe(200);
+    expect(globalRes.headers.get("Content-Type")).toContain("spreadsheetml.sheet");
+  });
+});
+
+describe("Class creation, .xlsx import, atomic 'Đây là tôi' claim, and teacher unverify", () => {
+  beforeEach(() => {
+    mockState.classrooms.clear();
+    mockState.rosterEntries.clear();
+    mockState.currentUser = {
+      userId: "teacher_1",
+      role: "TEACHER",
+      fullName: "Cô Lan",
+    };
+
+    mockState.classrooms.set("cls_1", {
+      id: "cls_1",
+      name: "12A1 Toán",
+      grade: "12",
+      academicYear: "2025-2026",
+      classCode: "AZ8K2P",
+      teacherId: "teacher_1",
+      createdAt: new Date(),
+    });
+
+    mockState.rosterEntries.set("entry_1", {
+      id: "entry_1",
+      classId: "cls_1",
+      orderIndex: 1,
+      fullName: "Lê Minh Hoàng",
+      phone: "0911222333",
+      dateOfBirth: "10/03/2008",
+      note: null,
+      studentId: null,
+      boundAt: null,
+      reverifyRequestedAt: null,
+    });
+
+    mockState.rosterEntries.set("entry_2", {
+      id: "entry_2",
+      classId: "cls_1",
+      orderIndex: 2,
+      fullName: "Phạm Thu Hà",
+      phone: "0944555666",
+      dateOfBirth: "22/08/2008",
+      note: null,
+      studentId: null,
+      boundAt: null,
+      reverifyRequestedAt: null,
+    });
+  });
+
+  it("creates a class with a unique 6-char classCode and imports .xlsx roster entries", async () => {
+    const createRes = await createClassPost(
+      new Request("http://localhost/api/classes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "10A2 Lý", grade: "10", academicYear: "2025-2026" }),
+      })
+    );
+    expect(createRes.status).toBe(201);
+    const createdBody = await createRes.json();
+    expect(createdBody.classroom.classCode).toMatch(/^[A-HJ-KM-NP-Z2-9]{6}$/);
+
+    const sampleBuf = await buildSampleRosterWorkbook();
+    const formData = new FormData();
+    formData.append(
+      "file",
+      new Blob([new Uint8Array(sampleBuf)], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+      "danh-sach.xlsx"
+    );
+
+    const importRes = await importRosterPost(
+      new Request("http://localhost/api/classes/cls_1/roster/import", {
+        method: "POST",
+        body: formData,
+      }),
+      { params: Promise.resolve({ id: "cls_1" }) }
+    );
+    expect(importRes.status).toBe(201);
+    const importBody = await importRes.json();
+    expect(importBody.importedCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it("looks up class and roster entries by classCode for student join flow", async () => {
+    mockState.currentUser = {
+      userId: "student_1",
+      role: "STUDENT",
+      fullName: "Lê Minh Hoàng",
+    };
+
+    const res = await joinLookupGet(
+      new Request("http://localhost/api/classes/join?classCode=az8k2p")
+    );
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.classroom.name).toBe("12A1 Toán");
+    expect(data.rosterEntries).toHaveLength(2);
+  });
+
+  it("atomically resolves concurrent 'Đây là tôi' claims: exactly one 200 and one 409 Conflict", async () => {
+    const authMod = await import("@/lib/auth");
+    const getSessionMock = vi.mocked(authMod.getSessionUser);
+
+    getSessionMock
+      .mockResolvedValueOnce({
+        userId: "student_A",
+        role: "STUDENT",
+        fullName: "Lê Minh Hoàng",
+      })
+      .mockResolvedValueOnce({
+        userId: "student_B",
+        role: "STUDENT",
+        fullName: "Lê Minh Hoàng (trùng)",
+      });
+
+    const [resA, resB] = await Promise.all([
+      claimPost(new Request("http://localhost/api/classes/cls_1/roster/entry_1/claim", { method: "POST" }), {
+        params: Promise.resolve({ id: "cls_1", entryId: "entry_1" }),
+      }),
+      claimPost(new Request("http://localhost/api/classes/cls_1/roster/entry_1/claim", { method: "POST" }), {
+        params: Promise.resolve({ id: "cls_1", entryId: "entry_1" }),
+      }),
+    ]);
+
+    const statuses = [resA.status, resB.status].sort();
+    expect(statuses).toEqual([200, 409]);
+
+    const entry = mockState.rosterEntries.get("entry_1")!;
+    expect(entry.studentId).toBe("student_A");
+    expect(entry.boundAt).toBeInstanceOf(Date);
+  });
+
+  it("returns 409 Conflict if the same student tries to claim a second row in the same class", async () => {
+    mockState.currentUser = {
+      userId: "student_A",
+      role: "STUDENT",
+      fullName: "Lê Minh Hoàng",
+    };
+
+    const first = await claimPost(
+      new Request("http://localhost/api/classes/cls_1/roster/entry_1/claim", { method: "POST" }),
+      { params: Promise.resolve({ id: "cls_1", entryId: "entry_1" }) }
+    );
+    expect(first.status).toBe(200);
+
+    const second = await claimPost(
+      new Request("http://localhost/api/classes/cls_1/roster/entry_2/claim", { method: "POST" }),
+      { params: Promise.resolve({ id: "cls_1", entryId: "entry_2" }) }
+    );
+    expect(second.status).toBe(409);
+  });
+
+  it("allows teacher owner to 'Yêu cầu xác thực lại' (unverify), clearing studentId and setting reverifyRequestedAt", async () => {
+    // Bind first
+    mockState.currentUser = {
+      userId: "student_A",
+      role: "STUDENT",
+      fullName: "Lê Minh Hoàng",
+    };
+    const claimRes = await claimPost(
+      new Request("http://localhost/api/classes/cls_1/roster/entry_1/claim", { method: "POST" }),
+      { params: Promise.resolve({ id: "cls_1", entryId: "entry_1" }) }
+    );
+    expect(claimRes.status).toBe(200);
+
+    // Non-owner teacher gets 403
+    mockState.currentUser = {
+      userId: "teacher_other",
+      role: "TEACHER",
+      fullName: "Thầy Khác",
+    };
+    const forbiddenRes = await unverifyPost(
+      new Request("http://localhost/api/classes/cls_1/roster/entry_1/unverify", { method: "POST" }),
+      { params: Promise.resolve({ id: "cls_1", entryId: "entry_1" }) }
+    );
+    expect(forbiddenRes.status).toBe(403);
+
+    // Owner teacher succeeds
+    mockState.currentUser = {
+      userId: "teacher_1",
+      role: "TEACHER",
+      fullName: "Cô Lan",
+    };
+    const unverifyRes = await unverifyPost(
+      new Request("http://localhost/api/classes/cls_1/roster/entry_1/unverify", { method: "POST" }),
+      { params: Promise.resolve({ id: "cls_1", entryId: "entry_1" }) }
+    );
+    expect(unverifyRes.status).toBe(200);
+
+    const entry = mockState.rosterEntries.get("entry_1")!;
+    expect(entry.studentId).toBeNull();
+    expect(entry.boundAt).toBeNull();
+    expect(entry.reverifyRequestedAt).toBeInstanceOf(Date);
+  });
+
+  it("creates a class + roster in one click from formatted .xlsx via /api/classes/import-create", async () => {
+    mockState.currentUser = {
+      userId: "teacher_1",
+      role: "TEACHER",
+      fullName: "Cô Lan",
+    };
+
+    // Placeholder className without form override -> 400
+    const placeholderBuf = await buildSampleRosterWorkbook();
+    const badFd = new FormData();
+    badFd.append(
+      "file",
+      new Blob([new Uint8Array(placeholderBuf)], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+      "chua-dien-ten-lop.xlsx"
+    );
+    const badRes = await importCreatePost(
+      new Request("http://localhost/api/classes/import-create", { method: "POST", body: badFd })
+    );
+    expect(badRes.status).toBe(400);
+
+    // Filled className in Excel -> 201 and creates Classroom + ClassRosterEntry rows
+    const filledBuf = await buildSampleRosterWorkbook({
+      className: "12A9 Văn",
+      grade: "12",
+      academicYear: "2025-2026",
+    });
+    const okFd = new FormData();
+    okFd.append(
+      "file",
+      new Blob([new Uint8Array(filledBuf)], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+      "12a9.xlsx"
+    );
+    const okRes = await importCreatePost(
+      new Request("http://localhost/api/classes/import-create", { method: "POST", body: okFd })
+    );
+    expect(okRes.status).toBe(201);
+    const body = await okRes.json();
+    expect(body.classroom.name).toBe("12A9 Văn");
+    expect(body.classroom.grade).toBe("12");
+    expect(body.classroom.classCode).toMatch(/^[A-HJ-KM-NP-Z2-9]{6}$/);
+    expect(body.importedCount).toBe(3);
+  });
+});

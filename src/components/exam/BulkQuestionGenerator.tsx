@@ -1,0 +1,117 @@
+"use client";
+
+import { useState } from "react";
+import { generateBulkQuestions } from "@/lib/grading";
+import type { ParsedQuestion, QuestionType } from "@/lib/types/exam";
+
+interface Props {
+  questions: ParsedQuestion[];
+  onChange: (q: ParsedQuestion[]) => void;
+}
+
+const LABEL: Record<QuestionType, string> = {
+  MCQ: "Trắc nghiệm",
+  TRUE_FALSE: "Đúng/Sai",
+  SHORT_ANSWER: "Trả lời ngắn",
+  ESSAY: "Tự luận",
+};
+
+const reindex = (qs: ParsedQuestion[]) => qs.map((q, i) => ({ ...q, orderIndex: i }));
+
+export function BulkQuestionGenerator({ questions, onChange }: Props) {
+  const [count, setCount] = useState(10);
+  const [type, setType] = useState<QuestionType>("MCQ");
+  const [optCount, setOptCount] = useState(4);
+  const [subCount, setSubCount] = useState(4);
+
+  const add = (n: number) => {
+    const created = generateBulkQuestions({
+      count: n,
+      type,
+      startOrderIndex: questions.length,
+      mcqOptionCount: optCount,
+      trueFalseSubItemCount: subCount,
+    });
+    onChange(reindex([...questions, ...created]));
+  };
+
+  const move = (i: number, d: number) => {
+    const j = i + d;
+    if (j < 0 || j >= questions.length) return;
+    const next = [...questions];
+    [next[i], next[j]] = [next[j], next[i]];
+    onChange(reindex(next));
+  };
+
+  return (
+    <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+      <h3 className="text-base font-semibold">Thêm câu hỏi ({questions.length} câu)</h3>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm">
+          Số câu
+          <input
+            type="number"
+            min={1}
+            max={2000}
+            className="mt-1 block w-24 rounded border px-2 py-1"
+            value={count}
+            onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))}
+          />
+        </label>
+        <label className="text-sm">
+          Dạng câu
+          <select
+            className="mt-1 block rounded border px-2 py-1"
+            value={type}
+            onChange={(e) => setType(e.target.value as QuestionType)}
+          >
+            {(Object.keys(LABEL) as QuestionType[]).map((t) => (
+              <option key={t} value={t}>{LABEL[t]}</option>
+            ))}
+          </select>
+        </label>
+        {type === "MCQ" && (
+          <label className="text-sm">
+            Số đáp án (A..{String.fromCharCode(64 + optCount)})
+            <select className="mt-1 block rounded border px-2 py-1" value={optCount} onChange={(e) => setOptCount(Number(e.target.value))}>
+              {[2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        )}
+        {type === "TRUE_FALSE" && (
+          <label className="text-sm">
+            Số ý (a..{String.fromCharCode(96 + subCount)})
+            <select className="mt-1 block rounded border px-2 py-1" value={subCount} onChange={(e) => setSubCount(Number(e.target.value))}>
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        )}
+        <button type="button" onClick={() => add(count)} className="rounded bg-blue-600 px-3 py-2 text-sm text-white">
+          Thêm {count} câu
+        </button>
+        <button type="button" onClick={() => add(1)} className="rounded border px-3 py-2 text-sm">
+          Thêm 1 câu
+        </button>
+      </div>
+
+      {questions.length > 0 && (
+        <ul className="max-h-64 divide-y overflow-auto rounded border text-sm">
+          {questions.map((q, i) => (
+            <li key={q.tempId} className="flex items-center gap-2 px-2 py-1">
+              <span className="w-12 font-medium">Câu {i + 1}</span>
+              <span className="flex-1 text-slate-600">{LABEL[q.type]}</span>
+              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="px-1 disabled:opacity-30">↑</button>
+              <button type="button" onClick={() => move(i, 1)} disabled={i === questions.length - 1} className="px-1 disabled:opacity-30">↓</button>
+              <button type="button" onClick={() => onChange(reindex(questions.filter((_, k) => k !== i)))} className="px-1 text-red-600">Xóa</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {questions.length > 0 && (
+        <button type="button" onClick={() => onChange([])} className="text-sm text-red-600">Xóa tất cả</button>
+      )}
+    </section>
+  );
+}
+
+export default BulkQuestionGenerator;

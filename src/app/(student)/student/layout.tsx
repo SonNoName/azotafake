@@ -1,0 +1,52 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getSessionUser } from "@/lib/auth";
+import { LogoutButton } from "@/components/ui/LogoutButton";
+
+export const dynamic = "force-dynamic";
+
+export default async function StudentLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const user = await getSessionUser();
+  if (!user) {
+    redirect("/login");
+  }
+  if (user.role !== "STUDENT") {
+    redirect("/teacher");
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-6">
+            <Link href="/student" className="text-lg font-bold text-blue-600">
+              Azota Học sinh
+            </Link>
+            <nav className="flex flex-wrap items-center gap-4 text-sm font-medium text-slate-600">
+              <Link href="/student" className="hover:text-blue-600">
+                Tổng quan
+              </Link>
+              <Link href="/student/classes/join" className="hover:text-blue-600">
+                Tham gia lớp
+              </Link>
+              <Link href="/huong-dan" className="hover:text-blue-600">
+                Hướng dẫn
+              </Link>
+            </nav>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-medium text-slate-700">
+              {user.fullName || "Học sinh"}
+            </span>
+            <LogoutButton />
+          </div>
+        </div>
+      </header>
+      <div>{children}</div>
+    </div>
+  );
+}

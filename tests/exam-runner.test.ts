@@ -1,0 +1,673 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as XLSX from "xlsx";
+
+const { mockCookieStore, mockStorageUpload, mockPrisma } = vi.hoisted(() => {
+  const cookieStore = new Map<string, string>();
+  const storageUpload = vi.fn(
+    async (key: string, buf: Buffer, mimeType: string) => ({
+      key,
+      url: `/api/files/${key}`,
+      sizeBytes: buf.byteLength,
+      mimeType,
+    })
+  );
+  const prismaObj = {
+    exam: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+    },
+    examAttempt: {
+      findMany: vi.fn(),
+      findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+    },
+    examQuestion: {
+      findMany: vi.fn(),
+    },
+    examAnswer: {
+      upsert: vi.fn(),
+      findMany: vi.fn(),
+    },
+    classRosterEntry: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+    },
+    supervisionLog: {
+      create: vi.fn(),
+    },
+    $transaction: vi.fn(async (fnOrOps: unknown) => {
+      if (typeof fnOrOps === "function") {
+        return (fnOrOps as (tx: typeof prismaObj) => Promise<unknown>)(
+          prismaObj
+        );
+      }
+      if (Array.isArray(fnOrOps)) {
+        return Promise.all(fnOrOps);
+      }
+      return null;
+    }),
+  };
+  return {
+    mockCookieStore: cookieStore,
+    mockStorageUpload: storageUpload,
+    mockPrisma: prismaObj,
+  };
+});
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => {
+      const value = mockCookieStore.get(name);
+      return value ? { name, value } : undefined;
+    },
+    set: (name: string, value: string) => {
+      mockCookieStore.set(name, value);
+    },
+    delete: (name: string) => {
+      mockCookieStore.delete(name);
+    },
+  }),
+}));
+
+vi.mock("@/lib/storage", () => ({
+  getStorageProvider: () => ({
+    upload: mockStorageUpload,
+    getBuffer: vi.fn(),
+    delete: vi.fn(),
+    getUrl: (k: string) => `/api/files/${k}`,
+  }),
+  validateUploadFile: () => ({ ok: true, ext: ".jpg" }),
+}));
+
+vi.mock("@/lib/db", () => ({
+  prisma: mockPrisma,
+}));
+
+import {
+  GUEST_COOKIE_NAME,
+  SESSION_COOKIE_NAME,
+  hashPassword,
+  signGuestToken,
+  signSessionToken,
+} from "@/lib/auth";
+import {
+  filterAttemptResultForViewer,
+  stripSecretsForInProgress,
+} from "@/lib/exam-visibility";
+import { GET as getLobby } from "@/app/api/thi/[slug]/route";
+import { POST as startAttempt } from "@/app/api/thi/[slug]/start/route";
+import { PUT as saveAnswers } from "@/app/api/attempts/[id]/answers/route";
+import { POST as submitAttempt } from "@/app/api/attempts/[id]/submit/route";
+import { POST as gradeAttempt } from "@/app/api/attempts/[id]/grade/route";
+import { POST as logViolation } from "@/app/api/attempts/[id]/violations/route";
+import { GET as getExamResults } from "@/app/api/exams/[id]/results/route";
+import { GET as exportExamWorkbook } from "@/app/api/exams/[id]/export/route";
+
+const baseQuestions = [
+  {
+    id: "q1",
+    sectionId: null,
+    orderIndex: 1,
+    type: "MCQ",
+    promptHtml: "<p>1 + 1 = ?</p>",
+    points: 4,
+    options: [
+      { key: "A", html: "1" },
+      { key: "B", html: "2" },
+    ],
+    correctAnswer: "B",
+    explanationHtml: "<p>1 + 1 = 2</p>",
+  },
+  {
+    id: "q2",
+    sectionId: null,
+    orderIndex: 2,
+    type: "TRUE_FALSE",
+    promptHtml: "<p>Xét các mệnh đề</p>",
+    points: 4,
+    options: [
+      { key: "a", html: "2 là số chẵn", isTrue: true },
+      { key: "b", html: "3 là số chẵn", isTrue: false },
+      { key: "c", html: "5 > 1", isTrue: true },
+      { key: "d", html: "1 > 5", isTrue: false },
+    ],
+    correctAnswer: { a: true, b: false, c: true, d: false },
+    explanationHtml: "<p>Giải thích đúng sai</p>",
+  },
+  {
+    id: "q3",
+    sectionId: null,
+    orderIndex: 3,
+    type: "SHORT_ANSWER",
+    promptHtml: "<p>Giá trị -5/4 dưới dạng số thập phân?</p>",
+    points: 2,
+    options: null,
+    correctAnswer: ["-1.25", "-5/4"],
+    explanationHtml: "<p>-5/4 = -1.25</p>",
+  },
+];
+
+describe("Exam Visibility & Secret Stripping", () => {
+  it("strips correctAnswer, explanationHtml, and options[].isTrue during IN_PROGRESS", () => {
+    const safe = stripSecretsForInProgress(baseQuestions);
+    expect(safe).toHaveLength(3);
+    for (const q of safe) {
+      expect("correctAnswer" in q).toBe(false);
+      expect("explanationHtml" in q).toBe(false);
+    }
+    const tfOpts = safe[1].options as Array<Record<string, unknown>>;
+    expect(tfOpts[0].key).toBe("a");
+    expect("isTrue" in tfOpts[0]).toBe(false);
+  });
+
+  it("enforces MIN_SCORE, AFTER_CLOSE, and hideWrongAnswers in filterAttemptResultForViewer", () => {
+    const futureClose = new Date(Date.now() + 3_600_000);
+    const pastClose = new Date(Date.now() - 3_600_000);
+
+    const attempt = {
+      id: "att1",
+      examCode: "101",
+      attemptNumber: 1,
+      status: "GRADED",
+      submittedAt: new Date(),
+      autoScore: 6,
+      manualScore: 0,
+      totalScore: 6,
+      violationCount: 0,
+      answers: [
+        { questionId: "q1", answerData: "B", isCorrect: true, pointsEarned: 4 },
+        { questionId: "q2", answerData: { a: false }, isCorrect: false, pointsEarned: 0 },
+        { questionId: "q3", answerData: "-1.25", isCorrect: true, pointsEarned: 2 },
+      ],
+    };
+
+    // MIN_SCORE = 8 with score 6 -> answers hidden
+    const minScoreBlocked = filterAttemptResultForViewer(
+      {
+        showScoreMode: "AFTER_SUBMIT",
+        showAnswerMode: "MIN_SCORE",
+        minScoreToViewAnswer: 8,
+        questions: baseQuestions,
+      },
+      attempt
+    );
+    expect(minScoreBlocked.canViewScore).toBe(true);
+    expect(minScoreBlocked.canViewAnswers).toBe(false);
+    expect(minScoreBlocked.questions[0].correctAnswer).toBeUndefined();
+
+    // AFTER_CLOSE before close -> hidden; after close -> visible
+    const beforeClose = filterAttemptResultForViewer(
+      {
+        showScoreMode: "AFTER_CLOSE",
+        showAnswerMode: "AFTER_CLOSE",
+        closeAt: futureClose,
+        questions: baseQuestions,
+      },
+      attempt
+    );
+    expect(beforeClose.canViewScore).toBe(false);
+    expect(beforeClose.canViewAnswers).toBe(false);
+
+    const afterCloseWithHideWrong = filterAttemptResultForViewer(
+      {
+        showScoreMode: "AFTER_CLOSE",
+        showAnswerMode: "AFTER_CLOSE",
+        closeAt: pastClose,
+        hideWrongAnswers: true,
+        questions: baseQuestions,
+      },
+      attempt
+    );
+    expect(afterCloseWithHideWrong.canViewScore).toBe(true);
+    expect(afterCloseWithHideWrong.canViewAnswers).toBe(true);
+    expect(afterCloseWithHideWrong.hiddenWrongCount).toBe(1);
+    expect(afterCloseWithHideWrong.questions).toHaveLength(2);
+  });
+});
+
+describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grade, Violations, Export)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCookieStore.clear();
+  });
+
+  it("blocks lobby and start when requireLogin=true without session, and verifies exam password", async () => {
+    const pwHash = await hashPassword("matkhau123");
+    mockPrisma.exam.findUnique.mockResolvedValue({
+      id: "ex1",
+      slug: "toan-10",
+      title: "Kiểm tra Toán 10",
+      description: null,
+      mode: "PARSED",
+      sourceFileKey: null,
+      requireLogin: true,
+      passwordHash: pwHash,
+      openAt: null,
+      closeAt: null,
+      durationMinutes: 45,
+      maxAttempts: 2,
+      shuffleQuestions: true,
+      shuffleOptions: true,
+      trueFalseScoringMode: "GRADUATED",
+      scoringConfig: null,
+      showScoreMode: "AFTER_SUBMIT",
+      showAnswerMode: "AFTER_SUBMIT",
+      minScoreToViewAnswer: null,
+      hideWrongAnswers: false,
+      enableSupervision: true,
+      blockCopyPaste: true,
+      requireWebcam: false,
+      totalPoints: 10,
+      isPublished: true,
+      teacher: { fullName: "Cô Lan" },
+      classes: [],
+      sections: [],
+      questions: baseQuestions,
+    });
+
+    const lobbyNoAuth = await getLobby(new Request("http://localhost/api/thi/toan-10"), {
+      params: Promise.resolve({ slug: "toan-10" }),
+    });
+    const lobbyJson = (await lobbyNoAuth.json()) as { requiresAuth: boolean };
+    expect(lobbyJson.requiresAuth).toBe(true);
+
+    // Set student session
+    mockCookieStore.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({ userId: "stu-1", role: "STUDENT", fullName: "Học sinh A" })
+    );
+    mockPrisma.examAttempt.findMany.mockResolvedValue([]);
+    mockPrisma.classRosterEntry.findFirst.mockResolvedValue(null);
+
+    const wrongPwRes = await startAttempt(
+      new Request("http://localhost/api/thi/toan-10/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: "wrong" }),
+      }),
+      { params: Promise.resolve({ slug: "toan-10" }) }
+    );
+    expect(wrongPwRes.status).toBe(403);
+
+    const futureExp = new Date(Date.now() + 45 * 60_000);
+    mockPrisma.examAttempt.create.mockImplementation(async ({ data }) => ({
+      id: "att-new",
+      ...data,
+      answers: [],
+    }));
+
+    const okStart = await startAttempt(
+      new Request("http://localhost/api/thi/toan-10/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: "matkhau123" }),
+      }),
+      { params: Promise.resolve({ slug: "toan-10" }) }
+    );
+    expect(okStart.status).toBe(201);
+    const startPayload = (await okStart.json()) as {
+      resumed: boolean;
+      attemptId: string;
+      examCode: string;
+      questions: Array<{ id: string; correctAnswer?: unknown }>;
+    };
+    expect(startPayload.resumed).toBe(false);
+    expect(startPayload.attemptId).toBe("att-new");
+    expect(startPayload.examCode).toMatch(/^\d{3}$/);
+    expect(startPayload.questions[0].correctAnswer).toBeUndefined();
+
+    // F5 resume returns the existing active attempt with frozen order and saved answers
+    mockPrisma.examAttempt.findMany.mockResolvedValue([
+      {
+        id: "att-new",
+        examId: "ex1",
+        studentId: "stu-1",
+        status: "IN_PROGRESS",
+        attemptNumber: 1,
+        examCode: "321",
+        startedAt: new Date(),
+        expiresAt: futureExp,
+        questionOrder: ["q3", "q1", "q2"],
+        optionOrder: { q1: ["B", "A"] },
+        flaggedQuestionIds: ["q2"],
+        answers: [{ questionId: "q1", answerData: "B" }],
+      },
+    ]);
+
+    const resumedRes = await startAttempt(
+      new Request("http://localhost/api/thi/toan-10/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      }),
+      { params: Promise.resolve({ slug: "toan-10" }) }
+    );
+    const resumedJson = (await resumedRes.json()) as {
+      resumed: boolean;
+      examCode: string;
+      questionOrder: string[];
+      answers: Record<string, unknown>;
+      flaggedQuestionIds: string[];
+    };
+    expect(resumedRes.status).toBe(200);
+    expect(resumedJson.resumed).toBe(true);
+    expect(resumedJson.examCode).toBe("321");
+    expect(resumedJson.questionOrder).toEqual(["q3", "q1", "q2"]);
+    expect(resumedJson.answers.q1).toBe("B");
+    expect(resumedJson.flaggedQuestionIds).toEqual(["q2"]);
+  });
+
+  it("auto-saves answers within grace period and rejects writes past expiresAt + 30s", async () => {
+    const guestId = "guest-123";
+    mockCookieStore.set(GUEST_COOKIE_NAME, await signGuestToken(guestId));
+
+    mockPrisma.examAttempt.findUnique.mockResolvedValue({
+      id: "att-1",
+      examId: "ex1",
+      studentId: null,
+      guestToken: guestId,
+      status: "IN_PROGRESS",
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    mockPrisma.examQuestion.findMany.mockResolvedValue([{ id: "q1" }]);
+    mockPrisma.examAnswer.upsert.mockResolvedValue({});
+    mockPrisma.examAttempt.update.mockResolvedValue({});
+
+    const saveOk = await saveAnswers(
+      new Request("http://localhost/api/attempts/att-1/answers", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers: { q1: "B" }, flaggedQuestionIds: ["q2"] }),
+      }),
+      { params: Promise.resolve({ id: "att-1" }) }
+    );
+    expect(saveOk.status).toBe(200);
+    expect(mockPrisma.examAnswer.upsert).toHaveBeenCalledTimes(1);
+
+    // Expired > 30s ago -> rejected
+    mockPrisma.examAttempt.findUnique.mockResolvedValue({
+      id: "att-1",
+      examId: "ex1",
+      studentId: null,
+      guestToken: guestId,
+      status: "IN_PROGRESS",
+      expiresAt: new Date(Date.now() - 45_000),
+    });
+    const saveExpired = await saveAnswers(
+      new Request("http://localhost/api/attempts/att-1/answers", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers: { q1: "A" } }),
+      }),
+      { params: Promise.resolve({ id: "att-1" }) }
+    );
+    expect(saveExpired.status).toBe(403);
+    const expJson = (await saveExpired.json()) as { expired: boolean };
+    expect(expJson.expired).toBe(true);
+  });
+
+  it("auto-grades MCQ/TRUE_FALSE/SHORT_ANSWER on submit and supports teacher manual ESSAY grading", async () => {
+    const questionsWithEssay = [
+      ...baseQuestions,
+      {
+        id: "q4",
+        sectionId: null,
+        orderIndex: 4,
+        type: "ESSAY",
+        promptHtml: "<p>Trình bày lời giải</p>",
+        points: 2,
+        options: null,
+        correctAnswer: null,
+        explanationHtml: null,
+      },
+    ];
+
+    mockCookieStore.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({ userId: "stu-1", role: "STUDENT", fullName: "Học sinh A" })
+    );
+
+    const examObj = {
+      id: "ex1",
+      title: "Đề tổng hợp",
+      mode: "PARSED",
+      teacherId: "tea-1",
+      totalPoints: 12,
+      closeAt: null,
+      trueFalseScoringMode: "GRADUATED",
+      scoringConfig: null,
+      showScoreMode: "AFTER_SUBMIT",
+      showAnswerMode: "AFTER_SUBMIT",
+      minScoreToViewAnswer: null,
+      hideWrongAnswers: false,
+      questions: questionsWithEssay,
+    };
+
+    mockPrisma.examAttempt.findUnique.mockResolvedValue({
+      id: "att-2",
+      examId: "ex1",
+      studentId: "stu-1",
+      guestToken: null,
+      examCode: "101",
+      attemptNumber: 1,
+      status: "IN_PROGRESS",
+      submittedAt: null,
+      autoScore: null,
+      manualScore: null,
+      totalScore: null,
+      violationCount: 0,
+      exam: examObj,
+      answers: [
+        { questionId: "q1", answerData: "B" },
+        { questionId: "q2", answerData: { a: true, b: false, c: true, d: false } },
+        { questionId: "q3", answerData: "-1.25" },
+        { questionId: "q4", answerData: { text: "Bài làm tự luận" } },
+      ],
+    });
+    mockPrisma.examAnswer.upsert.mockResolvedValue({});
+    mockPrisma.examAttempt.update.mockResolvedValue({});
+    mockPrisma.examAttempt.findUniqueOrThrow.mockResolvedValue({
+      id: "att-2",
+      examId: "ex1",
+      studentId: "stu-1",
+      examCode: "101",
+      attemptNumber: 1,
+      status: "SUBMITTED",
+      submittedAt: new Date(),
+      autoScore: 10,
+      manualScore: null,
+      totalScore: null,
+      violationCount: 0,
+      exam: examObj,
+      answers: [
+        { questionId: "q1", answerData: "B", isCorrect: true, pointsEarned: 4 },
+        { questionId: "q2", answerData: { a: true, b: false, c: true, d: false }, isCorrect: true, pointsEarned: 4 },
+        { questionId: "q3", answerData: "-1.25", isCorrect: true, pointsEarned: 2 },
+        { questionId: "q4", answerData: { text: "Bài làm tự luận" }, isCorrect: null, pointsEarned: null },
+      ],
+    });
+
+    const submitRes = await submitAttempt(
+      new Request("http://localhost/api/attempts/att-2/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      }),
+      { params: Promise.resolve({ id: "att-2" }) }
+    );
+    expect(submitRes.status).toBe(200);
+    const submitJson = (await submitRes.json()) as {
+      status: string;
+      result: { autoScore: number; manualScore: number | null; totalScore: number | null };
+    };
+    expect(submitJson.status).toBe("SUBMITTED");
+    expect(submitJson.result.autoScore).toBe(10);
+    expect(submitJson.result.manualScore).toBeNull();
+    expect(submitJson.result.totalScore).toBe(10);
+    expect(mockPrisma.examAttempt.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: "SUBMITTED",
+          autoScore: 10,
+          totalScore: null,
+        }),
+      })
+    );
+
+    // Teacher manual grading
+    mockCookieStore.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({ userId: "tea-1", role: "TEACHER", fullName: "Cô Lan" })
+    );
+    mockPrisma.examAttempt.findUnique.mockResolvedValue({
+      id: "att-2",
+      examId: "ex1",
+      status: "SUBMITTED",
+      autoScore: 10,
+      exam: examObj,
+      answers: [],
+    });
+    mockPrisma.examAnswer.findMany.mockResolvedValue([
+      { questionId: "q4", pointsEarned: 1.5, teacherFeedback: "Trình bày rõ" },
+    ]);
+    mockPrisma.examAttempt.update.mockResolvedValue({
+      id: "att-2",
+      status: "GRADED",
+      autoScore: 10,
+      manualScore: 1.5,
+      totalScore: 11.5,
+      answers: [{ questionId: "q4", pointsEarned: 1.5, teacherFeedback: "Trình bày rõ" }],
+    });
+
+    const gradeRes = await gradeAttempt(
+      new Request("http://localhost/api/attempts/att-2/grade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          grades: [{ questionId: "q4", pointsEarned: 1.5, teacherFeedback: "Trình bày rõ" }],
+        }),
+      }),
+      { params: Promise.resolve({ id: "att-2" }) }
+    );
+    expect(gradeRes.status).toBe(200);
+    const gradeJson = (await gradeRes.json()) as {
+      attempt: { status: string; manualScore: number; totalScore: number };
+    };
+    expect(gradeJson.attempt.status).toBe("GRADED");
+    expect(gradeJson.attempt.manualScore).toBe(1.5);
+    expect(gradeJson.attempt.totalScore).toBe(11.5);
+  });
+
+  it("logs supervision violations and exports teacher results & .xlsx workbook", async () => {
+    mockCookieStore.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({ userId: "stu-1", role: "STUDENT", fullName: "Học sinh A" })
+    );
+    mockPrisma.examAttempt.findUnique.mockResolvedValue({
+      id: "att-1",
+      studentId: "stu-1",
+      guestToken: null,
+      status: "IN_PROGRESS",
+    });
+    mockPrisma.supervisionLog.create.mockResolvedValue({ id: "log-1", eventType: "TAB_SWITCH" });
+    mockPrisma.examAttempt.update.mockResolvedValue({ violationCount: 1 });
+
+    const violRes = await logViolation(
+      new Request("http://localhost/api/attempts/att-1/violations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eventType: "TAB_SWITCH", durationSeconds: 6 }),
+      }),
+      { params: Promise.resolve({ id: "att-1" }) }
+    );
+    expect(violRes.status).toBe(200);
+    expect(((await violRes.json()) as { violationCount: number }).violationCount).toBe(1);
+
+    // Webcam snapshot does not increment violationCount
+    mockPrisma.examAttempt.findUniqueOrThrow.mockResolvedValue({ violationCount: 1 });
+    const snapRes = await logViolation(
+      new Request("http://localhost/api/attempts/att-1/violations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventType: "WEBCAM_SNAPSHOT",
+          snapshotBase64: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+        }),
+      }),
+      { params: Promise.resolve({ id: "att-1" }) }
+    );
+    expect(snapRes.status).toBe(200);
+    expect(mockStorageUpload).toHaveBeenCalledTimes(1);
+
+    // Teacher results & export
+    mockCookieStore.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({ userId: "tea-1", role: "TEACHER", fullName: "Cô Lan" })
+    );
+    mockPrisma.exam.findFirst.mockResolvedValue({
+      id: "ex1",
+      slug: "toan-10",
+      title: "Kiểm tra Toán 10",
+      mode: "PARSED",
+      totalPoints: 10,
+      scoringConfig: null,
+      enableSupervision: true,
+      requireWebcam: true,
+      questions: baseQuestions,
+      attempts: [
+        {
+          id: "att-1",
+          examCode: "101",
+          attemptNumber: 1,
+          status: "GRADED",
+          startedAt: new Date(),
+          expiresAt: new Date(),
+          submittedAt: new Date(),
+          autoScore: 10,
+          manualScore: 0,
+          totalScore: 10,
+          violationCount: 1,
+          guestName: null,
+          student: { id: "stu-1", fullName: "Nguyễn Văn An", email: "an@test.vn" },
+          rosterEntry: null,
+          answers: [
+            { id: "a1", questionId: "q1", answerData: "B", isCorrect: true, pointsEarned: 4, teacherFeedback: null },
+          ],
+          logs: [
+            {
+              id: "log-1",
+              eventType: "TAB_SWITCH",
+              durationSeconds: 6,
+              details: "Chuyển tab",
+              snapshotKey: null,
+              createdAt: new Date(),
+            },
+          ],
+        },
+      ],
+    });
+
+    const resultsRes = await getExamResults(new Request("http://localhost/api/exams/ex1/results"), {
+      params: Promise.resolve({ id: "ex1" }),
+    });
+    expect(resultsRes.status).toBe(200);
+    const resultsJson = (await resultsRes.json()) as {
+      analytics: { avgScore: number; histogram: unknown[] };
+      attempts: Array<{ studentName: string }>;
+    };
+    expect(resultsJson.analytics.avgScore).toBe(10);
+    expect(resultsJson.analytics.histogram).toHaveLength(10);
+    expect(resultsJson.attempts[0].studentName).toBe("Nguyễn Văn An");
+
+    const exportRes = await exportExamWorkbook(new Request("http://localhost/api/exams/ex1/export"), {
+      params: Promise.resolve({ id: "ex1" }),
+    });
+    expect(exportRes.status).toBe(200);
+    expect(exportRes.headers.get("content-type")).toContain("spreadsheetml.sheet");
+    const buf = Buffer.from(await exportRes.arrayBuffer());
+    const wb = XLSX.read(buf, { type: "buffer" });
+    expect(wb.SheetNames).toEqual(["Bảng điểm", "Chi tiết câu hỏi", "Lịch sử giám sát"]);
+  });
+});

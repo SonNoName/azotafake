@@ -1,0 +1,593 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import katex from "katex";
+import "katex/dist/katex.min.css";
+import { BulkQuestionGenerator } from "@/components/exam/BulkQuestionGenerator";
+import { ScoringConfigPanel } from "@/components/exam/ScoringConfigPanel";
+import type {
+  ExamScoringConfig,
+  McqOptionItem,
+  ParsedQuestion,
+  ParsedSection,
+  QuestionType,
+  TrueFalseSubItem,
+} from "@/lib/types/exam";
+
+interface Props {
+  sections: ParsedSection[];
+  questions: ParsedQuestion[];
+  scoringConfig: ExamScoringConfig;
+  onSectionsChange: (sections: ParsedSection[]) => void;
+  onQuestionsChange: (questions: ParsedQuestion[]) => void;
+  onScoringConfigChange: (config: ExamScoringConfig) => void;
+}
+
+const MCQ_KEYS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+const TF_KEYS = ["a", "b", "c", "d", "e", "f", "g", "h"];
+
+const TYPE_LABELS: Record<QuestionType, string> = {
+  MCQ: "Trắc nghiệm",
+  TRUE_FALSE: "Đúng/Sai",
+  SHORT_ANSWER: "Trả lời ngắn",
+  ESSAY: "Tự luận",
+};
+
+function renderMathInHtml(raw: string): string {
+  if (!raw) return "";
+  // Render block math $$...$$ first, then inline $...$
+  let out = raw.replace(/\$\$([\s\S]+?)\$\$/g, (_m, tex: string) => {
+    try {
+      return katex.renderToString(tex.trim(), { displayMode: true, throwOnError: false });
+    } catch {
+      return _m;
+    }
+  });
+  out = out.replace(/(?<!\$)\$(?!\$)([^$\n]+?)\$(?!\$)/g, (_m, tex: string) => {
+    try {
+      return katex.renderToString(tex.trim(), { displayMode: false, throwOnError: false });
+    } catch {
+      return _m;
+    }
+  });
+  return out;
+}
+
+function MathPreview({ html, className = "" }: { html: string; className?: string }) {
+  const rendered = useMemo(() => renderMathInHtml(html), [html]);
+  if (!html) return null;
+  return (
+    <div
+      className={`text-sm leading-relaxed text-slate-800 [&_img]:my-2 [&_img]:max-h-56 [&_img]:rounded ${className}`}
+      dangerouslySetInnerHTML={{ __html: rendered }}
+    />
+  );
+}
+
+export function ExamEditor({
+  sections,
+  questions,
+  scoringConfig,
+  onSectionsChange,
+  onQuestionsChange,
+  onScoringConfigChange,
+}: Props) {
+  const [showPreview, setShowPreview] = useState(true);
+  const [newSectionTitle, setNewSectionTitle] = useState("");
+
+  const maxTfItems = useMemo(() => {
+    let max = 4;
+    for (const q of questions) {
+      if (q.type === "TRUE_FALSE" && Array.isArray(q.options)) {
+        max = Math.max(max, q.options.length);
+      }
+    }
+    return max;
+  }, [questions]);
+
+  const updateQuestion = (index: number, patch: Partial<ParsedQuestion>) => {
+    const next = [...questions];
+    next[index] = { ...next[index], ...patch };
+    onQuestionsChange(next);
+  };
+
+  const removeQuestion = (index: number) => {
+    const next = questions
+      .filter((_, i) => i !== index)
+      .map((q, i) => ({ ...q, orderIndex: i }));
+    onQuestionsChange(next);
+  };
+
+  const moveQuestion = (index: number, delta: number) => {
+    const target = index + delta;
+    if (target < 0 || target >= questions.length) return;
+    const next = [...questions];
+    [next[index], next[target]] = [next[target], next[index]];
+    onQuestionsChange(next.map((q, i) => ({ ...q, orderIndex: i })));
+  };
+
+  const addSection = () => {
+    const title = newSectionTitle.trim();
+    if (!title) return;
+    const tempId = `sec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    onSectionsChange([
+      ...sections,
+      {
+        tempId,
+        title,
+        passageHtml: null,
+        keepTogether: true,
+        orderIndex: sections.length,
+      },
+    ]);
+    setNewSectionTitle("");
+  };
+
+  const updateSection = (idx: number, patch: Partial<ParsedSection>) => {
+    const next = [...sections];
+    next[idx] = { ...next[idx], ...patch };
+    onSectionsChange(next);
+  };
+
+  const removeSection = (idx: number) => {
+    const removedId = sections[idx].tempId;
+    onSectionsChange(
+      sections
+        .filter((_, i) => i !== idx)
+        .map((s, i) => ({ ...s, orderIndex: i }))
+    );
+    onQuestionsChange(
+      questions.map((q) =>
+        q.sectionTempId === removedId ? { ...q, sectionTempId: null } : q
+      )
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      <ScoringConfigPanel
+        questions={questions}
+        config={scoringConfig}
+        onConfigChange={onScoringConfigChange}
+        onQuestionsChange={onQuestionsChange}
+        tfSubItemCount={maxTfItems}
+      />
+
+      <BulkQuestionGenerator questions={questions} onChange={onQuestionsChange} />
+
+      {/* Section Manager */}
+      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-semibold">Phần / Nhóm câu hỏi ({sections.length})</h3>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              placeholder="Tên phần mới (vd: Phần I. Đọc hiểu)"
+              className="rounded border px-2 py-1 text-sm"
+              value={newSectionTitle}
+              onChange={(e) => setNewSectionTitle(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={addSection}
+              className="rounded bg-slate-800 px-3 py-1 text-sm text-white hover:bg-slate-700"
+            >
+              Thêm phần
+            </button>
+          </div>
+        </div>
+        {sections.length > 0 && (
+          <div className="space-y-2">
+            {sections.map((sec, idx) => (
+              <div key={sec.tempId} className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    className="flex-1 rounded border bg-white px-2 py-1 text-sm font-medium"
+                    value={sec.title}
+                    onChange={(e) => updateSection(idx, { title: e.target.value })}
+                  />
+                  <label className="flex items-center gap-1.5 text-xs text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={sec.keepTogether}
+                      onChange={(e) => updateSection(idx, { keepTogether: e.target.checked })}
+                    />
+                    Giữ liền mạch khi trộn đề
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => removeSection(idx)}
+                    className="text-xs text-red-600 hover:underline"
+                  >
+                    Xóa phần
+                  </button>
+                </div>
+                <textarea
+                  rows={2}
+                  placeholder="Đoạn văn / ngữ liệu chung của phần (tùy chọn, hỗ trợ $LaTeX$)"
+                  className="w-full rounded border bg-white px-2 py-1 text-xs"
+                  value={sec.passageHtml ?? ""}
+                  onChange={(e) => updateSection(idx, { passageHtml: e.target.value || null })}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Questions List */}
+      <div className="flex items-center justify-between">
+        <h3 className="text-base font-semibold">Danh sách câu hỏi ({questions.length} câu)</h3>
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={showPreview}
+            onChange={(e) => setShowPreview(e.target.checked)}
+          />
+          Hiển thị xem trước KaTeX / HTML
+        </label>
+      </div>
+
+      {questions.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+          Chưa có câu hỏi nào. Dùng công cụ &ldquo;Thêm câu hỏi&rdquo; phía trên hoặc tải lên tệp Word/PDF.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {questions.map((q, idx) => (
+            <article key={q.tempId} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-2">
+                <span className="rounded bg-blue-50 px-2 py-0.5 text-sm font-semibold text-blue-700">
+                  Câu {idx + 1}
+                </span>
+                <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                  {TYPE_LABELS[q.type]}
+                </span>
+                {sections.length > 0 && (
+                  <select
+                    className="rounded border px-2 py-0.5 text-xs"
+                    value={q.sectionTempId ?? ""}
+                    onChange={(e) =>
+                      updateQuestion(idx, { sectionTempId: e.target.value || null })
+                    }
+                  >
+                    <option value="">Không thuộc phần</option>
+                    {sections.map((s) => (
+                      <option key={s.tempId} value={s.tempId}>
+                        {s.title}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <label className="ml-auto flex items-center gap-1 text-xs font-medium text-slate-700">
+                  Điểm:
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.05"
+                    className="w-20 rounded border px-2 py-0.5 text-sm"
+                    value={q.points}
+                    onChange={(e) =>
+                      updateQuestion(idx, { points: Math.max(0, Number(e.target.value) || 0) })
+                    }
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={idx === 0}
+                  onClick={() => moveQuestion(idx, -1)}
+                  className="rounded border px-2 py-0.5 text-xs disabled:opacity-30"
+                  title="Lên"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  disabled={idx === questions.length - 1}
+                  onClick={() => moveQuestion(idx, 1)}
+                  className="rounded border px-2 py-0.5 text-xs disabled:opacity-30"
+                  title="Xuống"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeQuestion(idx)}
+                  className="rounded border border-red-200 px-2 py-0.5 text-xs text-red-600 hover:bg-red-50"
+                >
+                  Xóa
+                </button>
+              </div>
+
+              {/* Prompt */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-slate-600">
+                  Nội dung câu hỏi (hỗ trợ HTML &amp; $LaTeX$)
+                </label>
+                <textarea
+                  rows={2}
+                  className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-sm"
+                  value={q.promptHtml}
+                  onChange={(e) => updateQuestion(idx, { promptHtml: e.target.value })}
+                />
+                {showPreview && (
+                  <div className="rounded bg-slate-50 px-3 py-2">
+                    <MathPreview html={q.promptHtml} />
+                  </div>
+                )}
+              </div>
+
+              {/* Type-specific answer / options */}
+              {q.type === "MCQ" && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-600">
+                      Đáp án trắc nghiệm (chọn đáp án đúng, bấm # để cố định vị trí khi đảo đáp án)
+                    </span>
+                    <div className="flex gap-2">
+                      {Array.isArray(q.options) && q.options.length < 8 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = (q.options as McqOptionItem[]) || [];
+                            const nextKey = MCQ_KEYS[cur.length];
+                            if (!nextKey) return;
+                            updateQuestion(idx, {
+                              options: [...cur, { key: nextKey, html: "", locked: false }],
+                            });
+                          }}
+                          className="text-xs text-blue-600 hover:underline"
+                        >
+                          + Thêm lựa chọn
+                        </button>
+                      )}
+                      {Array.isArray(q.options) && q.options.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = (q.options as McqOptionItem[]).slice(0, -1);
+                            const validKeys = new Set(cur.map((o) => o.key));
+                            updateQuestion(idx, {
+                              options: cur,
+                              correctAnswer:
+                                typeof q.correctAnswer === "string" && validKeys.has(q.correctAnswer)
+                                  ? q.correctAnswer
+                                  : cur[0]?.key ?? "A",
+                            });
+                          }}
+                          className="text-xs text-slate-500 hover:underline"
+                        >
+                          − Bớt lựa chọn
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    {((q.options as McqOptionItem[]) || []).map((opt, oIdx) => {
+                      const isCorrect =
+                        typeof q.correctAnswer === "string" &&
+                        q.correctAnswer.toUpperCase() === opt.key.toUpperCase();
+                      return (
+                        <div key={opt.key} className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              name={`mcq-key-${q.tempId}`}
+                              checked={isCorrect}
+                              onChange={() => updateQuestion(idx, { correctAnswer: opt.key })}
+                              title="Chọn làm đáp án đúng"
+                            />
+                            <span
+                              className={`w-6 text-center text-sm font-bold ${
+                                isCorrect ? "text-emerald-700" : "text-slate-700"
+                              }`}
+                            >
+                              {opt.key}.
+                            </span>
+                            <input
+                              type="text"
+                              className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+                              placeholder={`Nội dung đáp án ${opt.key}`}
+                              value={opt.html}
+                              onChange={(e) => {
+                                const opts = [...((q.options as McqOptionItem[]) || [])];
+                                opts[oIdx] = { ...opt, html: e.target.value };
+                                updateQuestion(idx, { options: opts });
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const opts = [...((q.options as McqOptionItem[]) || [])];
+                                opts[oIdx] = { ...opt, locked: !opt.locked };
+                                updateQuestion(idx, { options: opts });
+                              }}
+                              className={`rounded border px-2 py-1 text-xs font-semibold ${
+                                opt.locked
+                                  ? "border-amber-400 bg-amber-50 text-amber-800"
+                                  : "border-slate-200 text-slate-500 hover:bg-slate-50"
+                              }`}
+                              title="Cố định vị trí đáp án (#)"
+                            >
+                              #{opt.locked ? " Khóa" : ""}
+                            </button>
+                          </div>
+                          {showPreview && opt.html && (
+                            <div className="ml-12">
+                              <MathPreview html={opt.html} className="text-xs text-slate-600" />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {q.type === "TRUE_FALSE" && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-600">Các mệnh đề Đúng/Sai</span>
+                    <div className="flex gap-2">
+                      {Array.isArray(q.options) && q.options.length < 8 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = (q.options as TrueFalseSubItem[]) || [];
+                            const nextKey = TF_KEYS[cur.length];
+                            if (!nextKey) return;
+                            const nextOpts = [...cur, { key: nextKey, html: "", isTrue: true }];
+                            const nextAns = {
+                              ...((q.correctAnswer as Record<string, boolean>) || {}),
+                              [nextKey]: true,
+                            };
+                            updateQuestion(idx, { options: nextOpts, correctAnswer: nextAns });
+                          }}
+                          className="text-xs text-blue-600 hover:underline"
+                        >
+                          + Thêm ý
+                        </button>
+                      )}
+                      {Array.isArray(q.options) && q.options.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = (q.options as TrueFalseSubItem[]) || [];
+                            const removed = cur[cur.length - 1];
+                            const nextOpts = cur.slice(0, -1);
+                            const nextAns = { ...((q.correctAnswer as Record<string, boolean>) || {}) };
+                            if (removed) delete nextAns[removed.key];
+                            updateQuestion(idx, { options: nextOpts, correctAnswer: nextAns });
+                          }}
+                          className="text-xs text-slate-500 hover:underline"
+                        >
+                          − Bớt ý
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    {((q.options as TrueFalseSubItem[]) || []).map((item, sIdx) => {
+                      const ansMap =
+                        q.correctAnswer && typeof q.correctAnswer === "object" && !Array.isArray(q.correctAnswer)
+                          ? (q.correctAnswer as Record<string, boolean>)
+                          : {};
+                      const isTrue = ansMap[item.key] ?? item.isTrue;
+                      const setSubVal = (val: boolean) => {
+                        const nextOpts = [...((q.options as TrueFalseSubItem[]) || [])];
+                        nextOpts[sIdx] = { ...item, isTrue: val };
+                        updateQuestion(idx, {
+                          options: nextOpts,
+                          correctAnswer: { ...ansMap, [item.key]: val },
+                        });
+                      };
+                      return (
+                        <div key={item.key} className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="w-6 text-center text-sm font-semibold">{item.key})</span>
+                            <input
+                              type="text"
+                              className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+                              placeholder={`Nội dung ý ${item.key}`}
+                              value={item.html}
+                              onChange={(e) => {
+                                const nextOpts = [...((q.options as TrueFalseSubItem[]) || [])];
+                                nextOpts[sIdx] = { ...item, html: e.target.value };
+                                updateQuestion(idx, { options: nextOpts });
+                              }}
+                            />
+                            <div className="flex overflow-hidden rounded border text-xs font-medium">
+                              <button
+                                type="button"
+                                onClick={() => setSubVal(true)}
+                                className={`px-2.5 py-1 ${
+                                  isTrue ? "bg-emerald-600 text-white" : "bg-white text-slate-600"
+                                }`}
+                              >
+                                Đúng
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSubVal(false)}
+                                className={`px-2.5 py-1 ${
+                                  !isTrue ? "bg-rose-600 text-white" : "bg-white text-slate-600"
+                                }`}
+                              >
+                                Sai
+                              </button>
+                            </div>
+                          </div>
+                          {showPreview && item.html && (
+                            <div className="ml-8">
+                              <MathPreview html={item.html} className="text-xs text-slate-600" />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {q.type === "SHORT_ANSWER" && (
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-slate-600">
+                    Đáp án chấp nhận (ngăn cách bằng dấu | nếu có nhiều đáp án, vd: -1.25 | -5/4)
+                  </label>
+                  <input
+                    type="text"
+                    className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-sm"
+                    value={
+                      Array.isArray(q.correctAnswer)
+                        ? q.correctAnswer.join(" | ")
+                        : typeof q.correctAnswer === "string"
+                          ? q.correctAnswer
+                          : ""
+                    }
+                    onChange={(e) => {
+                      const vals = e.target.value
+                        .split("|")
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      updateQuestion(idx, { correctAnswer: vals.length ? vals : [""] });
+                    }}
+                  />
+                </div>
+              )}
+
+              {q.type === "ESSAY" && (
+                <p className="rounded bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
+                  Câu tự luận — giáo viên chấm điểm thủ công sau khi học sinh nộp bài.
+                </p>
+              )}
+
+              {/* Explanation */}
+              <div className="space-y-1">
+                <label className="block text-xs font-medium text-slate-600">
+                  Lời giải / Hướng dẫn chi tiết (tùy chọn)
+                </label>
+                <textarea
+                  rows={2}
+                  className="w-full rounded border border-slate-200 px-2.5 py-1 text-xs"
+                  placeholder="Nhập lời giải..."
+                  value={q.explanationHtml ?? ""}
+                  onChange={(e) =>
+                    updateQuestion(idx, { explanationHtml: e.target.value || null })
+                  }
+                />
+                {showPreview && q.explanationHtml && (
+                  <div className="rounded bg-emerald-50/50 px-3 py-1.5">
+                    <MathPreview html={q.explanationHtml} className="text-xs text-emerald-900" />
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default ExamEditor;

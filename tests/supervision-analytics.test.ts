@@ -1,0 +1,307 @@
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import ExcelJS from "exceljs";
+import { createSupervisionTracker, detectMobileClient, type ViolationEvent } from "@/lib/supervision";
+import { computeExamAnalytics, buildExamExportWorkbook } from "@/lib/analytics";
+
+describe("Supervision Tracker (5-second grace window, OS file picker pause, mobile rules)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("does NOT log a violation when desktop fullscreen exit returns within <5000ms", () => {
+    const violations: ViolationEvent[] = [];
+    const tracker = createSupervisionTracker({
+      isMobile: false,
+      graceMs: 5000,
+      onViolation: (ev) => violations.push(ev),
+    });
+
+    tracker.onFullscreenExit();
+    vi.advanceTimersByTime(3200);
+    tracker.onFullscreenReturn();
+    vi.advanceTimersByTime(5000);
+
+    expect(violations).toHaveLength(0);
+    expect(tracker.getViolationCount()).toBe(0);
+    tracker.destroy();
+  });
+
+  it("logs FULLSCREEN_EXIT with durationSeconds when away for >=5000ms on desktop", () => {
+    const violations: ViolationEvent[] = [];
+    const tracker = createSupervisionTracker({
+      isMobile: false,
+      graceMs: 5000,
+      onViolation: (ev) => violations.push(ev),
+    });
+
+    tracker.onFullscreenExit();
+    vi.advanceTimersByTime(5000);
+
+    expect(violations).toHaveLength(1);
+    expect(violations[0].eventType).toBe("FULLSCREEN_EXIT");
+    expect(violations[0].durationSeconds).toBeGreaterThanOrEqual(5);
+
+    // Returning later does not double-log the same exit episode
+    vi.advanceTimersByTime(4000);
+    tracker.onFullscreenReturn();
+    expect(violations).toHaveLength(1);
+    tracker.destroy();
+  });
+
+  it("suppresses window.blur and fullscreen exit violations while setUploadGrace(true) is active", () => {
+    const violations: ViolationEvent[] = [];
+    const tracker = createSupervisionTracker({
+      isMobile: false,
+      graceMs: 5000,
+      onViolation: (ev) => violations.push(ev),
+    });
+
+    tracker.setUploadGrace(true);
+    expect(tracker.isUploadGraceActive()).toBe(true);
+
+    tracker.onWindowBlur();
+    tracker.onFullscreenExit();
+    vi.advanceTimersByTime(10_000);
+
+    expect(violations).toHaveLength(0);
+
+    // Focus return clears upload grace and resumes normal tracking
+    tracker.onWindowFocus();
+    expect(tracker.isUploadGraceActive()).toBe(false);
+
+    tracker.onWindowBlur();
+    vi.advanceTimersByTime(5000);
+    expect(violations).toHaveLength(1);
+    expect(violations[0].eventType).toBe("WINDOW_BLUR");
+    tracker.destroy();
+  });
+
+  it("disables fullscreen-exit tracking when isMobile === true while still detecting mobile UAs", () => {
+    expect(detectMobileClient("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", 5, 390)).toBe(true);
+    expect(detectMobileClient("Mozilla/5.0 (X11; Linux x86_64)", 0, 1440)).toBe(false);
+
+    const violations: ViolationEvent[] = [];
+    const tracker = createSupervisionTracker({
+      isMobile: true,
+      graceMs: 5000,
+      onViolation: (ev) => violations.push(ev),
+    });
+
+    tracker.onFullscreenExit();
+    vi.advanceTimersByTime(15_000);
+    expect(violations).toHaveLength(0);
+
+    // Tab switching away >=5s still logs TAB_SWITCH
+    tracker.onVisibilityChange(true);
+    vi.advanceTimersByTime(5000);
+    expect(violations).toHaveLength(1);
+    expect(violations[0].eventType).toBe("TAB_SWITCH");
+    tracker.destroy();
+  });
+
+  it("coalesces simultaneous window.blur and visibilitychange into a single TAB_SWITCH violation", () => {
+    const violations: ViolationEvent[] = [];
+    const tracker = createSupervisionTracker({
+      isMobile: false,
+      graceMs: 5000,
+      onViolation: (ev) => violations.push(ev),
+    });
+
+    tracker.onWindowBlur();
+    tracker.onVisibilityChange(true);
+    vi.advanceTimersByTime(5000);
+
+    expect(violations).toHaveLength(1);
+    expect(violations[0].eventType).toBe("TAB_SWITCH");
+    tracker.destroy();
+  });
+});
+
+describe("Exam Analytics (Phổ điểm & Item Analysis) and Multi-Sheet .xlsx Export", () => {
+  const sampleQuestions = [
+    { id: "q1", orderIndex: 0, type: "MCQ" as const, points: 4 },
+    { id: "q2", orderIndex: 1, type: "TRUE_FALSE" as const, points: 4 },
+    { id: "q3", orderIndex: 2, type: "SHORT_ANSWER" as const, points: 2 },
+  ];
+
+  const sampleAttempts = [
+    {
+      id: "att1",
+      status: "GRADED",
+      examCode: "101",
+      attemptNumber: 1,
+      startedAt: new Date("2026-12-17T08:00:00Z"),
+      submittedAt: new Date("2026-12-17T08:30:00Z"),
+      autoScore: 10,
+      manualScore: 0,
+      totalScore: 10,
+      violationCount: 0,
+      student: { fullName: "Nguyễn Văn An" },
+      answers: [
+        { questionId: "q1", answerData: "A", isCorrect: true, pointsEarned: 4 },
+        { questionId: "q2", answerData: { a: true, b: false }, isCorrect: true, pointsEarned: 4 },
+        { questionId: "q3", answerData: "-1.25", isCorrect: true, pointsEarned: 2 },
+      ],
+      logs: [],
+    },
+    {
+      id: "att2",
+      status: "GRADED",
+      examCode: "102",
+      attemptNumber: 1,
+      startedAt: new Date("2026-12-17T08:00:00Z"),
+      submittedAt: new Date("2026-12-17T08:40:00Z"),
+      autoScore: 6,
+      manualScore: 0,
+      totalScore: 6,
+      violationCount: 2,
+      guestName: "Trần Thị Bình",
+      answers: [
+        { questionId: "q1", answerData: "A", isCorrect: true, pointsEarned: 4 },
+        { questionId: "q2", answerData: { a: true, b: true }, isCorrect: false, pointsEarned: 2 },
+        { questionId: "q3", answerData: "99", isCorrect: false, pointsEarned: 0 },
+      ],
+      logs: [
+        {
+          eventType: "TAB_SWITCH",
+          durationSeconds: 8,
+          details: "Chuyển sang thẻ trình duyệt khác",
+          createdAt: new Date("2026-12-17T08:12:00Z"),
+        },
+        {
+          eventType: "FULLSCREEN_EXIT",
+          durationSeconds: 6,
+          details: "Thoát chế độ toàn màn hình",
+          createdAt: new Date("2026-12-17T08:25:00Z"),
+        },
+      ],
+    },
+    {
+      id: "att3",
+      status: "GRADED",
+      examCode: "103",
+      attemptNumber: 1,
+      startedAt: new Date("2026-12-17T08:05:00Z"),
+      submittedAt: new Date("2026-12-17T08:35:00Z"),
+      autoScore: 0,
+      manualScore: 0,
+      totalScore: 0,
+      violationCount: 1,
+      guestName: "Lê Hoàng Cường",
+      answers: [
+        { questionId: "q1", answerData: "B", isCorrect: false, pointsEarned: 0 },
+      ],
+      logs: [
+        {
+          eventType: "WINDOW_BLUR",
+          durationSeconds: 11,
+          details: "Rời khỏi cửa sổ làm bài",
+          createdAt: new Date("2026-12-17T08:15:00Z"),
+        },
+      ],
+    },
+    {
+      id: "att4_in_progress",
+      status: "IN_PROGRESS",
+      examCode: "104",
+      totalScore: null,
+      violationCount: 0,
+      guestName: "Phạm Minh Dũng",
+      answers: [],
+      logs: [],
+    },
+  ];
+
+  it("computes Phổ điểm buckets [0-1)..[9-10], min/max/avg/median, and per-question accuracy", () => {
+    const analytics = computeExamAnalytics(sampleAttempts, sampleQuestions);
+
+    expect(analytics.totalAttempts).toBe(4);
+    expect(analytics.completedAttempts).toBe(3);
+    expect(analytics.inProgressAttempts).toBe(1);
+    expect(analytics.minScore).toBe(0);
+    expect(analytics.maxScore).toBe(10);
+    expect(analytics.avgScore).toBe(5.33);
+    expect(analytics.medianScore).toBe(6);
+
+    expect(analytics.histogram).toHaveLength(10);
+    expect(analytics.histogram[0].label).toBe("[0 - 1)");
+    expect(analytics.histogram[0].count).toBe(1); // score 0
+    expect(analytics.histogram[6].label).toBe("[6 - 7)");
+    expect(analytics.histogram[6].count).toBe(1); // score 6
+    expect(analytics.histogram[9].label).toBe("[9 - 10]");
+    expect(analytics.histogram[9].count).toBe(1); // score 10
+
+    const q1Stat = analytics.questionStats.find((q) => q.questionId === "q1")!;
+    expect(q1Stat.correctCount).toBe(2);
+    expect(q1Stat.wrongCount).toBe(1);
+    expect(q1Stat.accuracyRate).toBe(66.67);
+
+    const q2Stat = analytics.questionStats.find((q) => q.questionId === "q2")!;
+    expect(q2Stat.correctCount).toBe(1);
+    expect(q2Stat.partialCount).toBe(1);
+    expect(q2Stat.unansweredCount).toBe(1);
+    expect(q2Stat.accuracyRate).toBe(33.33);
+  });
+
+  it("supports scaled Phổ điểm buckets when exam totalPoints > 10", () => {
+    const analytics20 = computeExamAnalytics(
+      [{ id: "a1", status: "GRADED", totalScore: 19 }],
+      [{ id: "q1", orderIndex: 0, type: "MCQ", points: 20 }],
+      { maxScale: 20 }
+    );
+    expect(analytics20.scaleMax).toBe(20);
+    expect(analytics20.histogram[0].label).toBe("[0 - 2)");
+    expect(analytics20.histogram[9].label).toBe("[18 - 20]");
+    expect(analytics20.histogram[9].count).toBe(1);
+  });
+
+  it("exports a formatted multi-sheet .xlsx buffer with Bảng điểm, Chi tiết câu hỏi, and Lịch sử giám sát", async () => {
+    const buf = await buildExamExportWorkbook(
+      {
+        title: "Đề kiểm tra Giữa kỳ 1 Toán 12",
+        totalPoints: 10,
+        questions: sampleQuestions,
+      },
+      sampleAttempts
+    );
+
+    expect(Buffer.isBuffer(buf)).toBe(true);
+    expect(buf.byteLength).toBeGreaterThan(100);
+
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf as unknown as ArrayBuffer);
+
+    expect(wb.worksheets.map((ws) => ws.name)).toEqual([
+      "Bảng điểm",
+      "Chi tiết câu hỏi",
+      "Lịch sử giám sát",
+    ]);
+
+    const wsScores = wb.getWorksheet("Bảng điểm")!;
+    expect(wsScores.getCell("A1").value).toBe(
+      "BÁO CÁO KẾT QUẢ BÀI THI: Đề kiểm tra Giữa kỳ 1 Toán 12"
+    );
+    expect(wsScores.views[0]).toMatchObject({ state: "frozen", ySplit: 4 });
+    expect(wsScores.getCell("A4").fill).toMatchObject({
+      type: "pattern",
+      fgColor: { argb: "FF1E40AF" },
+    });
+    expect(wsScores.getCell("B5").border?.top?.style).toBe("thin");
+    expect(wsScores.getCell("B5").value).toBe("Nguyễn Văn An");
+    expect(wsScores.getCell("I5").value).toBe(10);
+    expect(wsScores.getCell("B6").value).toBe("Trần Thị Bình");
+    expect(wsScores.getCell("J6").value).toBe(2);
+
+    const wsQuestions = wb.getWorksheet("Chi tiết câu hỏi")!;
+    expect(wsQuestions.getCell("A5").value).toBe("Câu 1");
+    expect(wsQuestions.getCell("K5").value).toBe(66.67);
+
+    const wsLogs = wb.getWorksheet("Lịch sử giám sát")!;
+    expect(wsLogs.getCell("B5").value).toBe("Trần Thị Bình");
+    expect(wsLogs.getCell("E5").value).toBe(8);
+  });
+});

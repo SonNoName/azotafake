@@ -1,0 +1,155 @@
+"use client";
+
+import { useMemo } from "react";
+import { applyTypeScoringConfig } from "@/lib/grading";
+import type { ExamScoringConfig, QuestionType, TrueFalseScoringMode } from "@/lib/types/exam";
+
+type Q = { type: QuestionType; points: number };
+
+interface Props<T extends Q> {
+  questions: T[];
+  config: ExamScoringConfig;
+  onConfigChange: (c: ExamScoringConfig) => void;
+  onQuestionsChange: (q: T[]) => void;
+  tfSubItemCount?: number;
+}
+
+const TYPES: { type: QuestionType; label: string }[] = [
+  { type: "MCQ", label: "Trắc nghiệm" },
+  { type: "TRUE_FALSE", label: "Đúng/Sai" },
+  { type: "SHORT_ANSWER", label: "Trả lời ngắn" },
+  { type: "ESSAY", label: "Tự luận" },
+];
+
+const TF_MODES: { value: TrueFalseScoringMode; label: string }[] = [
+  { value: "GRADUATED", label: "Bậc thang Bộ GD&ĐT (10% / 25% / 50% / 100%)" },
+  { value: "EQUAL", label: "Chia đều theo số ý đúng" },
+  { value: "CUSTOM", label: "Tự nhập điểm từng mức đúng (1..N ý đúng)" },
+];
+
+export function ScoringConfigPanel<T extends Q>({
+  questions,
+  config,
+  onConfigChange,
+  onQuestionsChange,
+  tfSubItemCount = 4,
+}: Props<T>) {
+  const total = useMemo(
+    () => questions.reduce((s, q) => s + (Number(q.points) || 0), 0),
+    [questions]
+  );
+  const scale = config.targetScale ?? null;
+  const tfMode = config.trueFalseMode ?? "GRADUATED";
+
+  const setRule = (type: QuestionType, patch: Partial<{ mode: "POINTS_PER_QUESTION" | "TOTAL_FOR_TYPE"; value: number }>) => {
+    const cur = config.byType?.[type] ?? { mode: "POINTS_PER_QUESTION" as const, value: 0 };
+    onConfigChange({ ...config, byType: { ...config.byType, [type]: { ...cur, ...patch } } });
+  };
+
+  const apply = (type: QuestionType) => {
+    const rule = config.byType?.[type];
+    if (!rule) return;
+    const only = applyTypeScoringConfig(questions, { byType: { [type]: rule } });
+    onQuestionsChange(only);
+  };
+
+  return (
+    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+      <h3 className="text-base font-semibold">Cấu hình điểm</h3>
+
+      {TYPES.map(({ type, label }) => {
+        const count = questions.filter((q) => q.type === type).length;
+        const rule = config.byType?.[type] ?? { mode: "POINTS_PER_QUESTION" as const, value: 0 };
+        return (
+          <div key={type} className="grid grid-cols-1 items-center gap-2 border-b pb-3 md:grid-cols-[130px_1fr_110px_auto]">
+            <div className="font-medium">
+              {label} <span className="text-xs text-slate-500">({count} câu)</span>
+            </div>
+            <select
+              className="rounded border px-2 py-1"
+              value={rule.mode}
+              onChange={(e) => setRule(type, { mode: e.target.value as "POINTS_PER_QUESTION" | "TOTAL_FOR_TYPE" })}
+            >
+              <option value="POINTS_PER_QUESTION">Điểm mỗi câu</option>
+              <option value="TOTAL_FOR_TYPE">Tổng điểm cả dạng (tự chia đều)</option>
+            </select>
+            <input
+              type="number"
+              min={0}
+              step="0.05"
+              className="rounded border px-2 py-1"
+              value={rule.value}
+              onChange={(e) => setRule(type, { value: Number(e.target.value) })}
+            />
+            <button
+              type="button"
+              disabled={count === 0}
+              onClick={() => apply(type)}
+              className="rounded bg-blue-600 px-3 py-1 text-sm text-white disabled:opacity-40"
+            >
+              Áp dụng điểm
+            </button>
+          </div>
+        );
+      })}
+
+      <div className="space-y-2">
+        <label className="block text-sm font-medium">Cách tính điểm câu Đúng/Sai</label>
+        <select
+          className="w-full rounded border px-2 py-1"
+          value={tfMode}
+          onChange={(e) => onConfigChange({ ...config, trueFalseMode: e.target.value as TrueFalseScoringMode })}
+        >
+          {TF_MODES.map((m) => (
+            <option key={m.value} value={m.value}>{m.label}</option>
+          ))}
+        </select>
+        {tfMode === "CUSTOM" && (
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            {Array.from({ length: tfSubItemCount }, (_, i) => i + 1).map((k) => (
+              <label key={k} className="text-sm">
+                {k} ý đúng
+                <input
+                  type="number"
+                  min={0}
+                  step="0.05"
+                  className="mt-1 w-full rounded border px-2 py-1"
+                  value={config.customTrueFalseSteps?.[k] ?? 0}
+                  onChange={(e) =>
+                    onConfigChange({
+                      ...config,
+                      customTrueFalseSteps: { ...config.customTrueFalseSteps, [k]: Number(e.target.value) },
+                    })
+                  }
+                />
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <label className="flex items-center gap-2">
+          Quy đổi thang điểm
+          <select
+            className="rounded border px-2 py-1"
+            value={scale === null ? "raw" : String(scale)}
+            onChange={(e) =>
+              onConfigChange({ ...config, targetScale: e.target.value === "raw" ? null : Number(e.target.value) })
+            }
+          >
+            <option value="raw">Tổng điểm thô</option>
+            <option value="10">Quy đổi thang 10</option>
+            <option value="100">Quy đổi thang 100</option>
+          </select>
+        </label>
+        <div className="ml-auto text-base font-semibold">
+          Tổng điểm toàn đề: {Math.round(total * 10000) / 10000}
+          {scale ? ` → ${scale}` : ""}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default ScoringConfigPanel;
