@@ -28,15 +28,16 @@ export default async function StudentLayout({
               Azota Học sinh
             </Link>
             <nav className="flex flex-wrap items-center gap-4 text-sm font-medium text-slate-600">
-              <Link href="/student" className="hover:text-blue-600">
-                Tổng quan
-              </Link>
-              <Link href="/student/classes/join" className="hover:text-blue-600">
-                Tham gia lớp
-              </Link>
-              <Link href="/huong-dan" className="hover:text-blue-600">
-                Hướng dẫn
-              </Link>
+              {[
+                { href: "/student", label: "Tổng quan" },
+                { href: "/student/history", label: "Lịch sử làm bài" },
+                { href: "/student/classes/join", label: "Tham gia lớp" },
+                { href: "/huong-dan", label: "Hướng dẫn" },
+              ].map((tab) => (
+                <Link key={tab.href} href={tab.href} className="hover:text-blue-600">
+                  {tab.label}
+                </Link>
+              ))}
             </nav>
           </div>
           <div className="flex items-center gap-3">

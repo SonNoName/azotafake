@@ -27,6 +27,50 @@ export async function POST(
   if (!owns) return NextResponse.json({ error: "Không có quyền." }, { status: 403 });
 
   const exam = attempt.exam;
+  const orderQuestionsForResult = (
+    questions: typeof exam.questions,
+    optionOrder: unknown
+  ) => {
+    const optOrderRecord =
+      optionOrder && typeof optionOrder === "object" && !Array.isArray(optionOrder)
+        ? (optionOrder as Record<string, unknown>)
+        : null;
+    if (!optOrderRecord) return questions;
+
+    return questions.map((q) => {
+      if (q.type !== "MCQ" || !Array.isArray(q.options)) return q;
+      const keys = optOrderRecord[q.id];
+      if (!Array.isArray(keys) || keys.length === 0) return q;
+
+      const byKey = new Map<string, unknown>();
+      for (const item of q.options) {
+        if (item && typeof item === "object" && "key" in item) {
+          byKey.set(String((item as { key: unknown }).key), item);
+        }
+      }
+      const reorderedOpts: unknown[] = [];
+      const seenKeys = new Set<string>();
+      for (const rawKey of keys) {
+        const k = String(rawKey);
+        const opt = byKey.get(k);
+        if (opt && !seenKeys.has(k)) {
+          reorderedOpts.push(opt);
+          seenKeys.add(k);
+        }
+      }
+      for (const item of q.options) {
+        const k =
+          item && typeof item === "object" && "key" in item
+            ? String((item as { key: unknown }).key)
+            : "";
+        if (!k || !seenKeys.has(k)) {
+          reorderedOpts.push(item);
+        }
+      }
+      return { ...q, options: reorderedOpts };
+    });
+  };
+
   const buildResult = (a: typeof attempt) =>
     filterAttemptResultForViewer(
       {
@@ -39,20 +83,25 @@ export async function POST(
         showAnswerMode: exam.showAnswerMode,
         minScoreToViewAnswer: exam.minScoreToViewAnswer,
         hideWrongAnswers: exam.hideWrongAnswers,
-        questions: exam.questions,
+        questions: orderQuestionsForResult(a.exam.questions, a.optionOrder),
       },
       {
         id: a.id,
         examCode: a.examCode,
         attemptNumber: a.attemptNumber,
         status: a.status,
+        startedAt: a.startedAt,
+        expiresAt: a.expiresAt,
         submittedAt: a.submittedAt,
+        questionOrder: a.questionOrder,
+        optionOrder: a.optionOrder,
+        flaggedQuestionIds: a.flaggedQuestionIds,
         autoScore: a.autoScore,
         manualScore: a.manualScore,
         totalScore: a.totalScore,
         violationCount: a.violationCount,
         answers: a.answers,
-      } as never
+      }
     );
 
   if (attempt.status !== "IN_PROGRESS") {
