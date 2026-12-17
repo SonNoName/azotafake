@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import {
@@ -9,10 +10,12 @@ import {
   Clock,
   FileText,
   Flag,
+  Home,
   Send,
   ShieldCheck,
   WifiOff,
 } from "lucide-react";
+import MathSymbolPad from "@/components/exam/MathSymbolPad";
 import SupervisionGuard from "@/components/exam/SupervisionGuard";
 import type { VisibleAttemptResult } from "@/lib/exam-visibility";
 import type { McqOptionItem, TrueFalseSubItem } from "@/lib/types/exam";
@@ -154,7 +157,9 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<VisibleAttemptResult | null>(null);
+  const [openMathPadQid, setOpenMathPadQid] = useState<string | null>(null);
 
+  const shortInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const dirtyRef = useRef<boolean>(false);
   const answersRef = useRef(answers);
   const flaggedRef = useRef(flaggedIds);
@@ -376,8 +381,8 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
             )}
           </div>
 
-          {onExitToLobby && (
-            <div className="mt-4 flex justify-end">
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+            {onExitToLobby && (
               <button
                 type="button"
                 onClick={onExitToLobby}
@@ -385,8 +390,15 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
               >
                 Quay lại trang đề thi
               </button>
-            </div>
-          )}
+            )}
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+            >
+              <Home className="h-4 w-4" />
+              Về trang chủ
+            </Link>
+          </div>
         </div>
 
         {!result.canViewAnswers ? (
@@ -605,18 +617,94 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
     }
 
     // SHORT_ANSWER
+    const currentStr = typeof val === "string" ? val : "";
+    const isPadOpen = openMathPadQid === q.id;
+
+    const insertSymbol = (symbol: string) => {
+      const input = shortInputRefs.current[q.id];
+      const start = input?.selectionStart ?? currentStr.length;
+      const end = input?.selectionEnd ?? currentStr.length;
+      const nextVal = currentStr.slice(0, start) + symbol + currentStr.slice(end);
+      updateAnswer(q.id, nextVal);
+      const nextPos = start + symbol.length;
+      requestAnimationFrame(() => {
+        if (input) {
+          input.focus();
+          input.setSelectionRange(nextPos, nextPos);
+        }
+      });
+    };
+
+    const handleBackspace = () => {
+      const input = shortInputRefs.current[q.id];
+      const start = input?.selectionStart ?? currentStr.length;
+      const end = input?.selectionEnd ?? currentStr.length;
+      let nextVal = currentStr;
+      let nextPos = start;
+      if (start !== end) {
+        nextVal = currentStr.slice(0, start) + currentStr.slice(end);
+        nextPos = start;
+      } else if (start > 0) {
+        nextVal = currentStr.slice(0, start - 1) + currentStr.slice(start);
+        nextPos = start - 1;
+      }
+      updateAnswer(q.id, nextVal);
+      requestAnimationFrame(() => {
+        if (input) {
+          input.focus();
+          input.setSelectionRange(nextPos, nextPos);
+        }
+      });
+    };
+
+    const handleClear = () => {
+      const input = shortInputRefs.current[q.id];
+      updateAnswer(q.id, "");
+      requestAnimationFrame(() => {
+        if (input) {
+          input.focus();
+          input.setSelectionRange(0, 0);
+        }
+      });
+    };
+
     return (
-      <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50/40 p-3">
-        <label className="mb-1.5 block text-xs font-semibold text-blue-800">
+      <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50/40 p-3 dark:border-blue-900/50 dark:bg-blue-950/20">
+        <label className="mb-1.5 block text-xs font-semibold text-blue-800 dark:text-blue-300">
           Đáp án trả lời ngắn
         </label>
-        <input
-          type="text"
-          value={typeof val === "string" ? val : ""}
-          onChange={(e) => updateAnswer(q.id, e.target.value)}
-          placeholder={`Nhập đáp án câu ${idx + 1} (vd: -1.25 hoặc 3/4)`}
-          className="w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={(el) => {
+              shortInputRefs.current[q.id] = el;
+            }}
+            type="text"
+            value={currentStr}
+            onChange={(e) => updateAnswer(q.id, e.target.value)}
+            placeholder={`Nhập đáp án câu ${idx + 1} (vd: -1,25 hoặc 3/4)`}
+            className="min-w-0 flex-1 rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
+          />
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setOpenMathPadQid(isPadOpen ? null : q.id)}
+            className={`shrink-0 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+              isPadOpen
+                ? "border-blue-600 bg-blue-600 text-white"
+                : "border-blue-200 bg-white text-blue-700 hover:bg-blue-50"
+            }`}
+          >
+            ∑ Ký hiệu Toán
+          </button>
+        </div>
+        {isPadOpen && (
+          <MathSymbolPad
+            onInsert={insertSymbol}
+            onBackspace={handleBackspace}
+            onClear={handleClear}
+            onClose={() => setOpenMathPadQid(null)}
+          />
+        )}
       </div>
     );
   };

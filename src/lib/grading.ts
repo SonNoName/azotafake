@@ -18,6 +18,7 @@ function round4(n: number): number {
 
 export function normalizeShortAnswer(raw: string): string {
   const collapsed = String(raw ?? "")
+    .replace(/[\u2212\u2013]/g, "-")
     .trim()
     .replace(/\s+/g, " ")
     .toLowerCase();

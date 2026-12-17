@@ -182,7 +182,13 @@ export default function StudentHomeworkPage() {
 
   if (error || !data) {
     return (
-      <main className="mx-auto max-w-2xl px-4 py-12">
+      <main className="mx-auto max-w-2xl px-4 py-12 space-y-4">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          ← Về trang chủ
+        </Link>
         <div className="rounded-xl border border-red-200 bg-white p-6 text-center">
           <p className="font-medium text-red-700">{error || "Không tìm thấy bài tập."}</p>
         </div>
@@ -195,7 +201,13 @@ export default function StudentHomeworkPage() {
 
   if (requiresAuth) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-12">
+      <main className="mx-auto max-w-xl px-4 py-12 space-y-4">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          ← Về trang chủ
+        </Link>
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h1 className="text-xl font-bold text-slate-900">{homework.title}</h1>
           <p className="mt-1 text-sm text-slate-500">Giáo viên: {homework.teacherName}</p>
@@ -235,6 +247,23 @@ export default function StudentHomeworkPage() {
 
   return (
     <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          ← Về trang chủ
+        </Link>
+        {currentUser && (
+          <Link
+            href={currentUser.role === "TEACHER" ? "/teacher" : "/student"}
+            className="text-sm font-medium text-blue-600 hover:underline"
+          >
+            Bảng điều khiển
+          </Link>
+        )}
+      </div>
+
       <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -284,6 +313,17 @@ export default function StudentHomeworkPage() {
 
       {submission && (
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          {successMsg && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+              <span className="font-medium">{successMsg}</span>
+              <Link
+                href="/"
+                className="rounded-lg bg-green-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-800"
+              >
+                ← Về trang chủ
+              </Link>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold text-slate-900">Bài đã nộp</h2>
             <span className="text-xs text-slate-500">
@@ -336,6 +376,15 @@ export default function StudentHomeworkPage() {
                 />
               </div>
             ))}
+          </div>
+
+          <div className="flex justify-end border-t border-slate-100 pt-3">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              ← Về trang chủ
+            </Link>
           </div>
         </section>
       )}

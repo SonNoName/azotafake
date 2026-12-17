@@ -9,12 +9,15 @@ import { buildAttemptOrder } from "@/lib/exam-shuffle";
 import type { ExamScoringConfig } from "@/lib/types/exam";
 
 describe("normalizeShortAnswer", () => {
-  it("normalizes comma and dot decimals, signs, and whitespace", () => {
+  it("normalizes comma and dot decimals, signs, Unicode minus, and whitespace", () => {
     expect(normalizeShortAnswer(" -1,25 ")).toBe("-1.25");
+    expect(normalizeShortAnswer("−1,25")).toBe("-1.25");
+    expect(normalizeShortAnswer("–1.250")).toBe("-1.25");
     expect(normalizeShortAnswer("-1.250")).toBe("-1.25");
     expect(normalizeShortAnswer("+2,5")).toBe("2.5");
     expect(normalizeShortAnswer("  Hà   Nội ")).toBe("hà nội");
     expect(normalizeShortAnswer("-5/4")).toBe("-5/4");
+    expect(normalizeShortAnswer("−5/4")).toBe("-5/4");
   });
 });
 

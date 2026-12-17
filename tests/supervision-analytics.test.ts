@@ -164,6 +164,16 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     expect(runnerSrc).not.toContain("<textarea");
     expect(runnerSrc).not.toContain("ESSAY");
     expect(runnerSrc).toContain("Đáp án trả lời ngắn");
+    expect(runnerSrc).toContain("∑ Ký hiệu Toán");
+    expect(runnerSrc).toContain("MathSymbolPad");
+    expect(runnerSrc).toContain("Về trang chủ");
+
+    const mathPadSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/MathSymbolPad.tsx"),
+      "utf8"
+    );
+    expect(mathPadSrc).toContain("Bảng ký hiệu toán học chuẩn");
+    expect(mathPadSrc).toContain("Xóa hết");
 
     const analyticsSrc = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/exam/ExamAnalytics.tsx"),
@@ -178,6 +188,7 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
       "utf8"
     );
     expect(thiPageSrc).toContain("requestFullscreen");
+    expect(thiPageSrc).toContain("Về trang chủ");
     expect(thiPageSrc).not.toContain("Yêu cầu bật Camera");
   });
 });
