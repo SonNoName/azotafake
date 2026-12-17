@@ -383,8 +383,8 @@ export default function NewExamPage() {
                   </div>
                   <div className="space-y-1">
                     <div><span className="font-semibold">Đúng / Sai (4 ý):</span> <code>a)</code> <code>b)</code> <code>c)</code> <code>d)</code> (từng dòng hoặc cùng hàng; đánh dấu ý đúng bằng <code>*a)</code>, chữ đỏ, gạch chân, hoặc bảng cuối đề).</div>
-                    <div><span className="font-semibold">Trả lời ngắn:</span> dùng mục <code>Phần III. Trả lời ngắn</code> + <code>Đáp án: -1,25 | -5/4</code> hoặc ghi đáp số ở bảng <code>HẾT</code> (đề thi gồm 3 dạng chấm tự động, không có Tự luận).</div>
-                    <div><span className="font-semibold">Bảng đáp án cuối đề:</span> đặt dòng <code>HẾT</code>, bên dưới ghi <code>1-A  2.B</code>, <code>3: a-Đ, b-S, c-Đ, d-S</code> (hoặc <code>3a-Đ 3b-S</code>), <code>15: -1,25</code>.</div>
+                    <div><span className="font-semibold">Trả lời ngắn:</span> dùng mục <code>Phần III. Trả lời ngắn</code> + <code>Đáp án: -1.25 | -5/4</code> hoặc ghi đáp số ở bảng <code>HẾT</code> (dùng dấu chấm <code>.</code> cho số thập phân; đề thi gồm 3 dạng chấm tự động, không có Tự luận).</div>
+                    <div><span className="font-semibold">Bảng đáp án cuối đề:</span> đặt dòng <code>HẾT</code>, bên dưới ghi <code>1-A  2.B</code>, <code>3: a-Đ, b-S, c-Đ, d-S</code> (hoặc <code>3a-Đ 3b-S</code>), <code>15: -1.25</code>.</div>
                     <div><span className="font-semibold">Lời giải &amp; Công thức:</span> bắt đầu bằng <code>Lời giải:</code> / <code>Hướng dẫn chi tiết:</code>; công thức bọc trong <code>$...$</code> hoặc <code>$$...$$</code>.</div>
                   </div>
                 </div>

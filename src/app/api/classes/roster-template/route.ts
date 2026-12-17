@@ -16,8 +16,8 @@ export async function GET(req: Request) {
   });
 
   const filename = includeSampleRows
-    ? "khung-danh-sach-lop-mau-azota.xlsx"
-    : "khung-danh-sach-lop-trong-azota.xlsx";
+    ? "khung-danh-sach-lop-mau-azuta.xlsx"
+    : "khung-danh-sach-lop-trong-azuta.xlsx";
 
   return new Response(new Uint8Array(buffer), {
     status: 200,

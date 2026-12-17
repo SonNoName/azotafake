@@ -13,7 +13,7 @@ export default async function HomePage() {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5">
           <Link href="/" className="text-xl font-bold tracking-tight text-blue-600">
-            Azota School
+            Azuta
           </Link>
           <div className="flex items-center gap-3 text-sm font-medium">
             <ThemeToggle />

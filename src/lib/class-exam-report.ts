@@ -213,7 +213,7 @@ export async function buildClassExamReportWorkbook(
   report: ClassExamReportData
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Azota School";
+  wb.creator = "Azuta";
   wb.created = new Date();
 
   // Sheet 1: TongHopTheoHocSinh

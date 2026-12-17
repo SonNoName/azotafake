@@ -466,7 +466,7 @@ export default function StudentExamPage() {
         )}
       </div>
 
-      {(lobby.finishedAttempts?.length ?? 0) > 0 && (
+      {lobby.currentUser && (lobby.finishedAttempts?.length ?? 0) > 0 && (
         <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="mb-4 flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">

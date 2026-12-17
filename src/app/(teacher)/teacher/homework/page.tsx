@@ -82,7 +82,7 @@ export default function TeacherHomeworkListPage() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-6">
             <Link href="/teacher" className="text-lg font-bold text-blue-600">
-              Azota
+              Azuta
             </Link>
             <nav className="flex gap-4 text-sm font-medium text-slate-600">
               <Link href="/teacher/classes" className="hover:text-slate-900">
