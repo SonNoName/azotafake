@@ -96,7 +96,9 @@ import {
   filterAttemptResultForViewer,
   stripSecretsForInProgress,
 } from "@/lib/exam-visibility";
+import { buildExamLeaderboard, formatDurationVi } from "@/lib/leaderboard";
 import { GET as getLobby } from "@/app/api/thi/[slug]/route";
+import { GET as getLeaderboard } from "@/app/api/thi/[slug]/leaderboard/route";
 import { POST as startAttempt } from "@/app/api/thi/[slug]/start/route";
 import { PUT as saveAnswers } from "@/app/api/attempts/[id]/answers/route";
 import { POST as submitAttempt } from "@/app/api/attempts/[id]/submit/route";
@@ -693,5 +695,148 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
     const buf = Buffer.from(await exportRes.arrayBuffer());
     const wb = XLSX.read(buf, { type: "buffer" });
     expect(wb.SheetNames).toEqual(["Bảng điểm", "Chi tiết câu hỏi", "Lịch sử giám sát"]);
+  });
+
+  it("ranks leaderboard by score DESC then duration ASC, deduplicates best attempt per participant, and gates by showScoreMode", async () => {
+    expect(formatDurationVi(95)).toBe("01:35");
+    expect(formatDurationVi(3665)).toBe("1h 01p 05s");
+
+    const baseTime = new Date("2026-12-17T08:00:00Z").getTime();
+    const lb = buildExamLeaderboard({
+      exam: { totalPoints: 10, showScoreMode: "AFTER_SUBMIT", teacherId: "tea-1" },
+      attempts: [
+        // Student A attempt 1: 8 pts in 300s
+        {
+          id: "a1",
+          studentId: "stu-a",
+          examCode: "101",
+          attemptNumber: 1,
+          status: "GRADED",
+          startedAt: new Date(baseTime),
+          submittedAt: new Date(baseTime + 300_000),
+          totalScore: 8,
+          student: { fullName: "Nguyễn An" },
+        },
+        // Student A attempt 2 (best): 9 pts in 420s
+        {
+          id: "a2",
+          studentId: "stu-a",
+          examCode: "102",
+          attemptNumber: 2,
+          status: "GRADED",
+          startedAt: new Date(baseTime + 500_000),
+          submittedAt: new Date(baseTime + 920_000),
+          totalScore: 9,
+          student: { fullName: "Nguyễn An" },
+        },
+        // Student B: 9 pts in 180s (same score as A's best, faster duration -> rank #1)
+        {
+          id: "b1",
+          studentId: "stu-b",
+          examCode: "103",
+          attemptNumber: 1,
+          status: "GRADED",
+          startedAt: new Date(baseTime),
+          submittedAt: new Date(baseTime + 180_000),
+          totalScore: 9,
+          student: { fullName: "Trần Bình" },
+        },
+        // In-progress attempt should be ignored
+        {
+          id: "c1",
+          studentId: "stu-c",
+          status: "IN_PROGRESS",
+          startedAt: new Date(baseTime),
+          submittedAt: null,
+          totalScore: 10,
+        },
+      ],
+      viewer: { userId: "stu-a" },
+    });
+
+    expect(lb.visible).toBe(true);
+    expect(lb.totalParticipants).toBe(2);
+    expect(lb.entries.map((e) => [e.rank, e.studentName, e.score, e.durationSeconds])).toEqual([
+      [1, "Trần Bình", 9, 180],
+      [2, "Nguyễn An", 9, 420],
+    ]);
+    expect(lb.entries[1].isCurrentUser).toBe(true);
+    expect(lb.currentUserEntry?.rank).toBe(2);
+
+    // Gating: NEVER & AFTER_CLOSE
+    const neverLb = buildExamLeaderboard({
+      exam: { totalPoints: 10, showScoreMode: "NEVER", teacherId: "tea-1" },
+      attempts: [],
+      viewer: { userId: "stu-a" },
+    });
+    expect(neverLb.visible).toBe(false);
+
+    const beforeCloseLb = buildExamLeaderboard({
+      exam: {
+        totalPoints: 10,
+        showScoreMode: "AFTER_CLOSE",
+        closeAt: new Date(Date.now() + 3_600_000),
+        teacherId: "tea-1",
+      },
+      attempts: [],
+      viewer: { userId: "stu-a" },
+    });
+    expect(beforeCloseLb.visible).toBe(false);
+
+    // Route test: requireLogin=true returns 401 when unauthenticated, 200 with Cache-Control when authenticated
+    mockCookieStore.clear();
+    mockPrisma.exam.findUnique.mockResolvedValue({
+      id: "ex1",
+      isPublished: true,
+      requireLogin: true,
+      showScoreMode: "AFTER_SUBMIT",
+      closeAt: null,
+      totalPoints: 10,
+      teacherId: "tea-1",
+    });
+
+    const unauthRes = await getLeaderboard(new Request("http://localhost/api/thi/toan-10/leaderboard"), {
+      params: Promise.resolve({ slug: "toan-10" }),
+    });
+    expect(unauthRes.status).toBe(401);
+
+    mockCookieStore.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({ userId: "stu-a", role: "STUDENT", fullName: "Nguyễn An" })
+    );
+    mockPrisma.examAttempt.findMany.mockResolvedValue([
+      {
+        id: "b1",
+        studentId: "stu-b",
+        rosterEntryId: null,
+        guestToken: null,
+        guestName: null,
+        examCode: "103",
+        attemptNumber: 1,
+        status: "GRADED",
+        startedAt: new Date(baseTime),
+        submittedAt: new Date(baseTime + 180_000),
+        autoScore: 9,
+        totalScore: 9,
+        student: { fullName: "Trần Bình" },
+        rosterEntry: null,
+      },
+    ]);
+
+    const okRes = await getLeaderboard(new Request("http://localhost/api/thi/toan-10/leaderboard"), {
+      params: Promise.resolve({ slug: "toan-10" }),
+    });
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("cache-control")).toBe("private, max-age=10");
+    const okJson = (await okRes.json()) as {
+      visible: boolean;
+      entries: Array<{ studentName: string; rank: number; durationSeconds: number }>;
+    };
+    expect(okJson.visible).toBe(true);
+    expect(okJson.entries[0]).toMatchObject({
+      rank: 1,
+      studentName: "Trần Bình",
+      durationSeconds: 180,
+    });
   });
 });

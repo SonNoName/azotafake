@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import ExamRunner, { type RunnerStartPayload } from "@/components/exam/ExamRunner";
 import { AttemptResultView } from "@/components/exam/AttemptResultView";
+import { ExamLeaderboard } from "@/components/exam/ExamLeaderboard";
 import type { VisibleAttemptResult } from "@/lib/exam-visibility";
 
 interface RosterEntryItem {
@@ -218,6 +219,7 @@ export default function StudentExamPage() {
       <main className="mx-auto min-h-screen max-w-7xl px-4 py-4 sm:px-6">
         <ExamRunner
           initialData={runnerData}
+          examSlug={lobby?.exam.slug ?? slug}
           onExitToLobby={() => {
             setRunnerData(null);
             void loadLobby();
@@ -312,13 +314,15 @@ export default function StudentExamPage() {
         </div>
 
         {(exam.enableSupervision || exam.blockCopyPaste) && (
-          <div className="mt-4 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900">
+          <div className="mt-4 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
             <div className="flex items-center gap-1.5 font-semibold">
-              <ShieldCheck className="h-4 w-4 text-amber-700" />
+              <ShieldCheck className="h-4 w-4 text-amber-700 dark:text-amber-400" />
               Quy định giám sát bài thi
             </div>
             {exam.enableSupervision && (
-              <p>• Bắt buộc chế độ Toàn màn hình trong suốt quá trình làm bài; thoát toàn màn hình, chuyển tab/ứng dụng hoặc chụp ảnh màn hình sẽ <span className="font-semibold text-red-700">bị đuổi khỏi bài thi và khóa bài ngay lập tức</span>.</p>
+              <p>
+                • Bắt buộc chế độ Toàn màn hình trong suốt quá trình làm bài; nếu thoát toàn màn hình, chuyển tab/ứng dụng hoặc chụp ảnh màn hình, hệ thống sẽ hiển thị nhắc nhở, yêu cầu quay lại Toàn màn hình và ghi nhận số lần vi phạm gửi giáo viên (không đuổi khỏi bài thi).
+              </p>
             )}
             {exam.blockCopyPaste && (
               <p>• Vô hiệu hóa thao tác sao chép, cắt, dán và chuột phải trong lúc làm bài.</p>
@@ -529,23 +533,27 @@ export default function StudentExamPage() {
         </section>
       )}
 
+      {!lobby.requiresAuth && (
+        <ExamLeaderboard slug={exam.slug} className="mt-6" />
+      )}
+
       {reviewOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
           onClick={() => setReviewOpen(false)}
         >
           <div
-            className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-slate-50 p-4 shadow-2xl sm:p-6"
+            className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-2xl sm:p-6 dark:border-slate-700 dark:bg-slate-950"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <h2 className="text-base font-bold text-slate-900">
+            <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                 Chi tiết bài làm — {exam.title}
               </h2>
               <button
                 type="button"
                 onClick={() => setReviewOpen(false)}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
                 <X className="h-3.5 w-3.5" />
                 Đóng
@@ -553,17 +561,19 @@ export default function StudentExamPage() {
             </div>
 
             {reviewLoading ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+              <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
                 Đang tải chi tiết bài làm...
               </div>
             ) : reviewError ? (
-              <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
                 {reviewError}
               </div>
             ) : reviewData ? (
               <AttemptResultView
                 result={reviewData.result}
                 examTitle={reviewData.examTitle}
+                examSlug={exam.slug}
+                currentAttemptId={reviewData.result.attemptId}
               />
             ) : null}
           </div>

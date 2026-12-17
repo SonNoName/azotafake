@@ -228,9 +228,12 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     expect(guardSrc).not.toContain("getUserMedia");
     expect(guardSrc).not.toContain("<video");
     expect(guardSrc).not.toContain("WEBCAM_SNAPSHOT");
-    expect(guardSrc).toContain("Bắt buộc chế độ Toàn màn hình để làm bài");
-    expect(guardSrc).toContain("Vào Toàn màn hình để làm bài");
-    expect(guardSrc).toContain("strictKick: enableSupervision");
+    expect(guardSrc).toContain("Vui lòng bật chế độ Toàn màn hình để làm bài");
+    expect(guardSrc).toContain("Vào Toàn màn hình để tiếp tục");
+    expect(guardSrc).toContain("strictKick: false");
+    expect(guardSrc).toContain("graceMs: 3000");
+    expect(guardSrc).toContain("bài làm của bạn vẫn được giữ nguyên");
+    expect(guardSrc).not.toContain("onKick:");
     expect(guardSrc).toContain("setArmed");
 
     const runnerSrc = fs.readFileSync(
@@ -242,11 +245,12 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     expect(runnerSrc).not.toContain("setUploadGrace");
     expect(runnerSrc).not.toContain("<textarea");
     expect(runnerSrc).not.toContain("ESSAY");
+    expect(runnerSrc).not.toContain("BẠN ĐÃ BỊ ĐUỔI KHỎI BÀI THI");
+    expect(runnerSrc).not.toContain("handleKickOut");
     expect(runnerSrc).toContain("Đáp án trả lời ngắn");
     expect(runnerSrc).toContain("∑ Ký hiệu Toán");
     expect(runnerSrc).toContain("MathSymbolPad");
     expect(runnerSrc).toContain("Về trang chủ");
-    expect(runnerSrc).toContain("BẠN ĐÃ BỊ ĐUỔI KHỎI BÀI THI");
     expect(runnerSrc).toContain("exam-protected-area");
 
     const mathPadSrc = fs.readFileSync(
@@ -276,6 +280,8 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     );
     expect(thiPageSrc).toContain("requestFullscreen");
     expect(thiPageSrc).toContain("Về trang chủ");
+    expect(thiPageSrc).toContain("ExamLeaderboard");
+    expect(thiPageSrc).toContain("không đuổi khỏi bài thi");
     expect(thiPageSrc).not.toContain("Yêu cầu bật Camera");
   });
 });

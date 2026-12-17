@@ -71,7 +71,7 @@ export default function GuidePage() {
                 <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
                   <li>Chọn 1 trong 3 chế độ: <strong>Tách câu từ Word/PDF</strong> (hỗ trợ nút <em>Chạy thử nhận dạng đề mẫu 3 dạng</em>), <strong>Phiếu PDF chia đôi</strong>, hoặc <strong>Tạo thủ công</strong> với số câu tùy ý (1–500+ câu).</li>
                   <li>Đề thi chỉ gồm <strong>3 dạng chấm điểm tự động</strong>: Trắc nghiệm, Đúng/Sai (3 chế độ điểm) và Trả lời ngắn — <strong>không có Tự luận</strong>.</li>
-                  <li>Bật giám sát thi nghiêm ngặt (<strong>bắt buộc toàn màn hình, chống thoát tab/cửa sổ và chống chụp màn hình — vi phạm sẽ bị đuổi khỏi bài thi và khóa bài ngay lập tức</strong>, không cần bật webcam) và tải báo cáo <strong>Xuất Excel (3 sheet)</strong> tại mục <strong>Kết quả</strong>.</li>
+                  <li>Bật giám sát thi (<strong>bắt buộc toàn màn hình, nhắc nhở khi chuyển tab/cửa sổ hoặc chụp màn hình và ghi nhận số lần vi phạm cho giáo viên — không đuổi khỏi bài thi</strong>, không cần bật webcam) và tải báo cáo <strong>Xuất Excel (3 sheet)</strong> tại mục <strong>Kết quả</strong>.</li>
                 </ol>
               </div>
             </div>
@@ -104,7 +104,7 @@ export default function GuidePage() {
                 <div className="rounded-xl bg-slate-50 p-4">
                   <h3 className="font-semibold text-slate-900">C. Làm bài thi trực tuyến (/thi/[mã])</h3>
                   <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    Khi bắt đầu thi, hệ thống áp dụng giám sát nghiêm ngặt: <strong>bắt buộc toàn màn hình, chống thoát tab/cửa sổ và chống chụp màn hình — vi phạm sẽ bị đuổi khỏi bài thi và khóa bài ngay lập tức</strong> (không cần bật webcam). Đề thi chỉ gồm <strong>3 dạng</strong>: bấm chọn Trắc nghiệm, Đúng/Sai và nhập Trả lời ngắn (không có Tự luận, không cần tải file). Đáp án tự động lưu liên tục (có thể bấm <strong>F5</strong> làm tiếp) và có nút <strong>Đặt cờ</strong> trước khi bấm <strong>Nộp bài</strong>.
+                    Khi bắt đầu thi, hệ thống <strong>bắt buộc toàn màn hình</strong> (không cần bật webcam). Nếu rời toàn màn hình, chuyển tab/cửa sổ hoặc chụp màn hình, hệ thống sẽ <strong>nhắc nhở, yêu cầu quay lại toàn màn hình và ghi nhận số lần vi phạm cho giáo viên (không đuổi khỏi bài thi)</strong>. Đề thi chỉ gồm <strong>3 dạng</strong>: bấm chọn Trắc nghiệm, Đúng/Sai và nhập Trả lời ngắn (không có Tự luận, không cần tải file). Đáp án tự động lưu liên tục (có thể bấm <strong>F5</strong> làm tiếp) và có nút <strong>Đặt cờ</strong> trước khi bấm <strong>Nộp bài</strong>.
                   </p>
                 </div>
               </div>

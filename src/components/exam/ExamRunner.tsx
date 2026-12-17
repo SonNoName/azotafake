@@ -5,7 +5,6 @@ import Link from "next/link";
 import "katex/dist/katex.min.css";
 import {
   AlertCircle,
-  Ban,
   Clock,
   FileText,
   Flag,
@@ -50,6 +49,7 @@ export interface RunnerStartPayload {
   answers: Record<string, unknown>;
   exam: {
     id: string;
+    slug?: string;
     title: string;
     mode: "PARSED" | "PDF_SHEET" | string;
     sourceFileUrl: string | null;
@@ -63,6 +63,7 @@ export interface RunnerStartPayload {
 
 export interface ExamRunnerProps {
   initialData: RunnerStartPayload;
+  examSlug?: string;
   onExitToLobby?: () => void;
 }
 
@@ -87,7 +88,7 @@ function formatCountdown(ms: number): string {
   return hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
 }
 
-export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerProps) {
+export default function ExamRunner({ initialData, examSlug, onExitToLobby }: ExamRunnerProps) {
   const storageKey = `azota_exam_queue_${initialData.attemptId}`;
 
   const [answers, setAnswers] = useState<Record<string, unknown>>(() => {
@@ -135,7 +136,6 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<VisibleAttemptResult | null>(null);
-  const [kickedInfo, setKickedInfo] = useState<{ reason: string; eventType: string } | null>(null);
   const [openMathPadQid, setOpenMathPadQid] = useState<string | null>(null);
 
   const shortInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -272,47 +272,10 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
     }
   }, [initialData.attemptId, isSubmitting, result, storageKey]);
 
-  const handleKickOut = useCallback(
-    async (reason: string, eventType: string) => {
-      if (kickedInfo || result) return;
-      setKickedInfo({ reason, eventType });
-      setSubmitModalOpen(false);
-      if (typeof document !== "undefined" && document.fullscreenElement) {
-        document.exitFullscreen?.().catch(() => {});
-      }
-      if (typeof window !== "undefined") {
-        window.localStorage.removeItem(storageKey);
-      }
-      try {
-        await fetch(`/api/attempts/${initialData.attemptId}/violations`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            eventType,
-            durationSeconds: 0,
-            details: `[BỊ KICK] ${reason}`,
-          }),
-        });
-      } catch {
-        // best-effort
-      }
-      try {
-        await fetch(`/api/attempts/${initialData.attemptId}/submit`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ answers: answersRef.current }),
-        });
-      } catch {
-        // best-effort
-      }
-    },
-    [initialData.attemptId, kickedInfo, result, storageKey]
-  );
-
   // Countdown tick & auto-submit at 0
   const autoSubmittedRef = useRef(false);
   useEffect(() => {
-    if (result || kickedInfo) return;
+    if (result) return;
     const interval = setInterval(() => {
       const left = Math.max(0, expiresAtMs - (Date.now() + serverOffsetMs));
       setRemainingMs(left);
@@ -322,7 +285,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
       }
     }, 1000);
     return () => clearInterval(interval);
-  }, [expiresAtMs, handleSubmit, kickedInfo, result, serverOffsetMs]);
+  }, [expiresAtMs, handleSubmit, result, serverOffsetMs]);
 
   const updateAnswer = (questionId: string, value: unknown) => {
     dirtyRef.current = true;
@@ -360,37 +323,6 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  // Render Kick-Out Screen
-  if (kickedInfo) {
-    return (
-      <div className="mx-auto max-w-xl py-10">
-        <div className="rounded-2xl border-2 border-red-300 bg-red-50 p-6 text-center shadow-lg sm:p-8 dark:border-red-800 dark:bg-red-950/40">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-red-600 text-white">
-            <Ban className="h-7 w-7" />
-          </div>
-          <h1 className="text-xl font-bold text-red-700 sm:text-2xl dark:text-red-300">
-            BẠN ĐÃ BỊ ĐUỔI KHỎI BÀI THI
-          </h1>
-          <p className="mt-3 rounded-lg border border-red-200 bg-white px-4 py-3 text-sm font-medium text-slate-800 dark:border-red-800 dark:bg-slate-900 dark:text-slate-100">
-            Lý do vi phạm: <span className="font-bold text-red-600">{kickedInfo.reason}</span>
-          </p>
-          <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">
-            Hệ thống đã tự động khóa và nộp các câu trả lời đã lưu của bạn lên máy chủ. Vi phạm này đã được ghi nhận vào báo cáo gửi giáo viên.
-          </p>
-          <div className="mt-6 flex justify-center">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-sm font-semibold text-white hover:bg-red-700"
-            >
-              <Home className="h-4 w-4" />
-              Về trang chủ
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   // Render Post-Submit Result View
   if (result) {
     return (
@@ -398,6 +330,8 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
         <AttemptResultView
           result={result}
           examTitle={initialData.exam.title}
+          examSlug={examSlug ?? initialData.exam.slug}
+          currentAttemptId={result.attemptId}
           onRetry={onExitToLobby}
           retryLabel="Quay lại trang đề thi"
         />
@@ -446,7 +380,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
                   className={`flex h-9 w-9 items-center justify-center rounded-full border text-sm font-semibold transition ${
                     selected
                       ? "border-blue-600 bg-blue-600 text-white"
-                      : "border-slate-300 bg-white text-slate-700 hover:border-blue-400"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-blue-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500"
                   }`}
                 >
                   {displayLabel}
@@ -458,8 +392,8 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
                 key={opt.key}
                 className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition ${
                   selected
-                    ? "border-blue-600 bg-blue-50/70"
-                    : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                    ? "border-blue-600 bg-blue-50/70 dark:border-blue-500 dark:bg-blue-950/40"
+                    : "border-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:hover:border-slate-600 dark:hover:bg-slate-800/60"
                 }`}
               >
                 <input
@@ -469,9 +403,9 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
                   onChange={() => updateAnswer(q.id, opt.key)}
                   className="mt-1 h-4 w-4 text-blue-600"
                 />
-                <span className="font-semibold text-slate-700">{displayLabel}.</span>
+                <span className="font-semibold text-slate-700 dark:text-slate-200">{displayLabel}.</span>
                 <span
-                  className="flex-1 text-slate-800"
+                  className="flex-1 text-slate-800 dark:text-slate-100"
                   dangerouslySetInnerHTML={{ __html: renderLatexHtml(opt.html) }}
                 />
               </label>
@@ -497,13 +431,13 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
             return (
               <div
                 key={sub.key}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800/60"
               >
                 <div className="flex flex-1 items-start gap-2">
-                  <span className="font-semibold text-slate-700">{sub.key})</span>
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">{sub.key})</span>
                   {!isPdfMode && (
                     <span
-                      className="text-slate-800"
+                      className="text-slate-800 dark:text-slate-100"
                       dangerouslySetInnerHTML={{ __html: renderLatexHtml(sub.html) }}
                     />
                   )}
@@ -517,7 +451,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
                     className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
                       subVal === true
                         ? "border-emerald-600 bg-emerald-600 text-white"
-                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-700"
                     }`}
                   >
                     Đúng
@@ -530,7 +464,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
                     className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
                       subVal === false
                         ? "border-rose-600 bg-rose-600 text-white"
-                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-700"
                     }`}
                   >
                     Sai
@@ -609,7 +543,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
             value={currentStr}
             onChange={(e) => updateAnswer(q.id, e.target.value)}
             placeholder={`Nhập đáp án câu ${idx + 1} (vd: -1,25 hoặc 3/4)`}
-            className="min-w-0 flex-1 select-text rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
+            className="min-w-0 flex-1 select-text rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none dark:border-blue-800 dark:bg-slate-900 dark:text-slate-100"
           />
           <button
             type="button"
@@ -618,7 +552,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
             className={`shrink-0 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
               isPadOpen
                 ? "border-blue-600 bg-blue-600 text-white"
-                : "border-blue-200 bg-white text-blue-700 hover:bg-blue-50"
+                : "border-blue-200 bg-white text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-slate-800"
             }`}
           >
             ∑ Ký hiệu Toán
@@ -643,10 +577,9 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
       attemptId={initialData.attemptId}
       enableSupervision={initialData.exam.enableSupervision}
       blockCopyPaste={initialData.exam.blockCopyPaste}
-      isSubmitted={Boolean(result || kickedInfo)}
+      isSubmitted={Boolean(result)}
       watermarkText={`Mã đề ${initialData.examCode} · Giám sát`}
       onViolationCountChange={setViolationCount}
-      onKickOut={handleKickOut}
     >
       <div className="exam-print-blocked hidden rounded-xl border border-red-200 bg-red-50 p-6 text-center text-sm font-semibold text-red-700">
         Không được phép in hoặc lưu PDF bài thi đang trong chế độ giám sát.
@@ -659,7 +592,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
         }
       >
       {/* Top Sticky Exam Bar */}
-      <header className="sticky top-0 z-20 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
+      <header className="sticky top-0 z-20 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg">
@@ -815,12 +748,12 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
 
                   <div
                     id={`q-card-${q.id}`}
-                    className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+                    className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900"
                   >
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-slate-900">
+                      <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
                         Câu {idx + 1}{" "}
-                        <span className="text-xs font-normal text-slate-500">
+                        <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
                           ({q.points} điểm)
                         </span>
                       </span>
@@ -829,8 +762,8 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
                         onClick={() => toggleFlag(q.id)}
                         className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
                           isFlagged
-                            ? "border-amber-400 bg-amber-100 text-amber-900"
-                            : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                            ? "border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-200"
+                            : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                         }`}
                       >
                         <Flag className="h-3.5 w-3.5" />
@@ -838,7 +771,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
                       </button>
                     </div>
                     <div
-                      className="prose prose-sm max-w-none text-slate-800"
+                      className="prose prose-sm max-w-none text-slate-800 dark:prose-invert dark:text-slate-100"
                       dangerouslySetInnerHTML={{ __html: renderLatexHtml(q.promptHtml) }}
                     />
                     {renderQuestionInputs(q, idx)}
@@ -851,8 +784,8 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
 
         {/* Right-hand Question Palette */}
         <aside className={isPdfMode ? "lg:col-span-2" : "lg:col-span-3"}>
-          <div className="sticky top-24 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h3 className="mb-3 text-sm font-bold text-slate-900">Bảng câu hỏi</h3>
+          <div className="sticky top-24 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+            <h3 className="mb-3 text-sm font-bold text-slate-900 dark:text-slate-100">Bảng câu hỏi</h3>
             <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-6 lg:grid-cols-5">
               {initialData.questions.map((q, idx) => {
                 const answered = isQuestionAnswered(q, answers[q.id]);
@@ -864,10 +797,10 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
                     onClick={() => scrollToQuestion(q.id)}
                     className={`relative flex h-9 items-center justify-center rounded-lg border text-xs font-semibold transition ${
                       flagged
-                        ? "border-amber-400 bg-amber-100 text-amber-900"
+                        ? "border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-200"
                         : answered
                           ? "border-blue-600 bg-blue-600 text-white"
-                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-400"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-500"
                     }`}
                   >
                     {idx + 1}
@@ -878,17 +811,17 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
                 );
               })}
             </div>
-            <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600">
+            <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300">
               <div className="flex items-center gap-2">
                 <span className="h-3 w-3 rounded bg-blue-600" />
                 <span>Đã trả lời ({answeredCount})</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="h-3 w-3 rounded border border-slate-300 bg-slate-50" />
+                <span className="h-3 w-3 rounded border border-slate-300 bg-slate-50 dark:border-slate-600 dark:bg-slate-800" />
                 <span>Chưa trả lời ({unansweredIndices.length})</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="h-3 w-3 rounded border border-amber-400 bg-amber-100" />
+                <span className="h-3 w-3 rounded border border-amber-400 bg-amber-100 dark:border-amber-600 dark:bg-amber-900/40" />
                 <span>Đặt cờ ({flaggedIds.length})</span>
               </div>
             </div>
@@ -899,24 +832,24 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
       {/* Unanswered-questions confirmation modal */}
       {submitModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-900">
             <div className="flex items-start gap-3">
               <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
               <div className="flex-1">
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                   Xác nhận nộp bài?
                 </h2>
                 {unansweredIndices.length > 0 ? (
-                  <p className="mt-1.5 text-sm text-slate-600">
+                  <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
                     Bạn còn{" "}
-                    <span className="font-semibold text-amber-700">
+                    <span className="font-semibold text-amber-700 dark:text-amber-300">
                       {unansweredIndices.length} câu chưa trả lời
                     </span>{" "}
                     (Câu: {unansweredIndices.slice(0, 12).join(", ")}
                     {unansweredIndices.length > 12 ? "..." : ""}). Bạn vẫn muốn nộp bài chứ?
                   </p>
                 ) : (
-                  <p className="mt-1.5 text-sm text-slate-600">
+                  <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
                     Bạn đã hoàn thành toàn bộ {initialData.questions.length} câu hỏi. Xác nhận nộp bài ngay?
                   </p>
                 )}
@@ -924,7 +857,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
             </div>
 
             {submitError && (
-              <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
                 {submitError}
               </div>
             )}
@@ -934,7 +867,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
                 type="button"
                 onClick={() => setSubmitModalOpen(false)}
                 disabled={isSubmitting}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 Làm tiếp
               </button>

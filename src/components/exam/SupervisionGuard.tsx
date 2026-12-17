@@ -20,14 +20,15 @@ export interface SupervisionGuardProps {
   watermarkText?: string;
   onViolationCountChange?: (count: number) => void;
   onTrackerReady?: (tracker: SupervisionTracker | null) => void;
+  /** Deprecated: warn-only supervision never kicks out; kept optional for type compatibility. */
   onKickOut?: (reason: string, eventType: string) => void | Promise<void>;
   children: React.ReactNode;
 }
 
 const VIOLATION_LABEL_VI: Record<string, string> = {
-  FULLSCREEN_EXIT: "Thoát chế độ toàn màn hình trong khi làm bài",
-  TAB_SWITCH: "Chuyển tab hoặc ẩn trình duyệt trong khi làm bài",
-  WINDOW_BLUR: "Rời khỏi cửa sổ làm bài",
+  FULLSCREEN_EXIT: "Thoát chế độ toàn màn hình quá 3 giây",
+  TAB_SWITCH: "Chuyển tab hoặc ẩn trình duyệt quá 3 giây",
+  WINDOW_BLUR: "Rời khỏi cửa sổ làm bài quá 3 giây",
   COPY_ATTEMPT: "Thực hiện thao tác sao chép/dán bị chặn",
   SCREENSHOT_ATTEMPT: "Phát hiện thao tác chụp ảnh màn hình / in đề",
 };
@@ -41,7 +42,6 @@ export default function SupervisionGuard({
   watermarkText,
   onViolationCountChange,
   onTrackerReady,
-  onKickOut,
   children,
 }: SupervisionGuardProps) {
   const [isMobile, setIsMobile] = useState(false);
@@ -52,10 +52,7 @@ export default function SupervisionGuard({
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const trackerRef = useRef<SupervisionTracker | null>(null);
-  const disarmedRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const onKickOutRef = useRef(onKickOut);
-  onKickOutRef.current = onKickOut;
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -98,10 +95,9 @@ export default function SupervisionGuard({
     };
   }, []);
 
-  // Disarm and exit fullscreen immediately on submit/kick
+  // Disarm and exit fullscreen immediately on submit
   useEffect(() => {
     if (!isSubmitted) return;
-    disarmedRef.current = true;
     if (trackerRef.current) {
       trackerRef.current.setArmed(false);
       trackerRef.current.destroy();
@@ -113,14 +109,13 @@ export default function SupervisionGuard({
     }
   }, [isSubmitted, onTrackerReady]);
 
-  // Attach DOM supervision tracker while attempt is active
+  // Attach DOM supervision tracker while attempt is active (warn-only, 3-second grace, never kicks out)
   useEffect(() => {
     if (isSubmitted || (!enableSupervision && !blockCopyPaste)) {
       onTrackerReady?.(null);
       return;
     }
 
-    disarmedRef.current = false;
     const mobile = detectMobileClient();
     const canFs =
       typeof document !== "undefined" &&
@@ -128,19 +123,11 @@ export default function SupervisionGuard({
 
     const tracker = createSupervisionTracker({
       isMobile: mobile,
-      graceMs: enableSupervision ? 0 : 5000,
-      strictKick: enableSupervision,
+      graceMs: 3000,
+      strictKick: false,
       supportsFullscreen: canFs,
       onViolation: async (ev: ViolationEvent) => {
         const label = ev.details || VIOLATION_LABEL_VI[ev.eventType] || ev.eventType;
-        // When strictKick is enabled and onKickOut handles kick logging+submit, skip duplicate toast/fetch for kickable events
-        if (
-          enableSupervision &&
-          ev.eventType !== "COPY_ATTEMPT" &&
-          onKickOutRef.current
-        ) {
-          return;
-        }
         try {
           const res = await fetch(`/api/attempts/${attemptId}/violations`, {
             method: "POST",
@@ -160,7 +147,7 @@ export default function SupervisionGuard({
             setViolationCount(nextCount);
             onViolationCountChange?.(nextCount);
             showToast(
-              `Cảnh báo giám sát: ${label}. (Số lần vi phạm: ${nextCount})`
+              `Nhắc nhở giám sát: ${label}. (Số lần vi phạm đã ghi nhận: ${nextCount})`
             );
             return;
           }
@@ -171,19 +158,8 @@ export default function SupervisionGuard({
         setViolationCount(fallbackCount);
         onViolationCountChange?.(fallbackCount);
         showToast(
-          `Cảnh báo giám sát: ${label}. (Số lần vi phạm: ${fallbackCount})`
+          `Nhắc nhở giám sát: ${label}. (Số lần vi phạm đã ghi nhận: ${fallbackCount})`
         );
-      },
-      onKick: (ev: ViolationEvent) => {
-        if (!enableSupervision || isSubmitted || disarmedRef.current) return;
-        disarmedRef.current = true;
-        tracker.setArmed(false);
-        tracker.destroy();
-        const reason =
-          ev.details || VIOLATION_LABEL_VI[ev.eventType] || ev.eventType;
-        if (onKickOutRef.current) {
-          void onKickOutRef.current(reason, ev.eventType);
-        }
       },
     });
 
@@ -199,7 +175,7 @@ export default function SupervisionGuard({
     const onFsChange = () => {
       const fsActive = Boolean(document.fullscreenElement);
       setIsFullscreen(fsActive);
-      if (enableSupervision && canFs && fsActive && !disarmedRef.current) {
+      if (enableSupervision && canFs && fsActive) {
         tracker.setArmed(true);
       }
     };
@@ -227,7 +203,7 @@ export default function SupervisionGuard({
       await document.documentElement.requestFullscreen?.();
       const fsActive = Boolean(document.fullscreenElement);
       setIsFullscreen(fsActive);
-      if (fsActive && trackerRef.current && !disarmedRef.current) {
+      if (fsActive && trackerRef.current) {
         trackerRef.current.setArmed(true);
       }
     } catch {
@@ -250,22 +226,22 @@ export default function SupervisionGuard({
           aria-modal="true"
           className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/95 p-4"
         >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl sm:p-8">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-700">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl sm:p-8 dark:border-slate-700 dark:bg-slate-900">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
               <ShieldAlert className="h-6 w-6" />
             </div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Bắt buộc chế độ Toàn màn hình để làm bài
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+              Vui lòng bật chế độ Toàn màn hình để làm bài
             </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Bài thi này bật giám sát nghiêm ngặt. Nếu thoát toàn màn hình, chuyển tab/ứng dụng hoặc chụp ảnh màn hình, bạn sẽ{" "}
-              <span className="font-semibold text-red-600">
-                bị đuổi khỏi bài thi và khóa bài ngay lập tức
-              </span>
-              .
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              Bài thi này có bật giám sát. Bạn cần vào lại chế độ Toàn màn hình để tiếp tục xem đề và chọn đáp án. Nếu thoát toàn màn hình, chuyển tab hoặc chụp màn hình, hệ thống sẽ{" "}
+              <span className="font-semibold text-amber-700 dark:text-amber-300">
+                nhắc nhở và ghi nhận số lần vi phạm gửi giáo viên
+              </span>{" "}
+              (bài làm của bạn vẫn được giữ nguyên).
             </p>
             {violationCount > 0 && (
-              <p className="mt-2 text-xs font-semibold text-amber-700">
+              <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
                 Số lần vi phạm đã ghi nhận: {violationCount}
               </p>
             )}
@@ -275,7 +251,7 @@ export default function SupervisionGuard({
               className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
             >
               <Maximize2 className="h-4 w-4" />
-              Vào Toàn màn hình để làm bài
+              Vào Toàn màn hình để tiếp tục
             </button>
           </div>
         </div>
@@ -304,14 +280,14 @@ export default function SupervisionGuard({
       {toastMsg && (
         <div
           role="alert"
-          className="fixed right-4 bottom-4 z-50 flex max-w-md items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-lg"
+          className="fixed right-4 bottom-4 z-50 flex max-w-md items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-lg dark:border-amber-700 dark:bg-amber-950/95 dark:text-amber-100"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <div className="flex-1">{toastMsg}</div>
           <button
             type="button"
             onClick={() => setToastMsg(null)}
-            className="rounded p-0.5 text-amber-700 hover:bg-amber-100"
+            className="rounded p-0.5 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/50"
             aria-label="Đóng thông báo"
           >
             <X className="h-4 w-4" />

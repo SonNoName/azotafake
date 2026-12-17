@@ -1,105 +1,318 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-html.dark {
-  color-scheme: dark;
+@layer base {
+  html.dark {
+    color-scheme: dark;
+  }
+
+  @media not print {
+    html.dark body {
+      background-color: #0b1120;
+      color: #f1f5f9;
+    }
+  }
 }
 
-html.dark body {
-  background-color: #0f172a;
-  color: #f1f5f9;
-}
+@layer utilities {
+  @media not print {
+    /* Canvas & Surfaces */
+    :where(html.dark) .bg-slate-50:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])),
+    :where(html.dark) .bg-gray-50:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
+      background-color: #0b1120;
+    }
 
-html.dark .bg-white:not(.grading-paper-surface):not(.grading-paper-surface *) {
-  background-color: #1e293b;
-}
+    :where(html.dark) .bg-slate-50\/60:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])),
+    :where(html.dark) .bg-slate-50\/70:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
+      background-color: rgba(11, 17, 32, 0.85);
+    }
 
-html.dark .bg-slate-50:not(.grading-paper-surface):not(.grading-paper-surface *) {
-  background-color: #0f172a;
-}
+    :where(html.dark) .bg-white:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
+      background-color: #141d31;
+    }
 
-html.dark .bg-slate-100:not(.grading-paper-surface):not(.grading-paper-surface *) {
-  background-color: #1e293b;
-}
+    :where(html.dark) .bg-white\/80:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
+      background-color: rgba(20, 29, 49, 0.88);
+    }
 
-html.dark .text-slate-900 {
-  color: #f8fafc;
-}
+    :where(html.dark) .bg-white\/90:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
+      background-color: rgba(20, 29, 49, 0.94);
+    }
 
-html.dark .text-slate-800 {
-  color: #f1f5f9;
-}
+    :where(html.dark) .bg-white\/95:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
+      background-color: rgba(20, 29, 49, 0.97);
+    }
 
-html.dark .text-slate-700 {
-  color: #e2e8f0;
-}
+    :where(html.dark) .bg-slate-100:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])),
+    :where(html.dark) .bg-slate-100\/80:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
+      background-color: #1e293b;
+    }
 
-html.dark .text-slate-600 {
-  color: #cbd5e1;
-}
+    :where(html.dark) .bg-slate-200:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
+      background-color: #283548;
+    }
 
-html.dark .text-slate-500 {
-  color: #94a3b8;
-}
+    /* Hover Surfaces */
+    :where(html.dark) .hover\:bg-slate-50:where(:not([class*="dark:hover:bg-"])):hover,
+    :where(html.dark) .hover\:bg-slate-50\/70:where(:not([class*="dark:hover:bg-"])):hover,
+    :where(html.dark) .hover\:bg-gray-50:where(:not([class*="dark:hover:bg-"])):hover,
+    :where(html.dark) .hover\:bg-slate-100:where(:not([class*="dark:hover:bg-"])):hover {
+      background-color: #263349;
+    }
 
-html.dark .border-slate-200 {
-  border-color: #334155;
-}
+    :where(html.dark) .hover\:bg-slate-200:where(:not([class*="dark:hover:bg-"])):hover {
+      background-color: #334155;
+    }
 
-html.dark .border-slate-300 {
-  border-color: #475569;
-}
+    :where(html.dark) .hover\:bg-blue-50:where(:not([class*="dark:hover:bg-"])):hover,
+    :where(html.dark) .hover\:bg-blue-100:where(:not([class*="dark:hover:bg-"])):hover {
+      background-color: rgba(30, 58, 138, 0.45);
+    }
 
-html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-html.dark select,
-html.dark textarea {
-  background-color: #0f172a;
-  color: #f1f5f9;
-  border-color: #475569;
-}
+    :where(html.dark) .hover\:bg-amber-50:where(:not([class*="dark:hover:bg-"])):hover,
+    :where(html.dark) .hover\:bg-amber-100:where(:not([class*="dark:hover:bg-"])):hover {
+      background-color: rgba(120, 53, 15, 0.45);
+    }
 
-html.dark input::placeholder,
-html.dark textarea::placeholder {
-  color: #64748b;
-}
+    :where(html.dark) .hover\:bg-emerald-100:where(:not([class*="dark:hover:bg-"])):hover {
+      background-color: rgba(6, 78, 59, 0.45);
+    }
 
-html.dark .bg-blue-50 {
-  background-color: rgba(30, 58, 138, 0.35);
-}
+    :where(html.dark) .hover\:bg-indigo-100:where(:not([class*="dark:hover:bg-"])):hover {
+      background-color: rgba(49, 46, 129, 0.45);
+    }
 
-html.dark .text-blue-900,
-html.dark .text-blue-700 {
-  color: #93c5fd;
-}
+    :where(html.dark) .hover\:bg-red-50:where(:not([class*="dark:hover:bg-"])):hover,
+    :where(html.dark) .hover\:bg-rose-50:where(:not([class*="dark:hover:bg-"])):hover {
+      background-color: rgba(127, 29, 29, 0.42);
+    }
 
-html.dark .bg-amber-50 {
-  background-color: rgba(120, 53, 15, 0.35);
-}
+    /* Text Hierarchy */
+    :where(html.dark) .text-slate-950:where(:not(.grading-paper-surface *):not([class*="dark:text-"])),
+    :where(html.dark) .text-slate-900:where(:not(.grading-paper-surface *):not([class*="dark:text-"])) {
+      color: #f8fafc;
+    }
 
-html.dark .text-amber-950,
-html.dark .text-amber-900,
-html.dark .text-amber-800,
-html.dark .text-amber-700 {
-  color: #fcd34d;
-}
+    :where(html.dark) .text-slate-800:where(:not(.grading-paper-surface *):not([class*="dark:text-"])) {
+      color: #f1f5f9;
+    }
 
-html.dark .bg-emerald-50,
-html.dark .bg-emerald-50\/40 {
-  background-color: rgba(6, 78, 59, 0.35);
-}
+    :where(html.dark) .text-slate-700:where(:not(.grading-paper-surface *):not([class*="dark:text-"])),
+    :where(html.dark) .text-gray-700:where(:not(.grading-paper-surface *):not([class*="dark:text-"])) {
+      color: #e2e8f0;
+    }
 
-html.dark .text-emerald-800,
-html.dark .text-emerald-700 {
-  color: #6ee7b7;
-}
+    :where(html.dark) .text-slate-600:where(:not(.grading-paper-surface *):not([class*="dark:text-"])) {
+      color: #cbd5e1;
+    }
 
-html.dark .bg-red-50 {
-  background-color: rgba(127, 29, 29, 0.35);
-}
+    :where(html.dark) .text-slate-500:where(:not(.grading-paper-surface *):not([class*="dark:text-"])),
+    :where(html.dark) .text-gray-500:where(:not(.grading-paper-surface *):not([class*="dark:text-"])) {
+      color: #94a3b8;
+    }
 
-html.dark .text-red-700,
-html.dark .text-red-600 {
-  color: #fca5a5;
+    :where(html.dark) .text-slate-400:where(:not(.grading-paper-surface *):not([class*="dark:text-"])),
+    :where(html.dark) .text-gray-400:where(:not(.grading-paper-surface *):not([class*="dark:text-"])) {
+      color: #94a3b8;
+    }
+
+    :where(html.dark) .hover\:text-slate-900:where(:not([class*="dark:hover:text-"])):hover {
+      color: #ffffff;
+    }
+
+    :where(html.dark) .hover\:text-blue-600:where(:not([class*="dark:hover:text-"])):hover,
+    :where(html.dark) .hover\:text-blue-700:where(:not([class*="dark:hover:text-"])):hover {
+      color: #60a5fa;
+    }
+
+    /* Borders & Dividers */
+    :where(html.dark) .border-slate-100:where(:not([class*="dark:border-"])),
+    :where(html.dark) .divide-slate-100:where(:not([class*="dark:divide-"])) > :not(:last-child) {
+      border-color: #1e293b;
+    }
+
+    :where(html.dark) .border-slate-200:where(:not([class*="dark:border-"])),
+    :where(html.dark) .border-slate-200\/80:where(:not([class*="dark:border-"])),
+    :where(html.dark) .divide-slate-200:where(:not([class*="dark:divide-"])) > :not(:last-child) {
+      border-color: #263449;
+    }
+
+    :where(html.dark) .border-slate-300:where(:not([class*="dark:border-"])),
+    :where(html.dark) .border-slate-400:where(:not([class*="dark:border-"])) {
+      border-color: #384860;
+    }
+
+    :where(html.dark) .ring-blue-100:where(:not([class*="dark:ring-"])) {
+      --tw-ring-color: rgba(59, 130, 246, 0.35);
+    }
+
+    /* Semantic Tints, Text & Borders */
+    :where(html.dark) .bg-blue-50:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-blue-50\/40:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-blue-50\/70:where(:not([class*="dark:bg-"])) {
+      background-color: rgba(30, 58, 138, 0.32);
+    }
+
+    :where(html.dark) .bg-blue-100:where(:not([class*="dark:bg-"])) {
+      background-color: rgba(30, 64, 175, 0.45);
+    }
+
+    :where(html.dark) .border-blue-100:where(:not([class*="dark:border-"])),
+    :where(html.dark) .border-blue-200:where(:not([class*="dark:border-"])),
+    :where(html.dark) .border-blue-300:where(:not([class*="dark:border-"])) {
+      border-color: rgba(59, 130, 246, 0.38);
+    }
+
+    :where(html.dark) .text-blue-600:where(:not([class*="dark:text-"])) {
+      color: #60a5fa;
+    }
+
+    :where(html.dark) .text-blue-700:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-blue-800:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-blue-900:where(:not([class*="dark:text-"])) {
+      color: #93c5fd;
+    }
+
+    :where(html.dark) .bg-emerald-50:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-emerald-50\/40:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-emerald-50\/50:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-emerald-50\/70:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-green-50:where(:not([class*="dark:bg-"])) {
+      background-color: rgba(6, 78, 59, 0.34);
+    }
+
+    :where(html.dark) .bg-emerald-100:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-green-100:where(:not([class*="dark:bg-"])) {
+      background-color: rgba(6, 95, 70, 0.48);
+    }
+
+    :where(html.dark) .border-emerald-200:where(:not([class*="dark:border-"])),
+    :where(html.dark) .border-emerald-300:where(:not([class*="dark:border-"])),
+    :where(html.dark) .border-green-200:where(:not([class*="dark:border-"])) {
+      border-color: rgba(16, 185, 129, 0.38);
+    }
+
+    :where(html.dark) .text-emerald-600:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-green-600:where(:not([class*="dark:text-"])) {
+      color: #34d399;
+    }
+
+    :where(html.dark) .text-emerald-700:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-emerald-800:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-emerald-900:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-green-700:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-green-800:where(:not([class*="dark:text-"])) {
+      color: #6ee7b7;
+    }
+
+    :where(html.dark) .bg-amber-50:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-amber-50\/70:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-yellow-50:where(:not([class*="dark:bg-"])) {
+      background-color: rgba(120, 53, 15, 0.34);
+    }
+
+    :where(html.dark) .bg-amber-100:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-yellow-100:where(:not([class*="dark:bg-"])) {
+      background-color: rgba(146, 64, 14, 0.46);
+    }
+
+    :where(html.dark) .border-amber-200:where(:not([class*="dark:border-"])),
+    :where(html.dark) .border-amber-300:where(:not([class*="dark:border-"])),
+    :where(html.dark) .border-yellow-200:where(:not([class*="dark:border-"])) {
+      border-color: rgba(245, 158, 11, 0.38);
+    }
+
+    :where(html.dark) .text-amber-600:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-amber-700:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-amber-800:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-amber-900:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-amber-950:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-yellow-700:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-yellow-800:where(:not([class*="dark:text-"])) {
+      color: #fcd34d;
+    }
+
+    :where(html.dark) .bg-red-50:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-rose-50:where(:not([class*="dark:bg-"])) {
+      background-color: rgba(127, 29, 29, 0.34);
+    }
+
+    :where(html.dark) .bg-red-100:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-rose-100:where(:not([class*="dark:bg-"])) {
+      background-color: rgba(153, 27, 27, 0.48);
+    }
+
+    :where(html.dark) .border-red-200:where(:not([class*="dark:border-"])),
+    :where(html.dark) .border-red-300:where(:not([class*="dark:border-"])),
+    :where(html.dark) .border-rose-200:where(:not([class*="dark:border-"])),
+    :where(html.dark) .border-rose-300:where(:not([class*="dark:border-"])) {
+      border-color: rgba(239, 68, 68, 0.38);
+    }
+
+    :where(html.dark) .text-red-600:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-red-700:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-rose-600:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-rose-700:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-rose-800:where(:not([class*="dark:text-"])) {
+      color: #fca5a5;
+    }
+
+    :where(html.dark) .bg-indigo-50:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-indigo-50\/50:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-purple-50:where(:not([class*="dark:bg-"])) {
+      background-color: rgba(49, 46, 129, 0.34);
+    }
+
+    :where(html.dark) .bg-indigo-100:where(:not([class*="dark:bg-"])),
+    :where(html.dark) .bg-purple-100:where(:not([class*="dark:bg-"])) {
+      background-color: rgba(55, 48, 163, 0.48);
+    }
+
+    :where(html.dark) .border-indigo-200:where(:not([class*="dark:border-"])),
+    :where(html.dark) .border-purple-200:where(:not([class*="dark:border-"])) {
+      border-color: rgba(99, 102, 241, 0.38);
+    }
+
+    :where(html.dark) .text-indigo-700:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-indigo-800:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-indigo-900:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-purple-700:where(:not([class*="dark:text-"])),
+    :where(html.dark) .text-purple-800:where(:not([class*="dark:text-"])) {
+      color: #a5b4fc;
+    }
+
+    /* Form Controls */
+    :where(html.dark) input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.grading-paper-surface *)),
+    :where(html.dark) select:where(:not(.grading-paper-surface *)),
+    :where(html.dark) textarea:where(:not(.grading-paper-surface *)) {
+      background-color: #0b1120;
+      color: #f1f5f9;
+      border-color: #384860;
+    }
+
+    :where(html.dark) input::placeholder,
+    :where(html.dark) textarea::placeholder {
+      color: #64748b;
+    }
+
+    /* Prose & KaTeX */
+    :where(html.dark) .prose:where(:not(.grading-paper-surface *)) {
+      color: #e2e8f0;
+    }
+
+    :where(html.dark) .prose:where(:not(.grading-paper-surface *)) :where(h1, h2, h3, h4, strong, b) {
+      color: #f8fafc;
+    }
+
+    :where(html.dark) .prose:where(:not(.grading-paper-surface *)) code {
+      background-color: #1e293b;
+      color: #f1f5f9;
+    }
+
+    :where(html.dark) .katex:where(:not(.grading-paper-surface *)) {
+      color: inherit;
+    }
+  }
 }
 
 .exam-protected-area {

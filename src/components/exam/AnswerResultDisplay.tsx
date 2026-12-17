@@ -247,25 +247,25 @@ export function AnswerResultDisplay({
     const isMatch = hasComparison && chosenKey === expectedKey;
 
     return (
-      <div className={`mt-3 grid gap-2 rounded-lg bg-slate-50 ${padClass} ${hasComparison ? "sm:grid-cols-2" : ""}`}>
+      <div className={`mt-3 grid gap-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 ${padClass} ${hasComparison ? "sm:grid-cols-2" : ""}`}>
         <div className="min-w-0">
-          <div className="mb-1 font-semibold text-slate-600">Bài làm:</div>
+          <div className="mb-1 font-semibold text-slate-600 dark:text-slate-300">Bài làm:</div>
           {chosenKey ? (
             <div className="flex items-start gap-2">
               <span
                 className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border px-1.5 font-bold ${
                   hasComparison
                     ? isMatch
-                      ? "border-emerald-300 bg-emerald-100 text-emerald-800"
-                      : "border-rose-300 bg-rose-100 text-rose-800"
-                    : "border-blue-300 bg-blue-100 text-blue-800"
+                      ? "border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                      : "border-rose-300 bg-rose-100 text-rose-800 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                    : "border-blue-300 bg-blue-100 text-blue-800 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
                 }`}
               >
                 {chosenKey}
               </span>
               {chosenHtml.trim() && chosenHtml.trim() !== chosenKey && (
                 <div
-                  className="min-w-0 flex-1 leading-relaxed text-slate-800 [&_p]:m-0 [&_p]:inline"
+                  className="min-w-0 flex-1 leading-relaxed text-slate-800 dark:text-slate-200 [&_p]:m-0 [&_p]:inline"
                   dangerouslySetInnerHTML={{ __html: renderLatexHtml(chosenHtml) }}
                 />
               )}
@@ -277,14 +277,14 @@ export function AnswerResultDisplay({
 
         {hasComparison && (
           <div className="min-w-0">
-            <div className="mb-1 font-semibold text-emerald-700">Đáp án đúng:</div>
+            <div className="mb-1 font-semibold text-emerald-700 dark:text-emerald-300">Đáp án đúng:</div>
             <div className="flex items-start gap-2">
-              <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border border-emerald-300 bg-emerald-100 px-1.5 font-bold text-emerald-800">
+              <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border border-emerald-300 bg-emerald-100 px-1.5 font-bold text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                 {expectedKey}
               </span>
               {expectedHtml.trim() && expectedHtml.trim() !== expectedKey && (
                 <div
-                  className="min-w-0 flex-1 leading-relaxed text-emerald-900 [&_p]:m-0 [&_p]:inline"
+                  className="min-w-0 flex-1 leading-relaxed text-emerald-900 dark:text-emerald-200 [&_p]:m-0 [&_p]:inline"
                   dangerouslySetInnerHTML={{ __html: renderLatexHtml(expectedHtml) }}
                 />
               )}
@@ -317,7 +317,7 @@ export function AnswerResultDisplay({
           ).map((k) => ({ key: k, html: "" }));
 
     return (
-      <div className={`mt-3 space-y-1.5 rounded-lg bg-slate-50 ${padClass}`}>
+      <div className={`mt-3 space-y-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 ${padClass}`}>
         {subItems.map((sub) => {
           const normKey = sub.key.toLowerCase();
           const studentChoice = studentMap[normKey];
@@ -340,31 +340,31 @@ export function AnswerResultDisplay({
                 : "Chưa chọn";
 
           const studentBadgeCls = isSubCorrect
-            ? "border-emerald-300 bg-emerald-100 text-emerald-800"
+            ? "border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
             : isSubWrong
-              ? "border-rose-300 bg-rose-100 text-rose-800"
+              ? "border-rose-300 bg-rose-100 text-rose-800 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
               : studentChoice === true
-                ? "border-blue-200 bg-blue-50 text-blue-800"
+                ? "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
                 : studentChoice === false
-                  ? "border-slate-300 bg-slate-100 text-slate-700"
-                  : "border-slate-200 bg-white text-slate-400";
+                  ? "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                  : "border-slate-200 bg-white text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400";
 
           return (
             <div
               key={sub.key}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200/80 bg-white px-2.5 py-1.5"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200/80 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900"
             >
               <div className="flex min-w-0 flex-1 items-start gap-1.5">
-                <span className="shrink-0 font-semibold text-slate-700">
+                <span className="shrink-0 font-semibold text-slate-700 dark:text-slate-300">
                   {sub.key})
                 </span>
                 {sub.html.trim() ? (
                   <div
-                    className="min-w-0 flex-1 leading-relaxed text-slate-800 [&_p]:m-0 [&_p]:inline"
+                    className="min-w-0 flex-1 leading-relaxed text-slate-800 dark:text-slate-200 [&_p]:m-0 [&_p]:inline"
                     dangerouslySetInnerHTML={{ __html: renderLatexHtml(sub.html) }}
                   />
                 ) : (
-                  <span className="text-slate-500">Ý {sub.key}</span>
+                  <span className="text-slate-500 dark:text-slate-400">Ý {sub.key}</span>
                 )}
               </div>
 
@@ -379,7 +379,7 @@ export function AnswerResultDisplay({
                 </span>
 
                 {hasRightWrong && (
-                  <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
                     Đáp án: {expectedChoice ? "Đúng" : "Sai"}
                   </span>
                 )}
@@ -457,14 +457,14 @@ export function AnswerResultDisplay({
 
   return (
     <div
-      className={`mt-3 grid gap-2 rounded-lg bg-slate-50 ${padClass} ${
+      className={`mt-3 grid gap-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 ${padClass} ${
         acceptedVariants.length > 0 ? "sm:grid-cols-2" : ""
       }`}
     >
       <div className="min-w-0">
-        <div className="mb-1 font-semibold text-slate-600">Bài làm:</div>
+        <div className="mb-1 font-semibold text-slate-600 dark:text-slate-300">Bài làm:</div>
         {studentText.trim() ? (
-          <div className="inline-flex max-w-full items-center rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-900">
+          <div className="inline-flex max-w-full items-center rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
             <LatexText text={studentText} />
           </div>
         ) : (
@@ -474,14 +474,14 @@ export function AnswerResultDisplay({
 
       {acceptedVariants.length > 0 && (
         <div className="min-w-0">
-          <div className="mb-1 font-semibold text-emerald-700">
+          <div className="mb-1 font-semibold text-emerald-700 dark:text-emerald-300">
             Đáp án chấp nhận:
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {acceptedVariants.map((variant, idx) => (
               <span
                 key={`${variant}-${idx}`}
-                className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800"
+                className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
               >
                 <LatexText text={variant} />
               </span>
