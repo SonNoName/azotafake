@@ -34,11 +34,39 @@ type UserRecord = {
   role: "TEACHER" | "STUDENT";
 };
 
+type ExamRecord = {
+  id: string;
+  slug: string;
+  title: string;
+  teacherId: string;
+  totalPoints: number;
+  isPublished: boolean;
+  durationMinutes: number;
+  openAt: Date | null;
+  closeAt: Date | null;
+  classIds: string[];
+};
+
+type ExamAttemptRecord = {
+  id: string;
+  examId: string;
+  rosterEntryId: string | null;
+  studentId: string | null;
+  status: "IN_PROGRESS" | "SUBMITTED" | "GRADED";
+  attemptNumber: number;
+  totalScore: number | null;
+  submittedAt: Date | null;
+  violationCount: number;
+  logs: Array<{ details: string | null }>;
+};
+
 const mockState = {
   currentUser: null as { userId: string; role: "TEACHER" | "STUDENT"; fullName: string } | null,
   classrooms: new Map<string, ClassroomRecord>(),
   rosterEntries: new Map<string, RosterRecord>(),
   users: new Map<string, UserRecord>(),
+  exams: new Map<string, ExamRecord>(),
+  examAttempts: new Map<string, ExamAttemptRecord>(),
 };
 
 vi.mock("@/lib/auth", () => ({
@@ -229,6 +257,20 @@ vi.mock("@/lib/db", () => {
         return updated;
       }),
     },
+    exam: {
+      findMany: vi.fn(async ({ where }: { where: { teacherId: string } }) => {
+        return [...mockState.exams.values()].filter((ex) => ex.teacherId === where.teacherId);
+      }),
+    },
+    examAttempt: {
+      findMany: vi.fn(async ({ where }: { where: { examId: { in: string[] } } }) => {
+        return [...mockState.examAttempts.values()].filter(
+          (a) =>
+            where.examId.in.includes(a.examId) &&
+            (a.status === "SUBMITTED" || a.status === "GRADED")
+        );
+      }),
+    },
   };
   return { prisma };
 });
@@ -245,6 +287,7 @@ import { POST as claimPost } from "@/app/api/classes/[id]/roster/[entryId]/claim
 import { POST as unverifyPost } from "@/app/api/classes/[id]/roster/[entryId]/unverify/route";
 import { POST as importRosterPost } from "@/app/api/classes/[id]/roster/import/route";
 import { POST as generatePasswordsPost } from "@/app/api/classes/[id]/roster/generate-passwords/route";
+import { GET as examReportGet } from "@/app/api/classes/[id]/exam-report/route";
 import { GET as templateGet } from "@/app/api/classes/[id]/roster/template/route";
 import { GET as globalTemplateGet } from "@/app/api/classes/roster-template/route";
 import { POST as importCreatePost } from "@/app/api/classes/import-create/route";
@@ -351,6 +394,8 @@ describe("Class creation, .xlsx import, atomic 'Đây là tôi' claim, and teach
     mockState.classrooms.clear();
     mockState.rosterEntries.clear();
     mockState.users.clear();
+    mockState.exams.clear();
+    mockState.examAttempts.clear();
     mockState.currentUser = {
       userId: "teacher_1",
       role: "TEACHER",
@@ -690,5 +735,140 @@ describe("Class creation, .xlsx import, atomic 'Đây là tôi' claim, and teach
     expect(String(ws2.getCell("D5").value)).toMatch(/^[A-HJ-NP-Z2-9]{5}$/);
     expect(String(ws2.getCell("D6").value)).toMatch(/^[A-HJ-NP-Z2-9]{5}$/);
     expect(ws2.getCell("D5").value).not.toBe(ws2.getCell("D6").value);
+  });
+
+  it("parses split Họ đệm + Tên columns, multi-sheet workbooks, and skips summary footer rows", () => {
+    const coverWs = XLSX.utils.aoa_to_sheet([["BÌA HỒ SƠ LỚP HỌC"], ["Không có danh sách ở trang này"]]);
+    const rosterWs = XLSX.utils.aoa_to_sheet([
+      ["SỞ GD&ĐT HÀ NỘI"],
+      ["TRƯỜNG THPT CHUYÊN"],
+      ["Tên lớp:", "11A5 Sinh"],
+      ["STT", "Họ và tên đệm", "Tên HS", "SĐT", "Ngày sinh"],
+      [1, "Nguyễn Thị", "Mai", "0912000111", "01/02/2009"],
+      [2, "Trần Văn", "Hùng", "0988777666", "12/08/2009"],
+      ["", "Tổng số học sinh:", "2", "", ""],
+      ["", "Giáo viên chủ nhiệm", "", "", ""],
+    ]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, coverWs, "Bia");
+    XLSX.utils.book_append_sheet(wb, rosterWs, "DanhSach");
+    const buf = Buffer.from(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
+
+    const meta = parseRosterWorkbookWithMeta(buf);
+    expect(meta.className).toBe("11A5 Sinh");
+    expect(meta.rows).toEqual([
+      { fullName: "Nguyễn Thị Mai", phone: "0912000111", dateOfBirth: "01/02/2009", note: null },
+      { fullName: "Trần Văn Hùng", phone: "0988777666", dateOfBirth: "12/08/2009", note: null },
+    ]);
+  });
+
+  it("creates an empty class via /api/classes/import-create when Tên lớp is provided in blank 50-row frame", async () => {
+    mockState.currentUser = { userId: "teacher_1", role: "TEACHER", fullName: "Cô Lan" };
+    const blankWithNameBuf = await buildSampleRosterWorkbook({
+      className: "10A8 Tin",
+      grade: "10",
+      includeSampleRows: false,
+    });
+    const fd = new FormData();
+    fd.append(
+      "file",
+      new Blob([new Uint8Array(blankWithNameBuf)], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+      "khung-trong-10a8.xlsx"
+    );
+
+    const res = await importCreatePost(
+      new Request("http://localhost/api/classes/import-create", { method: "POST", body: fd })
+    );
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.classroom.name).toBe("10A8 Tin");
+    expect(body.classroom.grade).toBe("10");
+    expect(body.importedCount).toBe(0);
+  });
+
+  it("returns completed vs missing exam report in JSON and 2-sheet Excel via /api/classes/[id]/exam-report", async () => {
+    mockState.exams.set("exam_1", {
+      id: "exam_1",
+      slug: "de-toan-1",
+      title: "Kiểm tra Chương 1",
+      teacherId: "teacher_1",
+      totalPoints: 10,
+      isPublished: true,
+      durationMinutes: 45,
+      openAt: null,
+      closeAt: null,
+      classIds: ["cls_1"],
+    });
+    mockState.exams.set("exam_2", {
+      id: "exam_2",
+      slug: "de-toan-2",
+      title: "Đề giữa kỳ 1",
+      teacherId: "teacher_1",
+      totalPoints: 10,
+      isPublished: true,
+      durationMinutes: 60,
+      openAt: null,
+      closeAt: null,
+      classIds: ["cls_1"],
+    });
+
+    // entry_1 completed exam_1 (kicked) and missed exam_2; entry_2 completed none
+    mockState.examAttempts.set("att_1", {
+      id: "att_1",
+      examId: "exam_1",
+      rosterEntryId: "entry_1",
+      studentId: null,
+      status: "GRADED",
+      attemptNumber: 1,
+      totalScore: 8.5,
+      submittedAt: new Date("2026-12-17T10:00:00Z"),
+      violationCount: 1,
+      logs: [{ details: "[BỊ KICK] Thoát toàn màn hình" }],
+    });
+
+    // Non-owner teacher gets 403
+    mockState.currentUser = { userId: "teacher_other", role: "TEACHER", fullName: "Thầy Khác" };
+    const forbidden = await examReportGet(
+      new Request("http://localhost/api/classes/cls_1/exam-report"),
+      { params: Promise.resolve({ id: "cls_1" }) }
+    );
+    expect(forbidden.status).toBe(403);
+
+    // Owner gets JSON report
+    mockState.currentUser = { userId: "teacher_1", role: "TEACHER", fullName: "Cô Lan" };
+    const jsonRes = await examReportGet(
+      new Request("http://localhost/api/classes/cls_1/exam-report"),
+      { params: Promise.resolve({ id: "cls_1" }) }
+    );
+    expect(jsonRes.status).toBe(200);
+    const data = await jsonRes.json();
+    expect(data.classroom.name).toBe("12A1 Toán");
+    expect(data.exams).toHaveLength(2);
+    expect(data.students).toHaveLength(2);
+    expect(data.students[0].completedCount).toBe(1);
+    expect(data.students[0].completedExams[0].score).toBe(8.5);
+    expect(data.students[0].completedExams[0].wasKicked).toBe(true);
+    expect(data.students[0].missingExams.map((m: { title: string }) => m.title)).toEqual(["Đề giữa kỳ 1"]);
+    expect(data.students[1].completedCount).toBe(0);
+    expect(data.students[1].missingExams).toHaveLength(2);
+
+    // Owner gets 2-sheet Excel report
+    const xlsxRes = await examReportGet(
+      new Request("http://localhost/api/classes/cls_1/exam-report?format=xlsx"),
+      { params: Promise.resolve({ id: "cls_1" }) }
+    );
+    expect(xlsxRes.status).toBe(200);
+    expect(xlsxRes.headers.get("Content-Type")).toContain("spreadsheetml.sheet");
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await xlsxRes.arrayBuffer());
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["TongHopTheoHocSinh", "MaTranDiem"]);
+    const ws1 = wb.getWorksheet("TongHopTheoHocSinh")!;
+    expect(String(ws1.getCell("D5").value)).toContain("Kiểm tra Chương 1: 8.5/10 (Bị kick)");
+    expect(String(ws1.getCell("E5").value)).toContain("Đề giữa kỳ 1");
+    const ws2 = wb.getWorksheet("MaTranDiem")!;
+    expect(ws2.getCell("C5").value).toBe(8.5);
+    expect(ws2.getCell("D5").value).toBe("Chưa làm");
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Classroom = {
   id: string;
@@ -12,12 +12,25 @@ type Classroom = {
   _count?: { rosterEntries: number };
 };
 
+async function parseJsonSafe(res: Response): Promise<Record<string, unknown>> {
+  const raw = await res.text();
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
 export default function TeacherClassesPage() {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [classes, setClasses] = useState<Classroom[]>([]);
   const [name, setName] = useState("");
   const [grade, setGrade] = useState("");
   const [academicYear, setAcademicYear] = useState("");
   const [importClassName, setImportClassName] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -40,24 +53,27 @@ export default function TeacherClassesPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, grade, academicYear }),
     });
-    const body = await res.json();
-    if (!res.ok) return setError(body.error ?? "Không tạo được lớp.");
+    const body = await parseJsonSafe(res);
+    if (!res.ok) {
+      return setError(
+        typeof body.error === "string" ? body.error : `Không tạo được lớp (HTTP ${res.status}).`
+      );
+    }
+    const created = body.classroom as Classroom;
     setName("");
     setGrade("");
     setAcademicYear("");
-    setNotice(`Đã tạo lớp "${body.classroom.name}" (Mã lớp: ${body.classroom.classCode}).`);
+    setNotice(`Đã tạo lớp "${created.name}" (Mã lớp: ${created.classCode}).`);
     load();
   }
 
-  async function handleImportCreate(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function submitImportCreate(fileToUpload: File) {
     setError("");
     setNotice("");
     setImporting(true);
     try {
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", fileToUpload);
       if (importClassName.trim()) {
         fd.append("className", importClassName.trim());
       }
@@ -65,22 +81,35 @@ export default function TeacherClassesPage() {
         method: "POST",
         body: fd,
       });
-      const body = await res.json();
+      const body = await parseJsonSafe(res);
       if (!res.ok) {
-        setError(body.error ?? "Không tạo được lớp từ file Excel.");
+        setError(
+          typeof body.error === "string"
+            ? body.error
+            : `Không tạo được lớp từ file Excel (HTTP ${res.status}).`
+        );
         return;
       }
+      const created = body.classroom as Classroom;
+      const importedCount = Number(body.importedCount ?? 0);
       setImportClassName("");
+      setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setNotice(
-        `Đã tạo lớp "${body.classroom.name}" (Mã lớp: ${body.classroom.classCode}) với ${body.importedCount} học sinh.`
+        `Đã tạo lớp "${created.name}" (Mã lớp: ${created.classCode}) với ${importedCount} học sinh.`
       );
       load();
     } catch {
-      setError("Lỗi kết nối khi nhập file Excel.");
+      setError("Không thể kết nối máy chủ khi nhập file Excel.");
     } finally {
       setImporting(false);
-      e.target.value = "";
     }
+  }
+
+  function handleFilePicked(file: File | null | undefined) {
+    if (!file) return;
+    setSelectedFile(file);
+    void submitImportCreate(file);
   }
 
   return (
@@ -139,29 +168,66 @@ export default function TeacherClassesPage() {
           </div>
         </form>
 
-        <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-5">
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDragging(false);
+            handleFilePicked(e.dataTransfer.files?.[0]);
+          }}
+          className={`space-y-3 rounded-xl border p-5 transition ${
+            isDragging
+              ? "border-emerald-500 bg-emerald-50"
+              : "border-emerald-200 bg-emerald-50/40"
+          }`}
+        >
           <h2 className="text-sm font-semibold text-slate-900">Tạo lớp nhanh từ file .xlsx</h2>
           <p className="text-xs text-slate-600">
-            Điền Tên lớp (ô B2) và danh sách học sinh vào khung chuẩn, rồi chọn file để tạo lớp + nhập toàn bộ danh sách.
+            Kéo thả file `.xlsx`/`.xls`/`.csv` vào đây hoặc bấm chọn file. Hỗ trợ cả cột <em>Họ và tên</em> lẫn tách <em>Họ đệm</em> + <em>Tên</em>.
           </p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+            className="sr-only"
+            disabled={importing}
+            onChange={(e) => handleFilePicked(e.target.files?.[0])}
+          />
           <div className="flex flex-wrap items-center gap-2">
             <input
-              className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="flex-1 min-w-44 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
               placeholder="Tên lớp (nếu chưa điền trong Excel)"
               value={importClassName}
               onChange={(e) => setImportClassName(e.target.value)}
             />
-            <label className="cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
+            <button
+              type="button"
+              disabled={importing}
+              onClick={() => fileInputRef.current?.click()}
+              className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
               {importing ? "Đang xử lý..." : "Chọn file .xlsx & Tạo lớp"}
-              <input
-                type="file"
-                accept=".xlsx"
-                className="hidden"
-                disabled={importing}
-                onChange={handleImportCreate}
-              />
-            </label>
+            </button>
           </div>
+          {selectedFile && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+              <span className="truncate font-medium text-slate-700">
+                File đã chọn: {selectedFile.name}
+              </span>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => void submitImportCreate(selectedFile)}
+                className="shrink-0 rounded bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {importing ? "Đang tạo..." : "Tạo lớp từ file đã chọn"}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -203,12 +269,18 @@ export default function TeacherClassesPage() {
                   : ""}
               </p>
             </div>
-            <div className="mt-3 pt-2 border-t border-slate-100">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs font-medium">
               <Link
                 href={`/teacher/classes/${c.id}`}
-                className="text-xs font-medium text-blue-600 hover:underline"
+                className="text-blue-600 hover:underline"
               >
-                Mở danh sách học sinh &rarr;
+                Danh sách HS &rarr;
+              </Link>
+              <Link
+                href={`/teacher/classes/${c.id}/exam-report`}
+                className="rounded border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-50"
+              >
+                In DS HS đã làm đề
               </Link>
             </div>
           </li>

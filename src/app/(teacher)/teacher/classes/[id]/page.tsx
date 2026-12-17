@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { use, useCallback, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 
 type Entry = {
   id: string;
@@ -29,6 +29,7 @@ export default function TeacherClassDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const [cls, setCls] = useState<Classroom | null>(null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -64,20 +65,35 @@ export default function TeacherClassDetailPage({
     if (!file) return;
     setErr("");
     setMsg("");
-    const fd = new FormData();
-    fd.append("file", file);
-    const res = await fetch(`/api/classes/${id}/roster/import`, {
-      method: "POST",
-      body: fd,
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setMsg(`Đã nhập thành công ${data.importedCount ?? ""} học sinh từ Excel.`);
-    } else {
-      setErr(data.error ?? "Nhập file thất bại.");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(`/api/classes/${id}/roster/import`, {
+        method: "POST",
+        body: fd,
+      });
+      const raw = await res.text();
+      let data: Record<string, unknown> = {};
+      try {
+        data = raw ? JSON.parse(raw) : {};
+      } catch {
+        data = {};
+      }
+      if (res.ok) {
+        setMsg(`Đã nhập thành công ${String(data.importedCount ?? "")} học sinh từ Excel.`);
+      } else {
+        setErr(
+          typeof data.error === "string"
+            ? data.error
+            : `Nhập file thất bại (HTTP ${res.status}).`
+        );
+      }
+    } catch {
+      setErr("Không thể kết nối máy chủ khi nhập file Excel.");
+    } finally {
+      e.target.value = "";
+      load();
     }
-    e.target.value = "";
-    load();
   }
 
   async function addManual(e: React.FormEvent) {
@@ -176,10 +192,20 @@ export default function TeacherClassDetailPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="cursor-pointer rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-blue-700">
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+            className="sr-only"
+            onChange={importXlsx}
+          />
+          <button
+            type="button"
+            onClick={() => importInputRef.current?.click()}
+            className="rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
             Nhập file .xlsx
-            <input type="file" accept=".xlsx" className="hidden" onChange={importXlsx} />
-          </label>
+          </button>
           <a
             className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             href={`/api/classes/${id}/roster/template`}
@@ -192,6 +218,12 @@ export default function TeacherClassDetailPage({
           >
             Xuất danh sách lớp (.xlsx)
           </a>
+          <Link
+            href={`/teacher/classes/${id}/exam-report`}
+            className="rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100"
+          >
+            In DS HS đã làm đề
+          </Link>
         </div>
       </div>
 

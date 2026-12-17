@@ -55,9 +55,35 @@ const FULL_NAME_HEADERS = new Set([
   "hoten",
   "ten hoc sinh",
   "ho va ten hoc sinh",
+  "ho va ten hs",
+  "ho ten hs",
   "full name",
   "fullname",
 ]);
+
+const LAST_NAME_HEADERS = new Set([
+  "ho",
+  "ho dem",
+  "ho va ten dem",
+  "ho lot",
+  "ho va lot",
+]);
+
+const FIRST_NAME_HEADERS = new Set([
+  "ten",
+  "ten hs",
+  "ten rieng",
+]);
+
+const SUMMARY_NAME_PREFIXES = [
+  "tong so",
+  "tong cong",
+  "giao vien chu nhiem",
+  "gvcn",
+  "nguoi lap",
+  "hieu truong",
+  "si so",
+];
 
 const PHONE_HEADERS = new Set([
   "so dien thoai",
@@ -120,63 +146,76 @@ export function parseRosterWorkbookWithMeta(buffer: Buffer): RosterWorkbookMeta 
   }
 
   const workbook = XLSX.read(buffer, { type: "buffer" });
-  const firstSheetName = workbook.SheetNames[0];
-  if (!firstSheetName) {
+  if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
     throw new Error("Không tìm thấy trang tính nào trong file Excel.");
   }
 
-  const sheet = workbook.Sheets[firstSheetName];
-  const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-    header: 1,
-    defval: "",
-    raw: false,
-  });
-
-  if (matrix.length === 0) {
-    throw new Error('File Excel thiếu cột bắt buộc "Họ và tên".');
-  }
-
+  let matchedMatrix: unknown[][] | null = null;
   let headerRowIdx = -1;
   let fullNameCol = -1;
+  let lastNameCol = -1;
+  let firstNameCol = -1;
   let phoneCol = -1;
   let dobCol = -1;
   let noteCol = -1;
 
-  const maxHeaderScan = Math.min(matrix.length, 15);
-  for (let r = 0; r < maxHeaderScan; r++) {
-    const row = matrix[r];
-    if (!Array.isArray(row)) continue;
+  for (const sheetName of workbook.SheetNames) {
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet) continue;
+    const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+      header: 1,
+      defval: "",
+      raw: false,
+    });
+    if (matrix.length === 0) continue;
 
-    let candidateNameCol = -1;
-    let candidatePhoneCol = -1;
-    let candidateDobCol = -1;
-    let candidateNoteCol = -1;
+    const maxHeaderScan = Math.min(matrix.length, 30);
+    for (let r = 0; r < maxHeaderScan; r++) {
+      const row = matrix[r];
+      if (!Array.isArray(row)) continue;
 
-    for (let c = 0; c < row.length; c++) {
-      const norm = normalizeHeaderKey(row[c]);
-      if (!norm) continue;
-      if (candidateNameCol === -1 && FULL_NAME_HEADERS.has(norm)) {
-        candidateNameCol = c;
-      } else if (candidatePhoneCol === -1 && PHONE_HEADERS.has(norm)) {
-        candidatePhoneCol = c;
-      } else if (candidateDobCol === -1 && DOB_HEADERS.has(norm)) {
-        candidateDobCol = c;
-      } else if (candidateNoteCol === -1 && NOTE_HEADERS.has(norm)) {
-        candidateNoteCol = c;
+      let candidateNameCol = -1;
+      let candidateLastNameCol = -1;
+      let candidateFirstNameCol = -1;
+      let candidatePhoneCol = -1;
+      let candidateDobCol = -1;
+      let candidateNoteCol = -1;
+
+      for (let c = 0; c < row.length; c++) {
+        const norm = normalizeHeaderKey(row[c]);
+        if (!norm) continue;
+        if (candidateNameCol === -1 && FULL_NAME_HEADERS.has(norm)) {
+          candidateNameCol = c;
+        } else if (candidateLastNameCol === -1 && LAST_NAME_HEADERS.has(norm)) {
+          candidateLastNameCol = c;
+        } else if (candidateFirstNameCol === -1 && FIRST_NAME_HEADERS.has(norm)) {
+          candidateFirstNameCol = c;
+        } else if (candidatePhoneCol === -1 && PHONE_HEADERS.has(norm)) {
+          candidatePhoneCol = c;
+        } else if (candidateDobCol === -1 && DOB_HEADERS.has(norm)) {
+          candidateDobCol = c;
+        } else if (candidateNoteCol === -1 && NOTE_HEADERS.has(norm)) {
+          candidateNoteCol = c;
+        }
+      }
+
+      if (candidateNameCol !== -1 || (candidateLastNameCol !== -1 && candidateFirstNameCol !== -1)) {
+        matchedMatrix = matrix;
+        headerRowIdx = r;
+        fullNameCol = candidateNameCol;
+        lastNameCol = candidateLastNameCol;
+        firstNameCol = candidateFirstNameCol;
+        phoneCol = candidatePhoneCol;
+        dobCol = candidateDobCol;
+        noteCol = candidateNoteCol;
+        break;
       }
     }
 
-    if (candidateNameCol !== -1) {
-      headerRowIdx = r;
-      fullNameCol = candidateNameCol;
-      phoneCol = candidatePhoneCol;
-      dobCol = candidateDobCol;
-      noteCol = candidateNoteCol;
-      break;
-    }
+    if (matchedMatrix) break;
   }
 
-  if (headerRowIdx === -1 || fullNameCol === -1) {
+  if (!matchedMatrix || headerRowIdx === -1 || (fullNameCol === -1 && (lastNameCol === -1 || firstNameCol === -1))) {
     throw new Error('File Excel thiếu cột bắt buộc "Họ và tên".');
   }
 
@@ -185,7 +224,7 @@ export function parseRosterWorkbookWithMeta(buffer: Buffer): RosterWorkbookMeta 
   let academicYear: string | null = null;
 
   for (let r = 0; r < headerRowIdx; r++) {
-    const row = matrix[r];
+    const row = matchedMatrix[r];
     if (!Array.isArray(row)) continue;
     for (let c = 0; c < row.length; c++) {
       const norm = normalizeHeaderKey(row[c]);
@@ -201,12 +240,27 @@ export function parseRosterWorkbookWithMeta(buffer: Buffer): RosterWorkbookMeta 
   }
 
   const rows: RosterRowInput[] = [];
-  for (let r = headerRowIdx + 1; r < matrix.length; r++) {
-    const row = matrix[r];
+  for (let r = headerRowIdx + 1; r < matchedMatrix.length; r++) {
+    const row = matchedMatrix[r];
     if (!Array.isArray(row)) continue;
 
-    const fullName = String(row[fullNameCol] ?? "").trim();
+    let fullName = "";
+    if (fullNameCol !== -1) {
+      fullName = String(row[fullNameCol] ?? "").trim();
+    } else {
+      const last = String(row[lastNameCol] ?? "").trim();
+      const first = String(row[firstNameCol] ?? "").trim();
+      fullName = [last, first].filter(Boolean).join(" ").trim();
+    }
     if (!fullName) continue;
+
+    const normName = normalizeHeaderKey(fullName);
+    if (
+      normName === "tong" ||
+      SUMMARY_NAME_PREFIXES.some((prefix) => normName === prefix || normName.startsWith(`${prefix} `))
+    ) {
+      continue;
+    }
 
     const rawPhone = phoneCol !== -1 ? String(row[phoneCol] ?? "") : "";
     const digitsOnly = rawPhone.replace(/\D/g, "");

@@ -64,13 +64,6 @@ export async function POST(req: Request) {
       );
     }
 
-    if (parsed.rows.length === 0) {
-      return NextResponse.json(
-        { error: "File Excel không có dòng học sinh hợp lệ nào." },
-        { status: 400 }
-      );
-    }
-
     let classCode = "";
     for (let attempt = 0; attempt < 8; attempt++) {
       const candidate = generateClassCode(6);
@@ -96,16 +89,18 @@ export async function POST(req: Request) {
       },
     });
 
-    await prisma.classRosterEntry.createMany({
-      data: parsed.rows.map((row, index) => ({
-        classId: classroom.id,
-        orderIndex: index + 1,
-        fullName: row.fullName,
-        phone: row.phone,
-        dateOfBirth: row.dateOfBirth,
-        note: row.note,
-      })),
-    });
+    if (parsed.rows.length > 0) {
+      await prisma.classRosterEntry.createMany({
+        data: parsed.rows.map((row, index) => ({
+          classId: classroom.id,
+          orderIndex: index + 1,
+          fullName: row.fullName,
+          phone: row.phone,
+          dateOfBirth: row.dateOfBirth,
+          note: row.note,
+        })),
+      });
+    }
 
     return NextResponse.json(
       {
