@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getSessionUser } from "@/lib/auth";
 import { QuickAccessBox } from "@/components/ui/QuickAccessBox";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function HomePage() {
             Azota School
           </Link>
           <div className="flex items-center gap-3 text-sm font-medium">
+            <ThemeToggle />
             <Link
               href="/huong-dan"
               className="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100 hover:text-blue-600"
@@ -115,10 +117,10 @@ export default async function HomePage() {
 
         <section className="mt-14 grid gap-4 sm:grid-cols-3">
           <div className="rounded-xl border border-slate-200 bg-white p-5">
-            <h3 className="text-sm font-semibold text-slate-900">Quản lý lớp &amp; Điểm danh Excel</h3>
+            <h3 className="text-sm font-semibold text-slate-900">Quản lý lớp &amp; Cấp mật khẩu Excel</h3>
             <p className="mt-1.5 text-sm text-slate-600">
-              Nhập danh sách lớp từ file .xlsx mẫu, chia sẻ mã lớp 6 ký tự để học sinh tự đối chiếu
-              tên và gắn tài khoản an toàn.
+              Nhập danh sách lớp từ file .xlsx khung chuẩn, tự động cấp mật khẩu 5 ký tự duy nhất ra
+              file Excel hoặc cho học sinh đối chiếu tên &ldquo;Đây là tôi&rdquo;.
             </p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-5">
@@ -129,10 +131,10 @@ export default async function HomePage() {
             </p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-5">
-            <h3 className="text-sm font-semibold text-slate-900">Thi trực tuyến &amp; Phổ điểm</h3>
+            <h3 className="text-sm font-semibold text-slate-900">Thi trực tuyến 3 dạng &amp; Phổ điểm</h3>
             <p className="mt-1.5 text-sm text-slate-600">
-              Hỗ trợ tách câu từ Word/PDF hoặc phiếu trả lời chia đôi, trộn đề theo nhóm, giám sát
-              chống gian lận và xuất báo cáo Excel 3 sheet.
+              Hỗ trợ đúng 3 dạng chấm tự động (Trắc nghiệm, Đúng/Sai, Trả lời ngắn — không có Tự luận),
+              bắt buộc toàn màn hình, trộn đề theo nhóm và xuất báo cáo Excel 3 sheet.
             </p>
           </div>
         </section>

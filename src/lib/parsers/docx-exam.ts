@@ -440,8 +440,6 @@ export function parseStyledParagraphsToExam(
         const t = currentSection.title.toLowerCase();
         if (t.includes("trả lời ngắn") || t.includes("điền")) {
           sectionHintType = "SHORT_ANSWER";
-        } else if (t.includes("tự luận")) {
-          sectionHintType = "ESSAY";
         }
       }
 
@@ -676,29 +674,16 @@ export function parseStyledParagraphsToExam(
           ? tableShort
           : [];
 
-    if (resolvedShortKeys.length > 0 || d.sectionHintType === "SHORT_ANSWER") {
-      return {
-        tempId: d.tempId,
-        sectionTempId: d.sectionTempId,
-        orderIndex: idx,
-        type: "SHORT_ANSWER",
-        promptHtml,
-        points: 0.5,
-        options: null,
-        correctAnswer: resolvedShortKeys.length > 0 ? resolvedShortKeys : [""],
-        explanationHtml,
-      };
-    }
-
+    // Exams only support MCQ, TRUE_FALSE, and SHORT_ANSWER (never ESSAY)
     return {
       tempId: d.tempId,
       sectionTempId: d.sectionTempId,
       orderIndex: idx,
-      type: "ESSAY",
+      type: "SHORT_ANSWER",
       promptHtml,
-      points: 1.0,
+      points: 0.5,
       options: null,
-      correctAnswer: null,
+      correctAnswer: resolvedShortKeys.length > 0 ? resolvedShortKeys : [""],
       explanationHtml,
     };
   });

@@ -21,11 +21,10 @@ interface Props {
   uploadingPdf?: boolean;
 }
 
-const TYPE_SHORT: Record<QuestionType, string> = {
+const TYPE_SHORT: Partial<Record<QuestionType, string>> = {
   MCQ: "TN",
   TRUE_FALSE: "Đ/S",
   SHORT_ANSWER: "TLN",
-  ESSAY: "TL",
 };
 
 function buildFileUrl(key: string): string {
@@ -132,7 +131,7 @@ export function PdfSheetEditor({
                 >
                   <span className="w-16 font-semibold text-slate-800">Câu {idx + 1}</span>
                   <span className="w-10 rounded bg-slate-100 px-1.5 py-0.5 text-center text-xs font-medium text-slate-700">
-                    {TYPE_SHORT[q.type]}
+                    {TYPE_SHORT[q.type] ?? "TLN"}
                   </span>
 
                   {/* Fast answer key input */}
@@ -217,10 +216,6 @@ export function PdfSheetEditor({
                           updateQuestion(idx, { correctAnswer: vals.length ? vals : [""] });
                         }}
                       />
-                    )}
-
-                    {q.type === "ESSAY" && (
-                      <span className="text-xs text-amber-700">Chấm tay</span>
                     )}
                   </div>
 

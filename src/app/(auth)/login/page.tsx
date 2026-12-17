@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -38,22 +39,27 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Đăng nhập Azota</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Dành cho giáo viên và học sinh
-        </p>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Đăng nhập Azota</h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Dành cho giáo viên và học sinh
+            </p>
+          </div>
+          <ThemeToggle />
+        </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
             <label className="block text-sm font-medium text-slate-700">
-              Email hoặc Số điện thoại
+              Tên đăng nhập, Email hoặc Số điện thoại
             </label>
             <input
               type="text"
               required
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="email@example.com hoặc 0912345678"
+              placeholder="az8k2p-01, email@example.com hoặc 0912345678"
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>

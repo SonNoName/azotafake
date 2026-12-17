@@ -25,14 +25,25 @@ type ClassroomRecord = {
   createdAt: Date;
 };
 
+type UserRecord = {
+  id: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  passwordHash: string;
+  role: "TEACHER" | "STUDENT";
+};
+
 const mockState = {
   currentUser: null as { userId: string; role: "TEACHER" | "STUDENT"; fullName: string } | null,
   classrooms: new Map<string, ClassroomRecord>(),
   rosterEntries: new Map<string, RosterRecord>(),
+  users: new Map<string, UserRecord>(),
 };
 
 vi.mock("@/lib/auth", () => ({
   getSessionUser: vi.fn(async () => mockState.currentUser),
+  hashPassword: vi.fn(async (plain: string) => `hashed:${plain}`),
 }));
 
 vi.mock("@/lib/db", () => {
@@ -54,7 +65,11 @@ vi.mock("@/lib/db", () => {
         if (include?.rosterEntries) {
           const entries = [...mockState.rosterEntries.values()]
             .filter((e) => e.classId === found!.id)
-            .sort((a, b) => a.orderIndex - b.orderIndex);
+            .sort((a, b) => a.orderIndex - b.orderIndex)
+            .map((e) => ({
+              ...e,
+              student: e.studentId ? mockState.users.get(e.studentId) ?? null : null,
+            }));
           return {
             ...found,
             teacher: { id: found.teacherId, fullName: "Cô Lan" },
@@ -185,19 +200,51 @@ vi.mock("@/lib/db", () => {
         return { ...entry };
       }),
     },
+    user: {
+      findUnique: vi.fn(async ({ where }: { where: { id?: string; email?: string; phone?: string } }) => {
+        if (where.id) return mockState.users.get(where.id) ?? null;
+        for (const u of mockState.users.values()) {
+          if (where.email && u.email === where.email) return u;
+          if (where.phone && u.phone === where.phone) return u;
+        }
+        return null;
+      }),
+      create: vi.fn(async ({ data }: { data: Omit<UserRecord, "id"> }) => {
+        const created: UserRecord = {
+          id: `usr_${mockState.users.size + 1}`,
+          fullName: data.fullName,
+          email: data.email ?? null,
+          phone: data.phone ?? null,
+          passwordHash: data.passwordHash,
+          role: data.role,
+        };
+        mockState.users.set(created.id, created);
+        return created;
+      }),
+      update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<UserRecord> }) => {
+        const existing = mockState.users.get(where.id);
+        if (!existing) throw new Error("User not found");
+        const updated = { ...existing, ...data };
+        mockState.users.set(where.id, updated);
+        return updated;
+      }),
+    },
   };
   return { prisma };
 });
 
 import {
   buildSampleRosterWorkbook,
+  buildStudentCredentialsWorkbook,
   generateClassCode,
+  generateUniqueFiveCharPasswords,
   parseRosterWorkbook,
   parseRosterWorkbookWithMeta,
 } from "@/lib/parsers/roster-xlsx";
 import { POST as claimPost } from "@/app/api/classes/[id]/roster/[entryId]/claim/route";
 import { POST as unverifyPost } from "@/app/api/classes/[id]/roster/[entryId]/unverify/route";
 import { POST as importRosterPost } from "@/app/api/classes/[id]/roster/import/route";
+import { POST as generatePasswordsPost } from "@/app/api/classes/[id]/roster/generate-passwords/route";
 import { GET as templateGet } from "@/app/api/classes/[id]/roster/template/route";
 import { GET as globalTemplateGet } from "@/app/api/classes/roster-template/route";
 import { POST as importCreatePost } from "@/app/api/classes/import-create/route";
@@ -303,6 +350,7 @@ describe("Class creation, .xlsx import, atomic 'Đây là tôi' claim, and teach
   beforeEach(() => {
     mockState.classrooms.clear();
     mockState.rosterEntries.clear();
+    mockState.users.clear();
     mockState.currentUser = {
       userId: "teacher_1",
       role: "TEACHER",
@@ -537,5 +585,110 @@ describe("Class creation, .xlsx import, atomic 'Đây là tôi' claim, and teach
     expect(body.classroom.grade).toBe("12");
     expect(body.classroom.classCode).toMatch(/^[A-HJ-KM-NP-Z2-9]{6}$/);
     expect(body.importedCount).toBe(3);
+  });
+
+  it("generates 200 unique 5-char passwords and builds formatted credentials workbook", async () => {
+    const pwds = generateUniqueFiveCharPasswords(200);
+    expect(pwds).toHaveLength(200);
+    expect(new Set(pwds).size).toBe(200);
+    for (const p of pwds) {
+      expect(p).toMatch(/^[A-HJ-NP-Z2-9]{5}$/);
+    }
+
+    const buf = await buildStudentCredentialsWorkbook({
+      className: "12A1 Toán",
+      classCode: "AZ8K2P",
+      entries: [
+        {
+          orderIndex: 1,
+          fullName: "Lê Minh Hoàng",
+          loginId: "az8k2p-01",
+          password: pwds[0],
+          status: "Tạo mới",
+          note: "Lớp trưởng",
+        },
+      ],
+    });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    const ws = wb.getWorksheet("TaiKhoanHocSinh")!;
+    expect(String(ws.getCell("A1").value)).toContain("12A1 TOÁN");
+    expect((ws.views[0] as { ySplit?: number } | undefined)?.ySplit).toBe(4);
+    expect(ws.getCell("C5").numFmt).toBe("@");
+    expect(ws.getCell("D5").numFmt).toBe("@");
+    expect(ws.getCell("D5").value).toBe(pwds[0]);
+    expect(ws.getCell("D5").font?.bold).toBe(true);
+    expect(ws.getCell("D5").border?.top?.style).toBe("thin");
+  });
+
+  it("generates 5-char passwords via POST /api/classes/[id]/roster/generate-passwords (unbound_only & all)", async () => {
+    // Pre-bind entry_1 to an existing student
+    mockState.users.set("student_existing", {
+      id: "student_existing",
+      fullName: "Lê Minh Hoàng",
+      email: "hoang@student.local",
+      phone: "0911222333",
+      passwordHash: "old_hash",
+      role: "STUDENT",
+    });
+    const e1 = mockState.rosterEntries.get("entry_1")!;
+    e1.studentId = "student_existing";
+    e1.boundAt = new Date();
+
+    // Non-owner teacher gets 403
+    mockState.currentUser = { userId: "teacher_other", role: "TEACHER", fullName: "Thầy Khác" };
+    const forbiddenRes = await generatePasswordsPost(
+      new Request("http://localhost/api/classes/cls_1/roster/generate-passwords", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "unbound_only" }),
+      }),
+      { params: Promise.resolve({ id: "cls_1" }) }
+    );
+    expect(forbiddenRes.status).toBe(403);
+
+    // Owner teacher in unbound_only mode creates account only for entry_2
+    mockState.currentUser = { userId: "teacher_1", role: "TEACHER", fullName: "Cô Lan" };
+    const unboundRes = await generatePasswordsPost(
+      new Request("http://localhost/api/classes/cls_1/roster/generate-passwords", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "unbound_only" }),
+      }),
+      { params: Promise.resolve({ id: "cls_1" }) }
+    );
+    expect(unboundRes.status).toBe(200);
+    expect(unboundRes.headers.get("X-Generated-Count")).toBe("1");
+    expect(unboundRes.headers.get("Content-Type")).toContain("spreadsheetml.sheet");
+    expect(mockState.users.get("student_existing")!.passwordHash).toBe("old_hash");
+    expect(mockState.rosterEntries.get("entry_2")!.studentId).toBeTruthy();
+
+    const wb1 = new ExcelJS.Workbook();
+    await wb1.xlsx.load(await unboundRes.arrayBuffer());
+    const ws1 = wb1.getWorksheet("TaiKhoanHocSinh")!;
+    expect(ws1.getCell("D5").value).toBe("(Giữ nguyên)");
+    expect(ws1.getCell("E5").value).toBe("Đã có tài khoản");
+    expect(ws1.getCell("C6").value).toBe("az8k2p-02");
+    expect(String(ws1.getCell("D6").value)).toMatch(/^[A-HJ-NP-Z2-9]{5}$/);
+
+    // Owner teacher in all mode regenerates password for both entries
+    const allRes = await generatePasswordsPost(
+      new Request("http://localhost/api/classes/cls_1/roster/generate-passwords", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "all" }),
+      }),
+      { params: Promise.resolve({ id: "cls_1" }) }
+    );
+    expect(allRes.status).toBe(200);
+    expect(allRes.headers.get("X-Generated-Count")).toBe("2");
+    expect(mockState.users.get("student_existing")!.passwordHash).toMatch(/^hashed:[A-HJ-NP-Z2-9]{5}$/);
+
+    const wb2 = new ExcelJS.Workbook();
+    await wb2.xlsx.load(await allRes.arrayBuffer());
+    const ws2 = wb2.getWorksheet("TaiKhoanHocSinh")!;
+    expect(String(ws2.getCell("D5").value)).toMatch(/^[A-HJ-NP-Z2-9]{5}$/);
+    expect(String(ws2.getCell("D6").value)).toMatch(/^[A-HJ-NP-Z2-9]{5}$/);
+    expect(ws2.getCell("D5").value).not.toBe(ws2.getCell("D6").value);
   });
 });

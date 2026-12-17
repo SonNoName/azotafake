@@ -18,7 +18,6 @@ const TYPES: { type: QuestionType; label: string }[] = [
   { type: "MCQ", label: "Trắc nghiệm" },
   { type: "TRUE_FALSE", label: "Đúng/Sai" },
   { type: "SHORT_ANSWER", label: "Trả lời ngắn" },
-  { type: "ESSAY", label: "Tự luận" },
 ];
 
 const TF_MODES: { value: TrueFalseScoringMode; label: string }[] = [

@@ -161,7 +161,17 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     expect(runnerSrc).not.toContain('type="file"');
     expect(runnerSrc).not.toContain("handleEssayFileUpload");
     expect(runnerSrc).not.toContain("setUploadGrace");
-    expect(runnerSrc).toContain("Nhập câu trả lời...");
+    expect(runnerSrc).not.toContain("<textarea");
+    expect(runnerSrc).not.toContain("ESSAY");
+    expect(runnerSrc).toContain("Đáp án trả lời ngắn");
+
+    const analyticsSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/ExamAnalytics.tsx"),
+      "utf8"
+    );
+    expect(analyticsSrc).not.toContain("ESSAY");
+    expect(analyticsSrc).not.toContain("Chờ chấm tự luận");
+    expect(analyticsSrc).not.toContain("Lưu điểm tự luận");
 
     const thiPageSrc = fs.readFileSync(
       path.resolve(process.cwd(), "src/app/thi/[slug]/page.tsx"),

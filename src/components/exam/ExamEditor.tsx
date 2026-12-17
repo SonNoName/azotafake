@@ -26,11 +26,10 @@ interface Props {
 const MCQ_KEYS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 const TF_KEYS = ["a", "b", "c", "d", "e", "f", "g", "h"];
 
-const TYPE_LABELS: Record<QuestionType, string> = {
+const TYPE_LABELS: Partial<Record<QuestionType, string>> = {
   MCQ: "Trắc nghiệm",
   TRUE_FALSE: "Đúng/Sai",
   SHORT_ANSWER: "Trả lời ngắn",
-  ESSAY: "Tự luận",
 };
 
 function renderMathInHtml(raw: string): string {
@@ -242,7 +241,7 @@ export function ExamEditor({
                   Câu {idx + 1}
                 </span>
                 <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-                  {TYPE_LABELS[q.type]}
+                  {TYPE_LABELS[q.type] ?? "Trả lời ngắn"}
                 </span>
                 {sections.length > 0 && (
                   <select
@@ -554,12 +553,6 @@ export function ExamEditor({
                     }}
                   />
                 </div>
-              )}
-
-              {q.type === "ESSAY" && (
-                <p className="rounded bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
-                  Câu tự luận — giáo viên chấm điểm thủ công sau khi học sinh nộp bài.
-                </p>
               )}
 
               {/* Explanation */}

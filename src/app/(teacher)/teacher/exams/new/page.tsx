@@ -130,7 +130,7 @@ export default function NewExamPage() {
       setQuestions(Array.isArray(data.questions) ? data.questions : []);
       setParseWarnings(Array.isArray(data.warnings) ? data.warnings : []);
       if (!title.trim()) {
-        setTitle(data.sampleTitle ?? "Đề mẫu minh họa 4 dạng");
+        setTitle(data.sampleTitle ?? "Đề mẫu minh họa 3 dạng");
       }
     } catch {
       setError("Lỗi kết nối khi chạy thử nhận dạng mẫu.");
@@ -347,7 +347,7 @@ export default function NewExamPage() {
                   onClick={handleTrySampleParse}
                   className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50"
                 >
-                  Chạy thử nhận dạng đề mẫu 4 dạng
+                  Chạy thử nhận dạng đề mẫu 3 dạng
                 </button>
                 <label className="cursor-pointer rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
                   {uploading ? "Đang tách đề..." : "Chọn tệp Word / PDF"}
@@ -383,7 +383,7 @@ export default function NewExamPage() {
                   </div>
                   <div className="space-y-1">
                     <div><span className="font-semibold">Đúng / Sai (4 ý):</span> <code>a)</code> <code>b)</code> <code>c)</code> <code>d)</code> (từng dòng hoặc cùng hàng; đánh dấu ý đúng bằng <code>*a)</code>, chữ đỏ, gạch chân, hoặc bảng cuối đề).</div>
-                    <div><span className="font-semibold">Trả lời ngắn &amp; Tự luận:</span> dùng mục <code>Phần III. Trả lời ngắn</code> + <code>Đáp án: -1,25 | -5/4</code>, hoặc <code>Phần IV. Tự luận</code>.</div>
+                    <div><span className="font-semibold">Trả lời ngắn:</span> dùng mục <code>Phần III. Trả lời ngắn</code> + <code>Đáp án: -1,25 | -5/4</code> hoặc ghi đáp số ở bảng <code>HẾT</code> (đề thi gồm 3 dạng chấm tự động, không có Tự luận).</div>
                     <div><span className="font-semibold">Bảng đáp án cuối đề:</span> đặt dòng <code>HẾT</code>, bên dưới ghi <code>1-A  2.B</code>, <code>3: a-Đ, b-S, c-Đ, d-S</code> (hoặc <code>3a-Đ 3b-S</code>), <code>15: -1,25</code>.</div>
                     <div><span className="font-semibold">Lời giải &amp; Công thức:</span> bắt đầu bằng <code>Lời giải:</code> / <code>Hướng dẫn chi tiết:</code>; công thức bọc trong <code>$...$</code> hoặc <code>$$...$$</code>.</div>
                   </div>

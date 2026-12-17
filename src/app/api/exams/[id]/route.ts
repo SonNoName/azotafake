@@ -46,6 +46,15 @@ export async function PUT(req: Request, ctx: Ctx) {
   }
   try {
     const b = await req.json();
+    if (Array.isArray(b.questions)) {
+      const ALLOWED_TYPES = new Set(["MCQ", "TRUE_FALSE", "SHORT_ANSWER"]);
+      if (b.questions.some((q: any) => !ALLOWED_TYPES.has(q?.type))) {
+        return NextResponse.json(
+          { error: "Đề thi chỉ hỗ trợ 3 dạng: Trắc nghiệm, Đúng/Sai và Trả lời ngắn (không hỗ trợ Tự luận)." },
+          { status: 400 }
+        );
+      }
+    }
     if ("folderId" in b) {
       const folderId =
         typeof b.folderId === "string" && b.folderId.trim()

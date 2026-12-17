@@ -192,16 +192,16 @@ describe("parseDocxExam", () => {
     expect(q16.type).toBe("SHORT_ANSWER");
     expect(q16.correctAnswer).toEqual(["25,5"]);
 
-    // Q17: ESSAY with $$math$$ and Lời giải
+    // Q17: question without MCQ/TF options defaults to SHORT_ANSWER with $$math$$ and Lời giải
     const q17 = parsed.questions[6];
-    expect(q17.type).toBe("ESSAY");
+    expect(q17.type).toBe("SHORT_ANSWER");
     expect(q17.promptHtml).toContain("$$a^2 + b^2 \\ge 2ab$$");
     expect(q17.explanationHtml).toContain("$(a-b)^2 \\ge 0$");
   });
 });
 
 describe("parseExamFromPlainText (PDF text pipeline)", () => {
-  it("parses SHORT_ANSWER and ESSAY questions alongside MCQ from extracted PDF text", () => {
+  it("parses SHORT_ANSWER questions (never ESSAY) alongside MCQ from extracted PDF text", () => {
     const text = `
 Phần 1. Trắc nghiệm
 Câu 1. Thủ đô của Việt Nam là:
@@ -214,8 +214,7 @@ Phần 2. Trả lời ngắn
 Câu 2. Tính nghiệm của phương trình 4x + 5 = 0.
 Đáp án: -1,25 | -5/4
 
-Phần 3. Tự luận
-Câu 3. Trình bày cảm nhận của em về bài thơ Tây Tiến.
+Câu 3. Một câu hỏi không có lựa chọn A-D hay a-d tự động nhận là Trả lời ngắn.
 `;
     const parsed = parseExamFromPlainText(text);
     expect(parsed.questions).toHaveLength(3);
@@ -223,6 +222,6 @@ Câu 3. Trình bày cảm nhận của em về bài thơ Tây Tiến.
     expect(parsed.questions[0].correctAnswer).toBe("B");
     expect(parsed.questions[1].type).toBe("SHORT_ANSWER");
     expect(parsed.questions[1].correctAnswer).toEqual(["-1,25", "-5/4"]);
-    expect(parsed.questions[2].type).toBe("ESSAY");
+    expect(parsed.questions[2].type).toBe("SHORT_ANSWER");
   });
 });

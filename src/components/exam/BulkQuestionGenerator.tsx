@@ -9,18 +9,19 @@ interface Props {
   onChange: (q: ParsedQuestion[]) => void;
 }
 
-const LABEL: Record<QuestionType, string> = {
+type SupportedExamType = "MCQ" | "TRUE_FALSE" | "SHORT_ANSWER";
+
+const LABEL: Record<SupportedExamType, string> = {
   MCQ: "Trắc nghiệm",
   TRUE_FALSE: "Đúng/Sai",
   SHORT_ANSWER: "Trả lời ngắn",
-  ESSAY: "Tự luận",
 };
 
 const reindex = (qs: ParsedQuestion[]) => qs.map((q, i) => ({ ...q, orderIndex: i }));
 
 export function BulkQuestionGenerator({ questions, onChange }: Props) {
   const [count, setCount] = useState(10);
-  const [type, setType] = useState<QuestionType>("MCQ");
+  const [type, setType] = useState<SupportedExamType>("MCQ");
   const [optCount, setOptCount] = useState(4);
   const [subCount, setSubCount] = useState(4);
 
@@ -63,9 +64,9 @@ export function BulkQuestionGenerator({ questions, onChange }: Props) {
           <select
             className="mt-1 block rounded border px-2 py-1"
             value={type}
-            onChange={(e) => setType(e.target.value as QuestionType)}
+            onChange={(e) => setType(e.target.value as SupportedExamType)}
           >
-            {(Object.keys(LABEL) as QuestionType[]).map((t) => (
+            {(Object.keys(LABEL) as SupportedExamType[]).map((t) => (
               <option key={t} value={t}>{LABEL[t]}</option>
             ))}
           </select>
@@ -99,7 +100,9 @@ export function BulkQuestionGenerator({ questions, onChange }: Props) {
           {questions.map((q, i) => (
             <li key={q.tempId} className="flex items-center gap-2 px-2 py-1">
               <span className="w-12 font-medium">Câu {i + 1}</span>
-              <span className="flex-1 text-slate-600">{LABEL[q.type]}</span>
+              <span className="flex-1 text-slate-600">
+                {LABEL[q.type as SupportedExamType] ?? "Trả lời ngắn"}
+              </span>
               <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="px-1 disabled:opacity-30">↑</button>
               <button type="button" onClick={() => move(i, 1)} disabled={i === questions.length - 1} className="px-1 disabled:opacity-30">↓</button>
               <button type="button" onClick={() => onChange(reindex(questions.filter((_, k) => k !== i)))} className="px-1 text-red-600">Xóa</button>

@@ -426,3 +426,142 @@ export async function buildSampleRosterWorkbook(
   const out = await wb.xlsx.writeBuffer();
   return Buffer.isBuffer(out) ? out : Buffer.from(out);
 }
+
+const PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export function generateUniqueFiveCharPasswords(count: number): string[] {
+  if (count <= 0) return [];
+  const used = new Set<string>();
+  const result: string[] = [];
+  while (result.length < count) {
+    let pwd = "";
+    for (let i = 0; i < 5; i++) {
+      pwd += PASSWORD_ALPHABET[crypto.randomInt(0, PASSWORD_ALPHABET.length)];
+    }
+    if (!used.has(pwd)) {
+      used.add(pwd);
+      result.push(pwd);
+    }
+  }
+  return result;
+}
+
+export interface StudentCredentialExportEntry {
+  orderIndex: number;
+  fullName: string;
+  loginId: string;
+  password: string;
+  status: string;
+  note?: string | null;
+}
+
+export async function buildStudentCredentialsWorkbook(opts: {
+  className: string;
+  classCode: string;
+  entries: StudentCredentialExportEntry[];
+}): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Azota School";
+  wb.created = new Date();
+
+  const ws = wb.addWorksheet("TaiKhoanHocSinh", {
+    views: [{ state: "frozen", ySplit: 4 }],
+  });
+
+  ws.columns = [
+    { key: "stt", width: 8 },
+    { key: "fullName", width: 28 },
+    { key: "loginId", width: 22, style: { numFmt: "@" } },
+    { key: "password", width: 22, style: { numFmt: "@" } },
+    { key: "status", width: 22 },
+    { key: "note", width: 26 },
+  ];
+
+  // Row 1: Merged Title Banner
+  ws.mergeCells("A1:F1");
+  const titleCell = ws.getCell("A1");
+  titleCell.value = `TÀI KHOẢN & MẬT KHẨU HỌC SINH - LỚP ${opts.className.toUpperCase()}`;
+  titleCell.font = { bold: true, size: 13, color: { argb: "FFFFFFFF" } };
+  titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1D4ED8" } };
+  titleCell.alignment = { vertical: "middle", horizontal: "center" };
+  ws.getRow(1).height = 30;
+
+  // Row 2: Subtitle
+  ws.mergeCells("A2:F2");
+  const subCell = ws.getCell("A2");
+  subCell.value = `Mã lớp: ${opts.classCode} · Học sinh đăng nhập tại /login bằng "Tên đăng nhập" và "Mật khẩu (5 ký tự)" bên dưới.`;
+  subCell.font = { italic: true, size: 10, color: { argb: "FF334155" } };
+  subCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
+  subCell.alignment = { vertical: "middle", horizontal: "left" };
+  ws.getRow(2).height = 22;
+
+  // Row 3: Spacer
+  ws.getRow(3).height = 8;
+
+  // Row 4: Styled Header
+  const headerRow = ws.getRow(4);
+  headerRow.height = 24;
+  const headers = [
+    "STT",
+    "Họ và tên",
+    "Tên đăng nhập",
+    "Mật khẩu (5 ký tự)",
+    "Trạng thái",
+    "Ghi chú",
+  ];
+  headers.forEach((h, idx) => {
+    const cell = headerRow.getCell(idx + 1);
+    cell.value = h;
+    cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2563EB" } };
+    cell.border = THIN_BORDER;
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: idx === 0 || idx === 3 ? "center" : "left",
+    };
+  });
+
+  opts.entries.forEach((entry, idx) => {
+    const row = ws.getRow(5 + idx);
+    row.height = 21;
+
+    const c1 = row.getCell(1);
+    c1.value = entry.orderIndex || idx + 1;
+    c1.alignment = { vertical: "middle", horizontal: "center" };
+
+    const c2 = row.getCell(2);
+    c2.value = entry.fullName;
+    c2.alignment = { vertical: "middle", horizontal: "left" };
+
+    const c3 = row.getCell(3);
+    c3.numFmt = "@";
+    c3.value = entry.loginId;
+    c3.font = { name: "Consolas", size: 10, color: { argb: "FF0F172A" } };
+    c3.alignment = { vertical: "middle", horizontal: "left" };
+
+    const c4 = row.getCell(4);
+    c4.numFmt = "@";
+    c4.value = entry.password;
+    c4.font = { name: "Consolas", bold: true, size: 11, color: { argb: "FF0F172A" } };
+    c4.alignment = { vertical: "middle", horizontal: "center" };
+
+    const c5 = row.getCell(5);
+    c5.value = entry.status;
+    c5.alignment = { vertical: "middle", horizontal: "left" };
+
+    const c6 = row.getCell(6);
+    c6.value = entry.note ?? "";
+    c6.alignment = { vertical: "middle", horizontal: "left" };
+
+    for (let col = 1; col <= 6; col++) {
+      const cell = row.getCell(col);
+      cell.border = THIN_BORDER;
+      if (idx % 2 === 1) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+      }
+    }
+  });
+
+  const out = await wb.xlsx.writeBuffer();
+  return Buffer.isBuffer(out) ? out : Buffer.from(out);
+}

@@ -73,8 +73,8 @@ describe("PDF Exam Parser (2025 MoET Vietnamese format)", () => {
     expect(parsed.questions[4].type).toBe("SHORT_ANSWER");
     expect(parsed.questions[4].correctAnswer).toEqual(["25,5"]);
 
-    // Q6: ESSAY (Page 2 stripped)
-    expect(parsed.questions[5].type).toBe("ESSAY");
+    // Q6: question without MCQ/TF options defaults to SHORT_ANSWER (Page 2 stripped)
+    expect(parsed.questions[5].type).toBe("SHORT_ANSWER");
     expect(parsed.questions[5].promptHtml).toContain("$$x^2 - 5x + 6 = 0$$");
     expect(parsed.questions[5].promptHtml).not.toContain("Page 2");
   });
@@ -89,7 +89,7 @@ describe("PDF Exam Parser (2025 MoET Vietnamese format)", () => {
       "TRUE_FALSE",
       "SHORT_ANSWER",
       "SHORT_ANSWER",
-      "ESSAY",
+      "SHORT_ANSWER",
     ]);
   });
 });

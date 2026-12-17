@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { LogoutButton } from "@/components/ui/LogoutButton";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,7 @@ export default async function StudentLayout({
             </nav>
           </div>
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             <span className="text-sm font-medium text-slate-700">
               {user.fullName || "Học sinh"}
             </span>

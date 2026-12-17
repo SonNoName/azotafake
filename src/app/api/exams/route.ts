@@ -49,6 +49,13 @@ export async function POST(req: Request) {
     const mode = b.mode === "PDF_SHEET" ? "PDF_SHEET" : "PARSED";
     const scoringConfig: ExamScoringConfig | null = b.scoringConfig ?? null;
     let questions: any[] = Array.isArray(b.questions) ? b.questions : [];
+    const ALLOWED_TYPES = new Set(["MCQ", "TRUE_FALSE", "SHORT_ANSWER"]);
+    if (questions.some((q) => !ALLOWED_TYPES.has(q?.type))) {
+      return NextResponse.json(
+        { error: "Đề thi chỉ hỗ trợ 3 dạng: Trắc nghiệm, Đúng/Sai và Trả lời ngắn (không hỗ trợ Tự luận)." },
+        { status: 400 }
+      );
+    }
     if (scoringConfig?.byType && b.applyScoring) {
       questions = applyTypeScoringConfig(questions, scoringConfig);
     }

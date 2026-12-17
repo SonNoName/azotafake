@@ -32,6 +32,8 @@ export default function TeacherClassDetailPage({
   const [cls, setCls] = useState<Classroom | null>(null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [pwdMode, setPwdMode] = useState<"unbound_only" | "all">("unbound_only");
+  const [generatingPwds, setGeneratingPwds] = useState(false);
   const [form, setForm] = useState({
     fullName: "",
     phone: "",
@@ -103,6 +105,43 @@ export default function TeacherClassDetailPage({
     load();
   }
 
+  async function generatePasswords() {
+    if (!cls) return;
+    setErr("");
+    setMsg("");
+    setGeneratingPwds(true);
+    try {
+      const res = await fetch(`/api/classes/${id}/roster/generate-passwords`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: pwdMode }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setErr(body.error ?? "Không cấp được mật khẩu học sinh.");
+        return;
+      }
+      const generatedCount = res.headers.get("X-Generated-Count") ?? "";
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `mat-khau-hs-${cls.classCode}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setMsg(
+        `Đã cấp mật khẩu 5 ký tự (${generatedCount || cls.rosterEntries.length} tài khoản) và tải file Excel về máy.`
+      );
+      load();
+    } catch {
+      setErr("Lỗi kết nối khi cấp mật khẩu học sinh.");
+    } finally {
+      setGeneratingPwds(false);
+    }
+  }
+
   if (!cls) {
     return (
       <main className="mx-auto max-w-5xl p-6 text-sm text-slate-600">
@@ -155,6 +194,35 @@ export default function TeacherClassDetailPage({
           </a>
         </div>
       </div>
+
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 dark:border-indigo-900 dark:bg-indigo-950/30">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">
+            Cấp mật khẩu 5 ký tự (.xlsx)
+          </h2>
+          <p className="text-xs text-slate-600">
+            Tạo tài khoản và mật khẩu ngẫu nhiên 5 ký tự duy nhất cho từng học sinh, xuất file Excel gửi lớp đăng nhập ngay.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={pwdMode}
+            onChange={(e) => setPwdMode(e.target.value as "unbound_only" | "all")}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="unbound_only">Chỉ HS chưa có tài khoản</option>
+            <option value="all">Tạo lại mật khẩu mới cho cả lớp</option>
+          </select>
+          <button
+            type="button"
+            disabled={generatingPwds || cls.rosterEntries.length === 0}
+            onClick={generatePasswords}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {generatingPwds ? "Đang tạo..." : "Cấp mật khẩu & Tải Excel"}
+          </button>
+        </div>
+      </section>
 
       <form
         onSubmit={addManual}

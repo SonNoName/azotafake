@@ -26,13 +26,12 @@ async function buildSampleDocxBuffer(): Promise<Buffer> {
 
     <w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Phần III. Trả lời ngắn</w:t></w:r></w:p>
     <w:p><w:r><w:t>Câu 4. Tính nghiệm của phương trình $4x + 5 = 0$ (làm tròn đến hàng phần trăm).</w:t></w:r></w:p>
-
-    <w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Phần IV. Tự luận</w:t></w:r></w:p>
-    <w:p><w:r><w:t>Câu 5: Giải phương trình $$\\sqrt{x^2 - 3x + 2} = x - 1$$ và nêu điều kiện xác định.</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Câu 5: Tính giá trị nhỏ nhất của $g(x) = x^2 + 25,5$.</w:t></w:r></w:p>
 
     <w:p><w:r><w:t>--- HẾT ---</w:t></w:r></w:p>
     <w:p><w:r><w:t>3: a-Đ, b-S, c-Đ, d-S</w:t></w:r></w:p>
     <w:p><w:r><w:t>4: -1,25 | -5/4</w:t></w:r></w:p>
+    <w:p><w:r><w:t>5: 25,5</w:t></w:r></w:p>
   </w:body>
 </w:document>`;
   const zip = new JSZip();
@@ -57,7 +56,7 @@ export async function POST(req: Request) {
       return NextResponse.json({
         sourceFileKey: null,
         sourceFileUrl: null,
-        sampleTitle: "Đề mẫu minh họa 4 dạng (Bộ GD&ĐT 2025)",
+        sampleTitle: "Đề mẫu minh họa 3 dạng (Bộ GD&ĐT 2025)",
         ...parsed,
       });
     }

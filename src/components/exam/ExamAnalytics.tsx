@@ -3,12 +3,8 @@
 import { useMemo, useState } from "react";
 import {
   BarChart3,
-  Camera,
-  CheckCircle2,
-  Download,
   Eye,
   FileSpreadsheet,
-  PenLine,
   Search,
   ShieldAlert,
   X,
@@ -82,7 +78,7 @@ export interface ExamAnalyticsProps {
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   IN_PROGRESS: { label: "Đang làm", cls: "bg-slate-100 text-slate-700" },
-  SUBMITTED: { label: "Chờ chấm tự luận", cls: "bg-amber-100 text-amber-800" },
+  SUBMITTED: { label: "Đã nộp", cls: "bg-blue-100 text-blue-800" },
   GRADED: { label: "Đã chấm", cls: "bg-emerald-100 text-emerald-700" },
 };
 
@@ -90,7 +86,6 @@ const TYPE_LABEL: Record<string, string> = {
   MCQ: "Trắc nghiệm",
   TRUE_FALSE: "Đúng/Sai",
   SHORT_ANSWER: "Trả lời ngắn",
-  ESSAY: "Tự luận",
 };
 
 const LOG_LABEL: Record<string, string> = {
@@ -118,75 +113,20 @@ function renderStudentAnswerSummary(data: unknown): string {
 }
 
 export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
-  const [data, setData] = useState<ExamAnalyticsData>(initialData);
+  const data = initialData;
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [selectedAttemptId, setSelectedAttemptId] = useState<string | null>(null);
-  const [drawerTab, setDrawerTab] = useState<"grade" | "supervision">("grade");
-
-  const [essayInputs, setEssayInputs] = useState<
-    Record<string, { pointsEarned: string; teacherFeedback: string }>
-  >({});
-  const [savingGrade, setSavingGrade] = useState(false);
-  const [gradeMessage, setGradeMessage] = useState<string | null>(null);
+  const [drawerTab, setDrawerTab] = useState<"details" | "supervision">("details");
 
   const selectedAttempt = useMemo(
     () => data.attempts.find((a) => a.id === selectedAttemptId) ?? null,
     [data.attempts, selectedAttemptId]
   );
 
-  const openDrawer = (att: AnalyticsAttemptRow, tab: "grade" | "supervision") => {
+  const openDrawer = (att: AnalyticsAttemptRow, tab: "details" | "supervision") => {
     setSelectedAttemptId(att.id);
     setDrawerTab(tab);
-    setGradeMessage(null);
-    const nextInputs: Record<string, { pointsEarned: string; teacherFeedback: string }> = {};
-    for (const q of data.exam.questions) {
-      if (q.type !== "ESSAY") continue;
-      const ans = att.answers.find((a) => a.questionId === q.id);
-      nextInputs[q.id] = {
-        pointsEarned:
-          typeof ans?.pointsEarned === "number" ? String(ans.pointsEarned) : "0",
-        teacherFeedback: ans?.teacherFeedback ?? "",
-      };
-    }
-    setEssayInputs(nextInputs);
-  };
-
-  const refreshResults = async () => {
-    const res = await fetch(`/api/exams/${data.exam.id}/results`);
-    if (res.ok) {
-      const next = (await res.json()) as ExamAnalyticsData;
-      setData(next);
-    }
-  };
-
-  const handleSaveManualGrades = async () => {
-    if (!selectedAttempt) return;
-    setSavingGrade(true);
-    setGradeMessage(null);
-    try {
-      const grades = Object.entries(essayInputs).map(([questionId, val]) => ({
-        questionId,
-        pointsEarned: Number(val.pointsEarned || 0),
-        teacherFeedback: val.teacherFeedback || null,
-      }));
-      const res = await fetch(`/api/attempts/${selectedAttempt.id}/grade`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grades }),
-      });
-      const payload = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setGradeMessage(payload.error || "Không thể lưu điểm.");
-        return;
-      }
-      await refreshResults();
-      setGradeMessage("Đã lưu điểm tự luận thành công.");
-    } catch {
-      setGradeMessage("Lỗi kết nối khi lưu điểm.");
-    } finally {
-      setSavingGrade(false);
-    }
   };
 
   const filteredAttempts = useMemo(() => {
@@ -312,7 +252,6 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
               className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
             >
               <option value="ALL">Tất cả trạng thái</option>
-              <option value="SUBMITTED">Chờ chấm tự luận</option>
               <option value="GRADED">Đã chấm</option>
               <option value="IN_PROGRESS">Đang làm</option>
             </select>
@@ -338,7 +277,6 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                   label: att.status,
                   cls: "bg-slate-100 text-slate-700",
                 };
-                const hasEssay = data.exam.questions.some((q) => q.type === "ESSAY");
                 return (
                   <tr key={att.id} className="hover:bg-slate-50/70">
                     <td className="px-3 py-2.5 font-medium text-slate-900">
@@ -358,7 +296,7 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                       {att.totalScore !== null
                         ? att.totalScore
                         : att.autoScore !== null
-                          ? `${att.autoScore} (TN)`
+                          ? att.autoScore
                           : "—"}
                     </td>
                     <td className="px-3 py-2.5">
@@ -375,22 +313,18 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => openDrawer(att, "grade")}
+                          onClick={() => openDrawer(att, "details")}
                           className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                         >
-                          {hasEssay ? (
-                            <PenLine className="h-3.5 w-3.5" />
-                          ) : (
-                            <Eye className="h-3.5 w-3.5" />
-                          )}
-                          {hasEssay ? "Chấm / Xem" : "Chi tiết"}
+                          <Eye className="h-3.5 w-3.5" />
+                          Chi tiết
                         </button>
                         <button
                           type="button"
                           onClick={() => openDrawer(att, "supervision")}
                           className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                         >
-                          <Camera className="h-3.5 w-3.5" />
+                          <ShieldAlert className="h-3.5 w-3.5" />
                           Giám sát ({att.logs.length})
                         </button>
                       </div>
@@ -480,14 +414,14 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
             <div className="flex border-b border-slate-200 px-5">
               <button
                 type="button"
-                onClick={() => setDrawerTab("grade")}
+                onClick={() => setDrawerTab("details")}
                 className={`border-b-2 px-4 py-2.5 text-sm font-medium ${
-                  drawerTab === "grade"
+                  drawerTab === "details"
                     ? "border-blue-600 text-blue-600"
                     : "border-transparent text-slate-600"
                 }`}
               >
-                Chi tiết & Chấm tự luận
+                Chi tiết bài làm
               </button>
               <button
                 type="button"
@@ -498,26 +432,15 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                     : "border-transparent text-slate-600"
                 }`}
               >
-                Nhật ký giám sát & Webcam ({selectedAttempt.logs.length})
+                Nhật ký giám sát ({selectedAttempt.logs.length})
               </button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-5">
-              {drawerTab === "grade" ? (
+              {drawerTab === "details" ? (
                 <div className="space-y-4">
                   {data.exam.questions.map((q, idx) => {
                     const ans = selectedAttempt.answers.find((a) => a.questionId === q.id);
-                    const isEssay = q.type === "ESSAY";
-                    const essayObj =
-                      isEssay &&
-                      ans?.answerData &&
-                      typeof ans.answerData === "object" &&
-                      !Array.isArray(ans.answerData)
-                        ? (ans.answerData as {
-                            text?: string;
-                            files?: Array<{ fileName: string; url: string }>;
-                          })
-                        : null;
 
                     return (
                       <div
@@ -531,75 +454,13 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                           <span className="text-xs font-semibold text-blue-700">
                             {ans?.pointsEarned !== null && ans?.pointsEarned !== undefined
                               ? `${ans.pointsEarned}/${q.points} đ`
-                              : "Chưa chấm"}
+                              : "0 đ"}
                           </span>
                         </div>
                         <div className="rounded bg-slate-50 p-2.5 text-xs text-slate-700">
                           <span className="font-semibold">Bài làm: </span>
                           {renderStudentAnswerSummary(ans?.answerData)}
                         </div>
-                        {essayObj?.files && essayObj.files.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            {essayObj.files.map((f, fIdx) => (
-                              <a
-                                key={fIdx}
-                                href={f.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:underline"
-                              >
-                                <Download className="h-3 w-3" />
-                                {f.fileName}
-                              </a>
-                            ))}
-                          </div>
-                        )}
-                        {isEssay && (
-                          <div className="mt-3 grid gap-2 border-t border-slate-100 pt-3 sm:grid-cols-3">
-                            <div>
-                              <label className="block text-xs font-medium text-slate-600">
-                                Điểm (tối đa {q.points})
-                              </label>
-                              <input
-                                type="number"
-                                step="0.25"
-                                min={0}
-                                max={q.points}
-                                value={essayInputs[q.id]?.pointsEarned ?? "0"}
-                                onChange={(e) =>
-                                  setEssayInputs((prev) => ({
-                                    ...prev,
-                                    [q.id]: {
-                                      pointsEarned: e.target.value,
-                                      teacherFeedback: prev[q.id]?.teacherFeedback ?? "",
-                                    },
-                                  }))
-                                }
-                                className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-sm"
-                              />
-                            </div>
-                            <div className="sm:col-span-2">
-                              <label className="block text-xs font-medium text-slate-600">
-                                Nhận xét giáo viên
-                              </label>
-                              <input
-                                type="text"
-                                value={essayInputs[q.id]?.teacherFeedback ?? ""}
-                                onChange={(e) =>
-                                  setEssayInputs((prev) => ({
-                                    ...prev,
-                                    [q.id]: {
-                                      pointsEarned: prev[q.id]?.pointsEarned ?? "0",
-                                      teacherFeedback: e.target.value,
-                                    },
-                                  }))
-                                }
-                                placeholder="Nhận xét bài tự luận..."
-                                className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-sm"
-                              />
-                            </div>
-                          </div>
-                        )}
                       </div>
                     );
                   })}
@@ -673,28 +534,6 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                 </div>
               )}
             </div>
-
-            {drawerTab === "grade" &&
-              data.exam.questions.some((q) => q.type === "ESSAY") && (
-                <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-5 py-3">
-                  <div className="text-xs text-emerald-700">
-                    {gradeMessage && (
-                      <span className="inline-flex items-center gap-1">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        {gradeMessage}
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    disabled={savingGrade}
-                    onClick={() => void handleSaveManualGrades()}
-                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                  >
-                    {savingGrade ? "Đang lưu..." : "Lưu điểm tự luận"}
-                  </button>
-                </div>
-              )}
           </div>
         </div>
       )}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -49,8 +50,13 @@ export default function RegisterPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Đăng ký tài khoản</h1>
-        <p className="mt-1 text-sm text-slate-500">Chọn vai trò của bạn để tiếp tục</p>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Đăng ký tài khoản</h1>
+            <p className="mt-1 text-sm text-slate-500">Chọn vai trò của bạn để tiếp tục</p>
+          </div>
+          <ThemeToggle />
+        </div>
 
         <div className="mt-5 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
           <button

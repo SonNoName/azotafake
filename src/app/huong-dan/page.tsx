@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export default function GuidePage() {
   return (
@@ -9,6 +10,7 @@ export default function GuidePage() {
             Azota School
           </Link>
           <div className="flex items-center gap-3 text-sm font-medium">
+            <ThemeToggle />
             <Link href="/" className="text-slate-600 hover:text-blue-600">
               Trang chủ
             </Link>
@@ -51,7 +53,7 @@ export default function GuidePage() {
                   <li>Vào <strong>Quản lý lớp</strong> &rarr; bấm <strong>Tải file Excel khung chuẩn (.xlsx)</strong> (có sẵn 50 dòng đóng khung, định dạng văn bản giữ số 0 đầu SĐT và sheet Hướng dẫn).</li>
                   <li>Điền <strong>Tên lớp</strong> vào ô màu vàng <code>B2</code> và danh sách học sinh từ dòng 6.</li>
                   <li>Quay lại trang Quản lý lớp, chọn file ở mục <strong>Tạo lớp nhanh từ file .xlsx</strong> để tạo lớp + nhập toàn bộ danh sách chỉ trong 1 bước.</li>
-                  <li>Sao chép <strong>Mã lớp 6 ký tự</strong> hoặc link mời gửi cho học sinh.</li>
+                  <li>Trong chi tiết lớp, dùng <strong>Cấp mật khẩu 5 ký tự (.xlsx)</strong> để tạo nhanh tài khoản + mật khẩu 5 ký tự duy nhất cho học sinh, hoặc gửi <strong>Mã lớp 6 ký tự</strong> để học sinh tự đăng ký.</li>
                 </ol>
               </div>
 
@@ -67,8 +69,8 @@ export default function GuidePage() {
               <div className="rounded-xl bg-slate-50 p-4">
                 <h3 className="font-semibold text-slate-900">C. Tạo đề thi &amp; Xem Phổ điểm</h3>
                 <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
-                  <li>Chọn 1 trong 3 chế độ: <strong>Tách câu từ Word/PDF</strong> (hỗ trợ nút <em>Chạy thử nhận dạng đề mẫu 4 dạng</em>), <strong>Phiếu PDF chia đôi</strong>, hoặc <strong>Tạo thủ công</strong> với số câu tùy ý (1–500+ câu).</li>
-                  <li>Tùy biến điểm theo từng dạng câu hỏi (Trắc nghiệm, Đúng/Sai 3 chế độ, Trả lời ngắn, Tự luận) bằng <em>Điểm mỗi câu</em> hoặc <em>Tổng điểm cả dạng</em>.</li>
+                  <li>Chọn 1 trong 3 chế độ: <strong>Tách câu từ Word/PDF</strong> (hỗ trợ nút <em>Chạy thử nhận dạng đề mẫu 3 dạng</em>), <strong>Phiếu PDF chia đôi</strong>, hoặc <strong>Tạo thủ công</strong> với số câu tùy ý (1–500+ câu).</li>
+                  <li>Đề thi chỉ gồm <strong>3 dạng chấm điểm tự động</strong>: Trắc nghiệm, Đúng/Sai (3 chế độ điểm) và Trả lời ngắn — <strong>không có Tự luận</strong>.</li>
                   <li>Bật giám sát thi (<strong>Bắt buộc Toàn màn hình</strong> trên máy tính, tự khóa giao diện nếu thoát toàn màn hình, phát hiện chuyển tab, <strong>không cần bật webcam</strong>) và tải báo cáo <strong>Xuất Excel (3 sheet)</strong> tại mục <strong>Kết quả</strong>.</li>
                 </ol>
               </div>
@@ -86,9 +88,9 @@ export default function GuidePage() {
 
               <div className="space-y-3 text-sm text-slate-700">
                 <div className="rounded-xl bg-slate-50 p-4">
-                  <h3 className="font-semibold text-slate-900">A. Tham gia lớp &amp; Xác nhận &ldquo;Đây là tôi&rdquo;</h3>
+                  <h3 className="font-semibold text-slate-900">A. Đăng nhập hoặc Tham gia lớp (&ldquo;Đây là tôi&rdquo;)</h3>
                   <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    Mở link mời từ giáo viên hoặc vào <strong>Tham gia lớp</strong>, nhập Mã lớp 6 ký tự, tìm đúng họ tên của bạn trong danh sách và bấm <strong>&ldquo;Đây là tôi&rdquo;</strong>. Nếu chọn nhầm, nhờ giáo viên bấm <em>Yêu cầu xác thực lại</em>.
+                    Nếu giáo viên đã <strong>cấp mật khẩu 5 ký tự bằng Excel</strong>, bạn đăng nhập trực tiếp tại <code>/login</code> bằng <strong>Tên đăng nhập</strong> và <strong>Mật khẩu 5 ký tự</strong>. Hoặc mở link mời / vào <strong>Tham gia lớp</strong>, nhập Mã lớp 6 ký tự và bấm <strong>&ldquo;Đây là tôi&rdquo;</strong>.
                   </p>
                 </div>
 
@@ -102,7 +104,7 @@ export default function GuidePage() {
                 <div className="rounded-xl bg-slate-50 p-4">
                   <h3 className="font-semibold text-slate-900">C. Làm bài thi trực tuyến (/thi/[mã])</h3>
                   <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    Khi bắt đầu thi, hệ thống <strong>bắt buộc Toàn màn hình</strong> (không cần bật webcam). Học sinh chỉ cần <strong>bấm chọn đáp án</strong> (Trắc nghiệm, Đúng/Sai) và <strong>nhập Trả lời ngắn</strong> hoặc nội dung Tự luận trực tiếp (không cần tải file khi làm đề thi). Đáp án tự động lưu liên tục (có thể bấm <strong>F5</strong> làm tiếp) và có nút <strong>Đặt cờ</strong> để kiểm tra lại trước khi bấm <strong>Nộp bài</strong>.
+                    Khi bắt đầu thi, hệ thống <strong>bắt buộc Toàn màn hình</strong> (không cần bật webcam). Đề thi chỉ gồm <strong>3 dạng</strong>: bấm chọn Trắc nghiệm, Đúng/Sai và nhập Trả lời ngắn (không có Tự luận, không cần tải file). Đáp án tự động lưu liên tục (có thể bấm <strong>F5</strong> làm tiếp) và có nút <strong>Đặt cờ</strong> trước khi bấm <strong>Nộp bài</strong>.
                   </p>
                 </div>
               </div>

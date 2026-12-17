@@ -28,7 +28,7 @@ export interface RunnerQuestion {
   id: string;
   sectionId: string | null;
   orderIndex: number;
-  type: "MCQ" | "TRUE_FALSE" | "SHORT_ANSWER" | "ESSAY" | string;
+  type: "MCQ" | "TRUE_FALSE" | "SHORT_ANSWER" | string;
   promptHtml: string;
   points: number;
   options: unknown;
@@ -62,16 +62,6 @@ export interface ExamRunnerProps {
   onExitToLobby?: () => void;
 }
 
-interface EssayAnswerValue {
-  text?: string;
-  files?: Array<{
-    fileName: string;
-    storageKey: string;
-    url: string;
-    sizeBytes?: number;
-  }>;
-}
-
 function renderLatexHtml(rawHtml: string): string {
   if (!rawHtml) return "";
   if (rawHtml.includes('class="katex"')) return rawHtml;
@@ -103,16 +93,6 @@ function isQuestionAnswered(q: RunnerQuestion, val: unknown): boolean {
   if (q.type === "TRUE_FALSE") {
     if (typeof val !== "object" || Array.isArray(val)) return false;
     return Object.values(val as Record<string, unknown>).some((v) => typeof v === "boolean");
-  }
-  if (q.type === "ESSAY") {
-    if (typeof val === "string") return val.trim().length > 0;
-    if (typeof val === "object" && !Array.isArray(val)) {
-      const rec = val as EssayAnswerValue;
-      const hasText = typeof rec.text === "string" && rec.text.trim().length > 0;
-      const hasFiles = Array.isArray(rec.files) && rec.files.length > 0;
-      return hasText || hasFiles;
-    }
-    return false;
   }
   return false;
 }
@@ -385,14 +365,9 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
                   {result.totalScore !== null
                     ? `${result.totalScore} / ${result.maxPoints}`
                     : result.autoScore !== null
-                      ? `${result.autoScore} (tạm tính)`
-                      : "Chờ chấm"}
+                      ? `${result.autoScore} / ${result.maxPoints}`
+                      : "Đã nộp"}
                 </div>
-                {result.status === "SUBMITTED" && (
-                  <div className="mt-0.5 text-[11px] text-amber-700">
-                    Đang chờ giáo viên chấm tự luận
-                  </div>
-                )}
               </div>
             ) : (
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
@@ -629,36 +604,18 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
       );
     }
 
-    if (q.type === "SHORT_ANSWER") {
-      return (
-        <div className="mt-2">
-          <input
-            type="text"
-            value={typeof val === "string" ? val : ""}
-            onChange={(e) => updateAnswer(q.id, e.target.value)}
-            placeholder={`Nhập đáp án câu ${idx + 1} (vd: -1.25 hoặc 3/4)`}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-          />
-        </div>
-      );
-    }
-
-    // ESSAY (text-only)
-    const essayText =
-      typeof val === "string"
-        ? val
-        : val && typeof val === "object" && !Array.isArray(val)
-          ? ((val as EssayAnswerValue).text ?? "")
-          : "";
-
+    // SHORT_ANSWER
     return (
-      <div className="mt-2">
-        <textarea
-          rows={4}
-          value={essayText}
-          onChange={(e) => updateAnswer(q.id, { text: e.target.value })}
-          placeholder="Nhập câu trả lời..."
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+      <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50/40 p-3">
+        <label className="mb-1.5 block text-xs font-semibold text-blue-800">
+          Đáp án trả lời ngắn
+        </label>
+        <input
+          type="text"
+          value={typeof val === "string" ? val : ""}
+          onChange={(e) => updateAnswer(q.id, e.target.value)}
+          placeholder={`Nhập đáp án câu ${idx + 1} (vd: -1.25 hoặc 3/4)`}
+          className="w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
         />
       </div>
     );
