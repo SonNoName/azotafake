@@ -17,16 +17,19 @@ export interface SupervisionGuardProps {
   requireWebcam?: boolean;
   isSubmitted: boolean;
   initialViolationCount?: number;
+  watermarkText?: string;
   onViolationCountChange?: (count: number) => void;
   onTrackerReady?: (tracker: SupervisionTracker | null) => void;
+  onKickOut?: (reason: string, eventType: string) => void | Promise<void>;
   children: React.ReactNode;
 }
 
 const VIOLATION_LABEL_VI: Record<string, string> = {
-  FULLSCREEN_EXIT: "Thoát chế độ toàn màn hình quá 3 giây",
-  TAB_SWITCH: "Chuyển tab hoặc ẩn cửa sổ làm bài",
-  WINDOW_BLUR: "Rời khỏi cửa sổ làm bài quá 3 giây",
+  FULLSCREEN_EXIT: "Thoát chế độ toàn màn hình trong khi làm bài",
+  TAB_SWITCH: "Chuyển tab hoặc ẩn trình duyệt trong khi làm bài",
+  WINDOW_BLUR: "Rời khỏi cửa sổ làm bài",
   COPY_ATTEMPT: "Thực hiện thao tác sao chép/dán bị chặn",
+  SCREENSHOT_ATTEMPT: "Phát hiện thao tác chụp ảnh màn hình / in đề",
 };
 
 export default function SupervisionGuard({
@@ -35,8 +38,10 @@ export default function SupervisionGuard({
   blockCopyPaste,
   isSubmitted,
   initialViolationCount = 0,
+  watermarkText,
   onViolationCountChange,
   onTrackerReady,
+  onKickOut,
   children,
 }: SupervisionGuardProps) {
   const [isMobile, setIsMobile] = useState(false);
@@ -47,7 +52,10 @@ export default function SupervisionGuard({
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const trackerRef = useRef<SupervisionTracker | null>(null);
+  const disarmedRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onKickOutRef = useRef(onKickOut);
+  onKickOutRef.current = onKickOut;
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -68,7 +76,7 @@ export default function SupervisionGuard({
     }
   }, []);
 
-  // Track input/textarea focus so mobile virtual keyboards do not lock the student out
+  // Track input/textarea focus so mobile virtual keyboards do not trap the student
   useEffect(() => {
     if (typeof document === "undefined") return;
     const isEditable = (el: EventTarget | null) => {
@@ -90,10 +98,12 @@ export default function SupervisionGuard({
     };
   }, []);
 
-  // Exit fullscreen immediately on submit
+  // Disarm and exit fullscreen immediately on submit/kick
   useEffect(() => {
     if (!isSubmitted) return;
+    disarmedRef.current = true;
     if (trackerRef.current) {
+      trackerRef.current.setArmed(false);
       trackerRef.current.destroy();
       trackerRef.current = null;
       onTrackerReady?.(null);
@@ -103,19 +113,34 @@ export default function SupervisionGuard({
     }
   }, [isSubmitted, onTrackerReady]);
 
-  // Attach DOM supervision tracker while attempt is active (3-second grace window for logging)
+  // Attach DOM supervision tracker while attempt is active
   useEffect(() => {
     if (isSubmitted || (!enableSupervision && !blockCopyPaste)) {
       onTrackerReady?.(null);
       return;
     }
 
+    disarmedRef.current = false;
     const mobile = detectMobileClient();
+    const canFs =
+      typeof document !== "undefined" &&
+      typeof document.documentElement?.requestFullscreen === "function";
+
     const tracker = createSupervisionTracker({
       isMobile: mobile,
-      graceMs: 3000,
+      graceMs: enableSupervision ? 0 : 5000,
+      strictKick: enableSupervision,
+      supportsFullscreen: canFs,
       onViolation: async (ev: ViolationEvent) => {
-        const label = VIOLATION_LABEL_VI[ev.eventType] ?? ev.eventType;
+        const label = ev.details || VIOLATION_LABEL_VI[ev.eventType] || ev.eventType;
+        // When strictKick is enabled and onKickOut handles kick logging+submit, skip duplicate toast/fetch for kickable events
+        if (
+          enableSupervision &&
+          ev.eventType !== "COPY_ATTEMPT" &&
+          onKickOutRef.current
+        ) {
+          return;
+        }
         try {
           const res = await fetch(`/api/attempts/${attemptId}/violations`, {
             method: "POST",
@@ -123,7 +148,7 @@ export default function SupervisionGuard({
             body: JSON.stringify({
               eventType: ev.eventType,
               durationSeconds: ev.durationSeconds,
-              details: ev.details ?? label,
+              details: label,
             }),
           });
           if (res.ok) {
@@ -149,14 +174,34 @@ export default function SupervisionGuard({
           `Cảnh báo giám sát: ${label}. (Số lần vi phạm: ${fallbackCount})`
         );
       },
+      onKick: (ev: ViolationEvent) => {
+        if (!enableSupervision || isSubmitted || disarmedRef.current) return;
+        disarmedRef.current = true;
+        tracker.setArmed(false);
+        tracker.destroy();
+        const reason =
+          ev.details || VIOLATION_LABEL_VI[ev.eventType] || ev.eventType;
+        if (onKickOutRef.current) {
+          void onKickOutRef.current(reason, ev.eventType);
+        }
+      },
     });
+
+    // Disarm while waiting on the initial Fullscreen Gate; arm as soon as fullscreen is active (or immediately if unsupported)
+    const initiallyArmed =
+      !enableSupervision || !canFs || Boolean(document.fullscreenElement);
+    tracker.setArmed(initiallyArmed);
 
     trackerRef.current = tracker;
     onTrackerReady?.(tracker);
 
     const detach = tracker.attachDom(window, document, { blockCopyPaste });
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const fsActive = Boolean(document.fullscreenElement);
+      setIsFullscreen(fsActive);
+      if (enableSupervision && canFs && fsActive && !disarmedRef.current) {
+        tracker.setArmed(true);
+      }
     };
     document.addEventListener("fullscreenchange", onFsChange);
 
@@ -180,7 +225,11 @@ export default function SupervisionGuard({
   const requestFullscreen = async () => {
     try {
       await document.documentElement.requestFullscreen?.();
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const fsActive = Boolean(document.fullscreenElement);
+      setIsFullscreen(fsActive);
+      if (fsActive && trackerRef.current && !disarmedRef.current) {
+        trackerRef.current.setArmed(true);
+      }
     } catch {
       // ignore if user/browser denies
     }
@@ -202,14 +251,18 @@ export default function SupervisionGuard({
           className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/95 p-4"
         >
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl sm:p-8">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-700">
               <ShieldAlert className="h-6 w-6" />
             </div>
             <h2 className="text-lg font-bold text-slate-900">
               Bắt buộc chế độ Toàn màn hình để làm bài
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Bài thi này đang bật giám sát. Bạn cần vào chế độ Toàn màn hình để xem đề thi và chọn đáp án. Nếu thoát toàn màn hình quá 3 giây, hệ thống sẽ ghi nhận vi phạm.
+              Bài thi này bật giám sát nghiêm ngặt. Nếu thoát toàn màn hình, chuyển tab/ứng dụng hoặc chụp ảnh màn hình, bạn sẽ{" "}
+              <span className="font-semibold text-red-600">
+                bị đuổi khỏi bài thi và khóa bài ngay lập tức
+              </span>
+              .
             </p>
             {violationCount > 0 && (
               <p className="mt-2 text-xs font-semibold text-amber-700">
@@ -224,6 +277,24 @@ export default function SupervisionGuard({
               <Maximize2 className="h-4 w-4" />
               Vào Toàn màn hình để làm bài
             </button>
+          </div>
+        </div>
+      )}
+
+      {enableSupervision && !isSubmitted && watermarkText && !mustLockFullscreen && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-10 overflow-hidden opacity-[0.07] select-none"
+        >
+          <div className="grid h-full w-full -rotate-12 scale-125 grid-cols-3 gap-12 p-8">
+            {Array.from({ length: 12 }).map((_, i) => (
+              <div
+                key={i}
+                className="flex items-center justify-center text-sm font-bold tracking-wider text-slate-900 dark:text-slate-100"
+              >
+                {watermarkText}
+              </div>
+            ))}
           </div>
         </div>
       )}

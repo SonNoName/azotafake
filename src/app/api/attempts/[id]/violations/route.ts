@@ -9,6 +9,7 @@ const ALLOWED_EVENTS = new Set([
   "TAB_SWITCH",
   "WINDOW_BLUR",
   "COPY_ATTEMPT",
+  "SCREENSHOT_ATTEMPT",
   "WEBCAM_SNAPSHOT",
 ]);
 
@@ -106,19 +107,25 @@ export async function POST(
   }
 
   const isSnapshot = eventType === "WEBCAM_SNAPSHOT";
+  const persistedEventType =
+    eventType === "SCREENSHOT_ATTEMPT" ? "COPY_ATTEMPT" : eventType;
+  const persistedDetails =
+    eventType === "SCREENSHOT_ATTEMPT"
+      ? `[CHỤP MÀN HÌNH] ${details || "Phát hiện thao tác chụp ảnh màn hình / in đề"}`.slice(0, 500)
+      : details;
 
   const [log, updated] = await prisma.$transaction([
     prisma.supervisionLog.create({
       data: {
         attemptId: id,
-        eventType: eventType as
+        eventType: persistedEventType as
           | "FULLSCREEN_EXIT"
           | "TAB_SWITCH"
           | "WINDOW_BLUR"
           | "COPY_ATTEMPT"
           | "WEBCAM_SNAPSHOT",
         durationSeconds,
-        details,
+        details: persistedDetails,
         snapshotKey,
       },
     }),

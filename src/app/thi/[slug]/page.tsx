@@ -247,7 +247,7 @@ export default function StudentExamPage() {
               Quy định giám sát bài thi
             </div>
             {exam.enableSupervision && (
-              <p>• Bắt buộc chế độ Toàn màn hình trong suốt quá trình làm bài; không chuyển tab hoặc thoát toàn màn hình quá 3 giây.</p>
+              <p>• Bắt buộc chế độ Toàn màn hình trong suốt quá trình làm bài; thoát toàn màn hình, chuyển tab/ứng dụng hoặc chụp ảnh màn hình sẽ <span className="font-semibold text-red-700">bị đuổi khỏi bài thi và khóa bài ngay lập tức</span>.</p>
             )}
             {exam.blockCopyPaste && (
               <p>• Vô hiệu hóa thao tác sao chép, cắt, dán và chuột phải trong lúc làm bài.</p>

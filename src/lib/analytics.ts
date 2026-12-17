@@ -285,7 +285,8 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   FULLSCREEN_EXIT: "Thoát toàn màn hình",
   TAB_SWITCH: "Chuyển tab trình duyệt",
   WINDOW_BLUR: "Rời cửa sổ làm bài",
-  COPY_ATTEMPT: "Thao tác sao chép/dán",
+  COPY_ATTEMPT: "Sao chép/Chụp màn hình",
+  SCREENSHOT_ATTEMPT: "Chụp ảnh màn hình / In đề",
   WEBCAM_SNAPSHOT: "Ảnh chụp Webcam định kỳ",
 };
 
@@ -471,6 +472,10 @@ export async function buildExamExportWorkbook(
         ? round2((submittedMs - startedMs) / 60_000)
         : "";
     const total = resolveAttemptScore(att);
+    const kicked = (att.logs ?? []).some(
+      (l) => typeof l.details === "string" && l.details.includes("[BỊ KICK]")
+    );
+    const baseStatus = STATUS_LABELS[att.status || "GRADED"] || att.status || "";
 
     return [
       index + 1,
@@ -478,7 +483,7 @@ export async function buildExamExportWorkbook(
       att.rosterEntry?.classroom?.name || "",
       att.examCode || "101",
       att.attemptNumber ?? 1,
-      STATUS_LABELS[att.status || "GRADED"] || att.status || "",
+      kicked ? `${baseStatus} (Bị kick do vi phạm)` : baseStatus,
       att.autoScore != null ? round2(att.autoScore) : "",
       att.manualScore != null ? round2(att.manualScore) : "",
       total != null ? round2(total) : "",

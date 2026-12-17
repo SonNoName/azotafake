@@ -6,6 +6,7 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import {
   AlertCircle,
+  Ban,
   CheckCircle2,
   Clock,
   FileText,
@@ -157,6 +158,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<VisibleAttemptResult | null>(null);
+  const [kickedInfo, setKickedInfo] = useState<{ reason: string; eventType: string } | null>(null);
   const [openMathPadQid, setOpenMathPadQid] = useState<string | null>(null);
 
   const shortInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -293,10 +295,47 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
     }
   }, [initialData.attemptId, isSubmitting, result, storageKey]);
 
+  const handleKickOut = useCallback(
+    async (reason: string, eventType: string) => {
+      if (kickedInfo || result) return;
+      setKickedInfo({ reason, eventType });
+      setSubmitModalOpen(false);
+      if (typeof document !== "undefined" && document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem(storageKey);
+      }
+      try {
+        await fetch(`/api/attempts/${initialData.attemptId}/violations`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            eventType,
+            durationSeconds: 0,
+            details: `[BỊ KICK] ${reason}`,
+          }),
+        });
+      } catch {
+        // best-effort
+      }
+      try {
+        await fetch(`/api/attempts/${initialData.attemptId}/submit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ answers: answersRef.current }),
+        });
+      } catch {
+        // best-effort
+      }
+    },
+    [initialData.attemptId, kickedInfo, result, storageKey]
+  );
+
   // Countdown tick & auto-submit at 0
   const autoSubmittedRef = useRef(false);
   useEffect(() => {
-    if (result) return;
+    if (result || kickedInfo) return;
     const interval = setInterval(() => {
       const left = Math.max(0, expiresAtMs - (Date.now() + serverOffsetMs));
       setRemainingMs(left);
@@ -306,7 +345,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
       }
     }, 1000);
     return () => clearInterval(interval);
-  }, [expiresAtMs, handleSubmit, result, serverOffsetMs]);
+  }, [expiresAtMs, handleSubmit, kickedInfo, result, serverOffsetMs]);
 
   const updateAnswer = (questionId: string, value: unknown) => {
     dirtyRef.current = true;
@@ -343,6 +382,37 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
     const el = document.getElementById(`q-card-${questionId}`);
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+
+  // Render Kick-Out Screen
+  if (kickedInfo) {
+    return (
+      <div className="mx-auto max-w-xl py-10">
+        <div className="rounded-2xl border-2 border-red-300 bg-red-50 p-6 text-center shadow-lg sm:p-8 dark:border-red-800 dark:bg-red-950/40">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-red-600 text-white">
+            <Ban className="h-7 w-7" />
+          </div>
+          <h1 className="text-xl font-bold text-red-700 sm:text-2xl dark:text-red-300">
+            BẠN ĐÃ BỊ ĐUỔI KHỎI BÀI THI
+          </h1>
+          <p className="mt-3 rounded-lg border border-red-200 bg-white px-4 py-3 text-sm font-medium text-slate-800 dark:border-red-800 dark:bg-slate-900 dark:text-slate-100">
+            Lý do vi phạm: <span className="font-bold text-red-600">{kickedInfo.reason}</span>
+          </p>
+          <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">
+            Hệ thống đã tự động khóa và nộp các câu trả lời đã lưu của bạn lên máy chủ. Vi phạm này đã được ghi nhận vào báo cáo gửi giáo viên.
+          </p>
+          <div className="mt-6 flex justify-center">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-sm font-semibold text-white hover:bg-red-700"
+            >
+              <Home className="h-4 w-4" />
+              Về trang chủ
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Render Post-Submit Result View
   if (result) {
@@ -682,7 +752,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
             value={currentStr}
             onChange={(e) => updateAnswer(q.id, e.target.value)}
             placeholder={`Nhập đáp án câu ${idx + 1} (vd: -1,25 hoặc 3/4)`}
-            className="min-w-0 flex-1 rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
+            className="min-w-0 flex-1 select-text rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
           />
           <button
             type="button"
@@ -716,9 +786,21 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
       attemptId={initialData.attemptId}
       enableSupervision={initialData.exam.enableSupervision}
       blockCopyPaste={initialData.exam.blockCopyPaste}
-      isSubmitted={Boolean(result)}
+      isSubmitted={Boolean(result || kickedInfo)}
+      watermarkText={`Mã đề ${initialData.examCode} · Giám sát`}
       onViolationCountChange={setViolationCount}
+      onKickOut={handleKickOut}
     >
+      <div className="exam-print-blocked hidden rounded-xl border border-red-200 bg-red-50 p-6 text-center text-sm font-semibold text-red-700">
+        Không được phép in hoặc lưu PDF bài thi đang trong chế độ giám sát.
+      </div>
+      <div
+        className={
+          initialData.exam.enableSupervision
+            ? "exam-protected-area select-none [&_input]:select-text"
+            : ""
+        }
+      >
       {/* Top Sticky Exam Bar */}
       <header className="sticky top-0 z-20 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
         <div className="min-w-0">
@@ -1011,6 +1093,7 @@ export default function ExamRunner({ initialData, onExitToLobby }: ExamRunnerPro
           </div>
         </div>
       )}
+      </div>
     </SupervisionGuard>
   );
 }

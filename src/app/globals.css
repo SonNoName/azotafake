@@ -101,3 +101,17 @@ html.dark .text-red-700,
 html.dark .text-red-600 {
   color: #fca5a5;
 }
+
+.exam-protected-area {
+  -webkit-touch-callout: none;
+}
+
+@media print {
+  .exam-protected-area {
+    display: none !important;
+  }
+
+  .exam-print-blocked {
+    display: block !important;
+  }
+}

@@ -585,6 +585,30 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
     expect(violRes.status).toBe(200);
     expect(((await violRes.json()) as { violationCount: number }).violationCount).toBe(1);
 
+    // SCREENSHOT_ATTEMPT maps to COPY_ATTEMPT with [CHỤP MÀN HÌNH] prefix
+    mockPrisma.examAttempt.update.mockResolvedValue({ violationCount: 2 });
+    const shotRes = await logViolation(
+      new Request("http://localhost/api/attempts/att-1/violations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventType: "SCREENSHOT_ATTEMPT",
+          durationSeconds: 0,
+          details: "[BỊ KICK] PrintScreen",
+        }),
+      }),
+      { params: Promise.resolve({ id: "att-1" }) }
+    );
+    expect(shotRes.status).toBe(200);
+    expect(mockPrisma.supervisionLog.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          eventType: "COPY_ATTEMPT",
+          details: expect.stringContaining("[CHỤP MÀN HÌNH]"),
+        }),
+      })
+    );
+
     // Webcam snapshot does not increment violationCount
     mockPrisma.examAttempt.findUniqueOrThrow.mockResolvedValue({ violationCount: 1 });
     const snapRes = await logViolation(

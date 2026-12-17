@@ -122,25 +122,103 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     tracker.destroy();
   });
 
-  it("supports tightened 3000ms grace window and enforces no-webcam / fullscreen-lock / click-type-only exam UI contracts", () => {
+  it("supports strictKick immediate kick-out, PrintScreen/shortcut screenshot detection, setArmed gating, and UI contracts", () => {
     const violations: ViolationEvent[] = [];
+    const kicks: ViolationEvent[] = [];
+    let tick = 1000;
     const tracker = createSupervisionTracker({
       isMobile: false,
-      graceMs: 3000,
+      graceMs: 0,
+      strictKick: true,
+      supportsFullscreen: true,
+      nowFn: () => {
+        tick += 500;
+        return tick;
+      },
       onViolation: (ev) => violations.push(ev),
+      onKick: (ev) => kicks.push(ev),
     });
 
+    // When disarmed (waiting on Fullscreen Gate), events are ignored
+    tracker.setArmed(false);
     tracker.onFullscreenExit();
-    vi.advanceTimersByTime(2500);
-    tracker.onFullscreenReturn();
-    vi.advanceTimersByTime(3000);
+    tracker.onWindowBlur();
+    tracker.onVisibilityChange(true);
+    tracker.onScreenshotAttempt();
     expect(violations).toHaveLength(0);
+    expect(kicks).toHaveLength(0);
 
+    // Once armed, FULLSCREEN_EXIT, TAB_SWITCH, WINDOW_BLUR, and SCREENSHOT_ATTEMPT kick immediately (0ms)
+    tracker.setArmed(true);
     tracker.onFullscreenExit();
-    vi.advanceTimersByTime(3000);
-    expect(violations).toHaveLength(1);
-    expect(violations[0].eventType).toBe("FULLSCREEN_EXIT");
-    expect(violations[0].durationSeconds).toBe(3);
+    expect(kicks).toHaveLength(1);
+    expect(kicks[0].eventType).toBe("FULLSCREEN_EXIT");
+
+    tracker.onVisibilityChange(true);
+    expect(kicks).toHaveLength(2);
+    expect(kicks[1].eventType).toBe("TAB_SWITCH");
+
+    tracker.onWindowBlur();
+    expect(kicks).toHaveLength(3);
+    expect(kicks[2].eventType).toBe("WINDOW_BLUR");
+
+    // Test attachDom PrintScreen & Meta+Shift+S screenshot detection
+    const winListeners = new Map<string, Array<(e: unknown) => void>>();
+    const docListeners = new Map<string, Array<(e: unknown) => void>>();
+    const mockWin = {
+      navigator: { clipboard: { writeText: vi.fn(async () => {}) } },
+      addEventListener: (t: string, fn: (e: unknown) => void) => {
+        winListeners.set(t, [...(winListeners.get(t) ?? []), fn]);
+      },
+      removeEventListener: (t: string, fn: (e: unknown) => void) => {
+        winListeners.set(
+          t,
+          (winListeners.get(t) ?? []).filter((f) => f !== fn)
+        );
+      },
+    } as unknown as Window;
+    const mockDoc = {
+      fullscreenElement: {},
+      hidden: false,
+      addEventListener: (t: string, fn: (e: unknown) => void) => {
+        docListeners.set(t, [...(docListeners.get(t) ?? []), fn]);
+      },
+      removeEventListener: (t: string, fn: (e: unknown) => void) => {
+        docListeners.set(
+          t,
+          (docListeners.get(t) ?? []).filter((f) => f !== fn)
+        );
+      },
+    } as unknown as Document;
+
+    const detach = tracker.attachDom(mockWin, mockDoc, { blockCopyPaste: true });
+    const keydownHandlers = winListeners.get("keydown") ?? [];
+    const keyupHandlers = winListeners.get("keyup") ?? [];
+
+    const prevent1 = vi.fn();
+    keyupHandlers.forEach((fn) =>
+      fn({ key: "PrintScreen", code: "PrintScreen", preventDefault: prevent1 })
+    );
+    expect(prevent1).toHaveBeenCalled();
+    expect(kicks).toHaveLength(4);
+    expect(kicks[3].eventType).toBe("SCREENSHOT_ATTEMPT");
+
+    const prevent2 = vi.fn();
+    keydownHandlers.forEach((fn) =>
+      fn({
+        key: "s",
+        code: "KeyS",
+        metaKey: true,
+        shiftKey: true,
+        ctrlKey: false,
+        preventDefault: prevent2,
+      })
+    );
+    expect(prevent2).toHaveBeenCalled();
+    expect(kicks).toHaveLength(5);
+    expect(kicks[4].eventType).toBe("SCREENSHOT_ATTEMPT");
+
+    detach();
     tracker.destroy();
 
     const guardSrc = fs.readFileSync(
@@ -152,7 +230,8 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     expect(guardSrc).not.toContain("WEBCAM_SNAPSHOT");
     expect(guardSrc).toContain("Bắt buộc chế độ Toàn màn hình để làm bài");
     expect(guardSrc).toContain("Vào Toàn màn hình để làm bài");
-    expect(guardSrc).toContain("graceMs: 3000");
+    expect(guardSrc).toContain("strictKick: enableSupervision");
+    expect(guardSrc).toContain("setArmed");
 
     const runnerSrc = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/exam/ExamRunner.tsx"),
@@ -167,6 +246,8 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     expect(runnerSrc).toContain("∑ Ký hiệu Toán");
     expect(runnerSrc).toContain("MathSymbolPad");
     expect(runnerSrc).toContain("Về trang chủ");
+    expect(runnerSrc).toContain("BẠN ĐÃ BỊ ĐUỔI KHỎI BÀI THI");
+    expect(runnerSrc).toContain("exam-protected-area");
 
     const mathPadSrc = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/exam/MathSymbolPad.tsx"),
@@ -182,6 +263,7 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     expect(analyticsSrc).not.toContain("ESSAY");
     expect(analyticsSrc).not.toContain("Chờ chấm tự luận");
     expect(analyticsSrc).not.toContain("Lưu điểm tự luận");
+    expect(analyticsSrc).toContain("Bị kick do vi phạm");
 
     const thiPageSrc = fs.readFileSync(
       path.resolve(process.cwd(), "src/app/thi/[slug]/page.tsx"),

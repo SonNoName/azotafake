@@ -92,9 +92,16 @@ const LOG_LABEL: Record<string, string> = {
   FULLSCREEN_EXIT: "Thoát toàn màn hình",
   TAB_SWITCH: "Chuyển tab",
   WINDOW_BLUR: "Rời cửa sổ",
-  COPY_ATTEMPT: "Thử sao chép/dán",
+  COPY_ATTEMPT: "Sao chép / Chụp màn hình",
+  SCREENSHOT_ATTEMPT: "Chụp ảnh màn hình / In đề",
   WEBCAM_SNAPSHOT: "Ảnh Webcam",
 };
+
+function isAttemptKicked(att: AnalyticsAttemptRow): boolean {
+  return att.logs.some(
+    (l) => typeof l.details === "string" && l.details.includes("[BỊ KICK]")
+  );
+}
 
 function renderStudentAnswerSummary(data: unknown): string {
   if (data === null || data === undefined) return "Chưa trả lời";
@@ -277,6 +284,7 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                   label: att.status,
                   cls: "bg-slate-100 text-slate-700",
                 };
+                const kicked = isAttemptKicked(att);
                 return (
                   <tr key={att.id} className="hover:bg-slate-50/70">
                     <td className="px-3 py-2.5 font-medium text-slate-900">
@@ -288,9 +296,16 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                     <td className="px-3 py-2.5 text-slate-600">{att.className || "—"}</td>
                     <td className="px-3 py-2.5 font-mono text-xs">{att.examCode}</td>
                     <td className="px-3 py-2.5">
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badge.cls}`}>
-                        {badge.label}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badge.cls}`}>
+                          {badge.label}
+                        </span>
+                        {kicked && (
+                          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+                            Bị kick do vi phạm
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-3 py-2.5 font-semibold text-blue-700">
                       {att.totalScore !== null
@@ -393,8 +408,13 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
           <div className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  {selectedAttempt.studentName}
+                <h3 className="flex flex-wrap items-center gap-2 text-base font-bold text-slate-900">
+                  <span>{selectedAttempt.studentName}</span>
+                  {isAttemptKicked(selectedAttempt) && (
+                    <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">
+                      Bị kick do vi phạm
+                    </span>
+                  )}
                 </h3>
                 <p className="text-xs text-slate-500">
                   Mã đề: {selectedAttempt.examCode} · Tổng điểm:{" "}
