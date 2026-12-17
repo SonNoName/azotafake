@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { computeExamAnalytics, resolveStudentDisplayName } from "@/lib/analytics";
+import {
+  computeExamAnalytics,
+  deduplicateLatestGuestAttempts,
+  resolveStudentDisplayName,
+} from "@/lib/analytics";
 import type { ExamScoringConfig } from "@/lib/types/exam";
 
 export async function GET(
@@ -47,9 +51,10 @@ export async function GET(
       ? scoringConfig.targetScale
       : exam.totalPoints || undefined;
 
-  const analytics = computeExamAnalytics(exam.attempts, exam.questions, { maxScale });
+  const dedupedAttempts = deduplicateLatestGuestAttempts(exam.attempts);
+  const analytics = computeExamAnalytics(dedupedAttempts, exam.questions, { maxScale });
 
-  const attempts = exam.attempts.map((att) => ({
+  const attempts = dedupedAttempts.map((att) => ({
     id: att.id,
     examCode: att.examCode,
     attemptNumber: att.attemptNumber,

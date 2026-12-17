@@ -3,21 +3,29 @@ import {
   applyTypeScoringConfig,
   generateBulkQuestions,
   gradeAttemptAnswers,
+  hasInvalidDecimalComma,
   normalizeShortAnswer,
 } from "@/lib/grading";
 import { buildAttemptOrder } from "@/lib/exam-shuffle";
 import type { ExamScoringConfig } from "@/lib/types/exam";
 
 describe("normalizeShortAnswer", () => {
-  it("normalizes comma and dot decimals, signs, Unicode minus, and whitespace", () => {
-    expect(normalizeShortAnswer(" -1,25 ")).toBe("-1.25");
-    expect(normalizeShortAnswer("−1,25")).toBe("-1.25");
+  it("normalizes dot decimals, signs, Unicode minus, and whitespace while rejecting comma decimals", () => {
+    expect(normalizeShortAnswer(" -1.25 ")).toBe("-1.25");
+    expect(normalizeShortAnswer("−1.25")).toBe("-1.25");
     expect(normalizeShortAnswer("–1.250")).toBe("-1.25");
     expect(normalizeShortAnswer("-1.250")).toBe("-1.25");
-    expect(normalizeShortAnswer("+2,5")).toBe("2.5");
+    expect(normalizeShortAnswer("+2.5")).toBe("2.5");
+    expect(normalizeShortAnswer(" -1,25 ")).toBe("-1,25");
+    expect(normalizeShortAnswer("−1,25")).toBe("-1,25");
     expect(normalizeShortAnswer("  Hà   Nội ")).toBe("hà nội");
     expect(normalizeShortAnswer("-5/4")).toBe("-5/4");
     expect(normalizeShortAnswer("−5/4")).toBe("-5/4");
+
+    expect(hasInvalidDecimalComma("-1,25")).toBe(true);
+    expect(hasInvalidDecimalComma("3,5")).toBe(true);
+    expect(hasInvalidDecimalComma("-1.25")).toBe(false);
+    expect(hasInvalidDecimalComma("(1, 2)")).toBe(false);
   });
 });
 
@@ -128,7 +136,7 @@ describe("gradeAttemptAnswers", () => {
     expect(customRes.autoScore).toBe(0.85);
   });
 
-  it("grades MCQ, comma/dot SHORT_ANSWER, and leaves ESSAY pending manual grading", () => {
+  it("grades MCQ, dot-only SHORT_ANSWER, and leaves ESSAY pending manual grading", () => {
     const questions = [
       { id: "m1", type: "MCQ" as const, points: 0.25, correctAnswer: "B" },
       {
@@ -142,7 +150,7 @@ describe("gradeAttemptAnswers", () => {
 
     const answers = new Map<string, unknown>([
       ["m1", "b"],
-      ["sa1", " -1,25 "],
+      ["sa1", " -1.25 "],
       ["es1", { text: "Bài làm tự luận của em" }],
     ]);
 
@@ -155,6 +163,13 @@ describe("gradeAttemptAnswers", () => {
       pointsEarned: null,
       maxPoints: 2.0,
     });
+
+    const commaRejected = gradeAttemptAnswers(
+      [questions[1]],
+      new Map<string, unknown>([["sa1", "-1,25"]])
+    );
+    expect(commaRejected.autoScore).toBe(0);
+    expect(commaRejected.questionResults[0].isCorrect).toBe(false);
   });
 });
 

@@ -52,7 +52,7 @@ export function QuickAccessBox() {
         Truy cập nhanh bằng mã hoặc liên kết
       </h2>
       <p className="mt-1 text-xs text-slate-500">
-        Dán link Azota hoặc nhập mã bài tập, mã đề thi, mã lớp học do giáo viên gửi.
+        Dán link Azuta hoặc nhập mã bài tập, mã đề thi, mã lớp học do giáo viên gửi.
       </p>
 
       <div className="mt-4 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-medium">

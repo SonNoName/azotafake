@@ -25,7 +25,7 @@ export default async function TeacherLayout({
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex flex-wrap items-center gap-6">
             <Link href="/teacher" className="text-lg font-bold text-blue-600">
-              Azota Giáo viên
+              Azuta Giáo viên
             </Link>
             <nav className="flex flex-wrap items-center gap-4 text-sm font-medium text-slate-600">
               <Link href="/teacher" className="hover:text-blue-600">

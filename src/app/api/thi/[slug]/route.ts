@@ -108,56 +108,58 @@ export async function GET(
     attemptsUsed = attempts.length;
     const act = attempts.find((a) => a.status === "IN_PROGRESS" && a.expiresAt > now);
     activeAttempt = act ? { id: act.id, expiresAt: act.expiresAt } : null;
-    finished = attempts
-      .filter((a) => a.status !== "IN_PROGRESS" || a.expiresAt <= now)
-      .sort((a, b) => {
-        const tA = (a.submittedAt ?? a.startedAt).getTime();
-        const tB = (b.submittedAt ?? b.startedAt).getTime();
-        if (tB !== tA) return tB - tA;
-        return b.attemptNumber - a.attemptNumber;
-      })
-      .map((a) => {
-        const vis = filterAttemptResultForViewer(
-          {
-            id: exam.id,
-            title: exam.title,
-            mode: exam.mode,
-            totalPoints: exam.totalPoints,
-            closeAt: exam.closeAt,
-            showScoreMode: exam.showScoreMode,
-            showAnswerMode: exam.showAnswerMode,
-            minScoreToViewAnswer: exam.minScoreToViewAnswer,
-            hideWrongAnswers: exam.hideWrongAnswers,
-            questions: [],
-          },
-          {
+    if (session) {
+      finished = attempts
+        .filter((a) => a.status !== "IN_PROGRESS" || a.expiresAt <= now)
+        .sort((a, b) => {
+          const tA = (a.submittedAt ?? a.startedAt).getTime();
+          const tB = (b.submittedAt ?? b.startedAt).getTime();
+          if (tB !== tA) return tB - tA;
+          return b.attemptNumber - a.attemptNumber;
+        })
+        .map((a) => {
+          const vis = filterAttemptResultForViewer(
+            {
+              id: exam.id,
+              title: exam.title,
+              mode: exam.mode,
+              totalPoints: exam.totalPoints,
+              closeAt: exam.closeAt,
+              showScoreMode: exam.showScoreMode,
+              showAnswerMode: exam.showAnswerMode,
+              minScoreToViewAnswer: exam.minScoreToViewAnswer,
+              hideWrongAnswers: exam.hideWrongAnswers,
+              questions: [],
+            },
+            {
+              id: a.id,
+              examCode: a.examCode,
+              attemptNumber: a.attemptNumber,
+              status: a.status,
+              startedAt: a.startedAt,
+              expiresAt: a.expiresAt,
+              submittedAt: a.submittedAt,
+              autoScore: a.autoScore,
+              manualScore: a.manualScore,
+              totalScore: a.totalScore,
+              violationCount: a.violationCount,
+              answers: [],
+            },
+            now
+          );
+          return {
             id: a.id,
-            examCode: a.examCode,
             attemptNumber: a.attemptNumber,
             status: a.status,
             startedAt: a.startedAt,
-            expiresAt: a.expiresAt,
             submittedAt: a.submittedAt,
-            autoScore: a.autoScore,
-            manualScore: a.manualScore,
-            totalScore: a.totalScore,
-            violationCount: a.violationCount,
-            answers: [],
-          },
-          now
-        );
-        return {
-          id: a.id,
-          attemptNumber: a.attemptNumber,
-          status: a.status,
-          startedAt: a.startedAt,
-          submittedAt: a.submittedAt,
-          canViewScore: vis.canViewScore,
-          totalScore: vis.totalScore,
-          maxPoints: vis.maxPoints,
-          scoreHiddenReason: vis.scoreHiddenReason,
-        };
-      });
+            canViewScore: vis.canViewScore,
+            totalScore: vis.totalScore,
+            maxPoints: vis.maxPoints,
+            scoreHiddenReason: vis.scoreHiddenReason,
+          };
+        });
+    }
   }
 
   return NextResponse.json({
