@@ -289,6 +289,9 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     expect(thiPageSrc).toContain("requestFullscreen");
     expect(thiPageSrc).toContain("Về trang chủ");
     expect(thiPageSrc).toContain("ExamLeaderboard");
+    expect(thiPageSrc).toContain("lobby.currentUser && !lobby.requiresAuth");
+    expect(thiPageSrc).toContain("showLeaderboard={Boolean(lobby?.currentUser)}");
+    expect(thiPageSrc).toContain("showLeaderboard={Boolean(lobby.currentUser)}");
     expect(thiPageSrc).toContain("không đuổi khỏi bài thi");
     expect(thiPageSrc).not.toContain("Yêu cầu bật Camera");
   });

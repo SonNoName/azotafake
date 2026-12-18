@@ -229,6 +229,41 @@ describe("AttemptResultView", () => {
     expect(html).toContain('class="katex"');
   });
 
+  it("hides the leaderboard for guests when showLeaderboard is false or omitted", () => {
+    const omitted = renderToStaticMarkup(
+      React.createElement(AttemptResultView, {
+        result: baseResult,
+        examTitle: "Kiểm tra Toán 12",
+        examSlug: "toan-12",
+      })
+    );
+    expect(omitted).not.toContain("Đang tải bảng xếp hạng...");
+    expect(omitted).not.toContain("Bảng xếp hạng");
+
+    const explicitFalse = renderToStaticMarkup(
+      React.createElement(AttemptResultView, {
+        result: baseResult,
+        examTitle: "Kiểm tra Toán 12",
+        examSlug: "toan-12",
+        showLeaderboard: false,
+      })
+    );
+    expect(explicitFalse).not.toContain("Đang tải bảng xếp hạng...");
+    expect(explicitFalse).not.toContain("Bảng xếp hạng");
+  });
+
+  it("renders the leaderboard when showLeaderboard is true and examSlug is provided", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(AttemptResultView, {
+        result: baseResult,
+        examTitle: "Kiểm tra Toán 12",
+        examSlug: "toan-12",
+        showLeaderboard: true,
+      })
+    );
+    expect(html).toContain("Đang tải bảng xếp hạng...");
+  });
+
   it("respects scoreHiddenReason and answerHiddenReason when visibility is restricted", () => {
     const restricted: VisibleAttemptResult = {
       ...baseResult,

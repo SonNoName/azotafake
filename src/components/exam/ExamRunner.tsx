@@ -64,6 +64,7 @@ export interface RunnerStartPayload {
 export interface ExamRunnerProps {
   initialData: RunnerStartPayload;
   examSlug?: string;
+  showLeaderboard?: boolean;
   onExitToLobby?: () => void;
 }
 
@@ -88,7 +89,12 @@ function formatCountdown(ms: number): string {
   return hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
 }
 
-export default function ExamRunner({ initialData, examSlug, onExitToLobby }: ExamRunnerProps) {
+export default function ExamRunner({
+  initialData,
+  examSlug,
+  showLeaderboard = false,
+  onExitToLobby,
+}: ExamRunnerProps) {
   const storageKey = `azota_exam_queue_${initialData.attemptId}`;
 
   const [answers, setAnswers] = useState<Record<string, unknown>>(() => {
@@ -330,6 +336,7 @@ export default function ExamRunner({ initialData, examSlug, onExitToLobby }: Exa
           examTitle={initialData.exam.title}
           examSlug={examSlug ?? initialData.exam.slug}
           currentAttemptId={result.attemptId}
+          showLeaderboard={showLeaderboard}
           onRetry={onExitToLobby}
           retryLabel="Quay lại trang đề thi"
         />
