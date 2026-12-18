@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import "katex/dist/katex.min.css";
 import { Delete, Keyboard, X } from "lucide-react";
 import { hasInvalidDecimalComma } from "@/lib/grading";
+import { formatShortAnswerToLatex, renderShortAnswerLatexHtml } from "@/lib/latex";
 
 export type MathPadCategoryKey =
   | "basic"
@@ -372,6 +374,16 @@ export default function MathSymbolPad({
   const isControlled = typeof value === "string" && typeof onChange === "function";
   const currentStr = value ?? "";
   const commaWarning = hasInvalidDecimalComma(currentStr);
+  const trimmedStr = currentStr.trim();
+  const previewTex = trimmedStr ? formatShortAnswerToLatex(trimmedStr) : null;
+  const showLatexPreview = Boolean(
+    trimmedStr &&
+      ((previewTex !== null && /[\\^_{}]/.test(previewTex)) ||
+        trimmedStr.includes("$"))
+  );
+  const previewHtml = showLatexPreview
+    ? renderShortAnswerLatexHtml(trimmedStr)
+    : "";
 
   const handleInsertText = (text: string, cursorOffset = 0) => {
     if (isControlled && fxInputRef.current && inputMode === "fx") {
@@ -530,6 +542,17 @@ export default function MathSymbolPad({
               Chỉ chấp nhận dấu chấm (.) cho số thập phân. Dấu phẩy (,) không được tính.
             </p>
           )}
+          {showLatexPreview && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
+              <span className="font-semibold text-slate-500 dark:text-slate-400">
+                Hiển thị:
+              </span>
+              <span
+                className="text-sm leading-normal text-slate-900 dark:text-slate-100"
+                dangerouslySetInnerHTML={{ __html: previewHtml }}
+              />
+            </div>
+          )}
         </div>
       ) : (
         <>
@@ -564,6 +587,17 @@ export default function MathSymbolPad({
             <p className="mt-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">
               Chỉ chấp nhận dấu chấm (.) cho số thập phân. Dấu phẩy (,) không được tính.
             </p>
+          )}
+          {showLatexPreview && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
+              <span className="font-semibold text-slate-500 dark:text-slate-400">
+                Hiển thị:
+              </span>
+              <span
+                className="text-sm leading-normal text-slate-900 dark:text-slate-100"
+                dangerouslySetInnerHTML={{ __html: previewHtml }}
+              />
+            </div>
           )}
 
           {isGridVisible && (

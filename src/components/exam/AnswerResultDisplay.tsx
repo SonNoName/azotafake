@@ -3,7 +3,7 @@
 import "katex/dist/katex.min.css";
 import { Check, FileText, X } from "lucide-react";
 import { normalizeShortAnswer } from "@/lib/grading";
-import { renderLatexHtml } from "@/lib/latex";
+import { renderLatexHtml, renderShortAnswerLatexHtml } from "@/lib/latex";
 import type { QuestionType } from "@/lib/types/exam";
 
 export interface AnswerResultDisplayProps {
@@ -222,6 +222,15 @@ function LatexText({
     );
   }
   return <span className={className}>{text}</span>;
+}
+
+function ShortAnswerLatex({ text }: { text: string }) {
+  return (
+    <span
+      className="leading-normal"
+      dangerouslySetInnerHTML={{ __html: renderShortAnswerLatexHtml(text) }}
+    />
+  );
 }
 
 export function AnswerResultDisplay({
@@ -482,7 +491,7 @@ export function AnswerResultDisplay({
         <div className="mb-1 font-semibold text-slate-600 dark:text-slate-300">Bài làm:</div>
         {studentText.trim() ? (
           <div
-            className={`inline-flex max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1 font-medium ${
+            className={`inline-flex max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1.5 font-medium leading-normal ${
               isShortMatch
                 ? "border-emerald-300 bg-emerald-100 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
                 : acceptedVariants.length > 0
@@ -491,7 +500,7 @@ export function AnswerResultDisplay({
             }`}
           >
             {isShortMatch && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />}
-            <LatexText text={studentText} />
+            <ShortAnswerLatex text={studentText} />
           </div>
         ) : (
           <span className="italic text-slate-400">Chưa trả lời</span>
@@ -507,9 +516,9 @@ export function AnswerResultDisplay({
             {acceptedVariants.map((variant, idx) => (
               <span
                 key={`${variant}-${idx}`}
-                className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-medium leading-normal text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
               >
-                <LatexText text={variant} />
+                <ShortAnswerLatex text={variant} />
               </span>
             ))}
           </div>

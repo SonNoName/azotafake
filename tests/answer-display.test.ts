@@ -5,7 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 (globalThis as unknown as { React: typeof React }).React = React;
 vi.mock("katex/dist/katex.min.css", () => ({}));
 
-import { renderLatexHtml } from "@/lib/latex";
+import {
+  formatShortAnswerToLatex,
+  renderLatexHtml,
+  renderShortAnswerLatexHtml,
+} from "@/lib/latex";
 import { AnswerResultDisplay } from "@/components/exam/AnswerResultDisplay";
 import { AttemptResultView } from "@/components/exam/AttemptResultView";
 import type { VisibleAttemptResult } from "@/lib/exam-visibility";
@@ -38,6 +42,33 @@ describe("renderLatexHtml", () => {
   it("does not throw on malformed LaTeX", () => {
     const broken = renderLatexHtml("<p>$\\invalidcommand{$</p>");
     expect(broken).toContain("katex");
+  });
+});
+
+describe("formatShortAnswerToLatex & renderShortAnswerLatexHtml", () => {
+  it("converts fractions, roots, exponents, constants, and raw LaTeX cleanly", () => {
+    expect(formatShortAnswerToLatex("5/4")).toBe("\\frac{5}{4}");
+    expect(formatShortAnswerToLatex("-5/4")).toBe("-\\frac{5}{4}");
+    expect(formatShortAnswerToLatex("sqrt(2)/2")).toBe("\\frac{\\sqrt{2}}{2}");
+    expect(formatShortAnswerToLatex("(x+1)/(x-1)")).toBe("\\frac{x+1}{x-1}");
+    expect(formatShortAnswerToLatex("2^3")).toBe("2^3");
+    expect(formatShortAnswerToLatex("\\frac{5}{4}")).toBe("\\frac{5}{4}");
+    expect(formatShortAnswerToLatex("pi")).toBe("\\pi");
+    expect(formatShortAnswerToLatex("3π/2")).toBe("\\frac{3\\pi}{2}");
+
+    const renderedFrac = renderShortAnswerLatexHtml("-5/4");
+    expect(renderedFrac).toContain('class="katex"');
+    expect(renderedFrac).toContain("-\\frac{5}{4}");
+  });
+
+  it("escapes XSS and non-math prose instead of rendering raw HTML", () => {
+    expect(formatShortAnswerToLatex("<script>alert(1)</script>")).toBeNull();
+    const xss = renderShortAnswerLatexHtml("<script>alert(1)</script>");
+    expect(xss).toBe("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(xss).not.toContain("<script>");
+
+    expect(formatShortAnswerToLatex("Không xác định")).toBeNull();
+    expect(renderShortAnswerLatexHtml("Không xác định")).toBe("Không xác định");
   });
 });
 
@@ -119,21 +150,37 @@ describe("AnswerResultDisplay (MCQ, TRUE_FALSE, SHORT_ANSWER, ESSAY)", () => {
     expect(saRight).not.toContain("Đáp án chấp nhận:");
   });
 
-  it("renders SHORT_ANSWER accepted variants as separate pills without raw JSON array strings", () => {
+  it("renders SHORT_ANSWER accepted variants as LaTeX pills without raw JSON array strings", () => {
     const html = renderToStaticMarkup(
       React.createElement(AnswerResultDisplay, {
         type: "SHORT_ANSWER",
-        studentAnswer: "$\\frac{5}{4}$",
+        studentAnswer: "5/4",
         correctAnswer: ["-1,25", "-5/4"],
         showCorrectAnswer: true,
       })
     );
 
     expect(html).toContain("-1,25");
-    expect(html).toContain("-5/4");
+    expect(html).toContain("\\frac{5}{4}");
+    expect(html).toContain("-\\frac{5}{4}");
     expect(html).toContain("Đáp án chấp nhận:");
     expect(html).toContain('class="katex"');
     expect(html).not.toContain('["-1,25"');
+  });
+
+  it("renders live LaTeX preview inside MathSymbolPad when typing math expressions", async () => {
+    const { default: MathSymbolPad } = await import(
+      "@/components/exam/MathSymbolPad"
+    );
+    const html = renderToStaticMarkup(
+      React.createElement(MathSymbolPad, {
+        value: "5/4",
+        onChange: () => {},
+      })
+    );
+    expect(html).toContain("Hiển thị:");
+    expect(html).toContain('class="katex"');
+    expect(html).toContain("\\frac{5}{4}");
   });
 
   it("escapes plain HTML in SHORT_ANSWER text and splits pipe-delimited variants", () => {
