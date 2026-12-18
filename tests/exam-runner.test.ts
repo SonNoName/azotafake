@@ -783,12 +783,15 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
     });
     expect(beforeCloseLb.visible).toBe(false);
 
-    // Route test: requireLogin=true returns 401 when unauthenticated, 200 with Cache-Control when authenticated
+    // Route test: GET /api/thi/[slug]/leaderboard requires a logged-in session
+    // even when requireLogin=false; guests (including guest-cookie-only) get 401,
+    // authenticated users get 200 with Cache-Control.
     mockCookieStore.clear();
+    mockPrisma.exam.findUnique.mockClear();
     mockPrisma.exam.findUnique.mockResolvedValue({
       id: "ex1",
       isPublished: true,
-      requireLogin: true,
+      requireLogin: false,
       showScoreMode: "AFTER_SUBMIT",
       closeAt: null,
       totalPoints: 10,
@@ -799,6 +802,15 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
       params: Promise.resolve({ slug: "toan-10" }),
     });
     expect(unauthRes.status).toBe(401);
+    expect(mockPrisma.exam.findUnique).not.toHaveBeenCalled();
+
+    // Guest-only cookie (azota_guest) without azota_session still gets 401
+    mockCookieStore.set(GUEST_COOKIE_NAME, await signGuestToken("guest-xyz"));
+    const guestOnlyRes = await getLeaderboard(new Request("http://localhost/api/thi/toan-10/leaderboard"), {
+      params: Promise.resolve({ slug: "toan-10" }),
+    });
+    expect(guestOnlyRes.status).toBe(401);
+    expect(mockPrisma.exam.findUnique).not.toHaveBeenCalled();
 
     mockCookieStore.set(
       SESSION_COOKIE_NAME,

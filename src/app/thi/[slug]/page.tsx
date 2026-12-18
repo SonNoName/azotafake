@@ -220,6 +220,7 @@ export default function StudentExamPage() {
         <ExamRunner
           initialData={runnerData}
           examSlug={lobby?.exam.slug ?? slug}
+          showLeaderboard={Boolean(lobby?.currentUser)}
           onExitToLobby={() => {
             setRunnerData(null);
             void loadLobby();
@@ -533,7 +534,7 @@ export default function StudentExamPage() {
         </section>
       )}
 
-      {!lobby.requiresAuth && (
+      {lobby.currentUser && !lobby.requiresAuth && (
         <ExamLeaderboard slug={exam.slug} className="mt-6" />
       )}
 
@@ -574,6 +575,7 @@ export default function StudentExamPage() {
                 examTitle={reviewData.examTitle}
                 examSlug={exam.slug}
                 currentAttemptId={reviewData.result.attemptId}
+                showLeaderboard={Boolean(lobby.currentUser)}
               />
             ) : null}
           </div>

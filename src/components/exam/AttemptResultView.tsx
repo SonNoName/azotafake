@@ -12,6 +12,7 @@ export interface AttemptResultViewProps {
   examTitle?: string;
   examSlug?: string;
   currentAttemptId?: string;
+  showLeaderboard?: boolean;
   onRetry?: () => void;
   retryLabel?: string;
 }
@@ -35,6 +36,7 @@ export function AttemptResultView({
   examTitle,
   examSlug,
   currentAttemptId,
+  showLeaderboard = false,
   onRetry,
   retryLabel,
 }: AttemptResultViewProps) {
@@ -209,7 +211,7 @@ export function AttemptResultView({
         </div>
       )}
 
-      {examSlug && (
+      {showLeaderboard && examSlug && (
         <ExamLeaderboard
           slug={examSlug}
           currentAttemptId={currentAttemptId ?? result.attemptId}
