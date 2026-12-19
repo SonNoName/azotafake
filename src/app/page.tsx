@@ -2,12 +2,10 @@ import Link from "next/link";
 import {
   ArrowRight,
   BookOpenCheck,
-  CheckCircle2,
   ClipboardCheck,
   FileSpreadsheet,
   GraduationCap,
   ShieldCheck,
-  Sparkles,
   Trophy,
 } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
@@ -16,55 +14,30 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export const dynamic = "force-dynamic";
 
-const HIGHLIGHTS = [
-  { label: "Dạng câu tự chấm", value: "3 dạng", note: "TN · Đ/S · TLN" },
-  { label: "Quảng cáo", value: "0%", note: "Tập trung hoàn toàn" },
-  { label: "Cấp tài khoản lớp", value: "Excel", note: "Mật khẩu 5 ký tự" },
-  { label: "Bảng xếp hạng", value: "Điểm + Giờ", note: "Tối ưu miễn phí" },
-];
-
-const STEPS = [
-  {
-    step: "01",
-    title: "Tạo lớp từ Excel",
-    desc: "Tải khung .xlsx chuẩn, điền tên lớp và danh sách học sinh. Hệ thống tự tạo mã lớp và mật khẩu 5 ký tự riêng cho từng em.",
-  },
-  {
-    step: "02",
-    title: "Đăng đề Word / PDF",
-    desc: "Hỗ trợ tải đề .docx / .pdf có công thức Toán, tự tách câu Trắc nghiệm, Đúng/Sai, Trả lời ngắn và cài hạn giờ làm bài.",
-  },
-  {
-    step: "03",
-    title: "Thi, BXH & Xuất báo cáo",
-    desc: "Học sinh làm bài toàn màn hình với bàn phím Toán học, xem Bảng xếp hạng điểm & thời gian; giáo viên in danh sách hoặc xuất Excel.",
-  },
-];
-
 const FEATURES = [
   {
-    title: "Quản lý lớp & Cấp mật khẩu Excel",
-    desc: "Nhập danh sách lớp từ file .xlsx khung chuẩn (hỗ trợ cả tách Họ đệm + Tên), xuất mật khẩu 5 ký tự không trùng hoặc cho học sinh tự xác nhận “Đây là tôi”.",
+    title: "Lớp học Excel",
+    note: "Mật khẩu 5 ký tự",
     Icon: FileSpreadsheet,
-    tone: "bg-blue-50 text-blue-600 dark:bg-blue-950/70 dark:text-blue-400",
+    tone: "from-sky-500/20 to-blue-500/20 text-blue-600 dark:from-sky-400/20 dark:to-blue-500/15 dark:text-sky-300",
   },
   {
-    title: "Giao & Chấm bài tập trực tiếp",
-    desc: "Xem ảnh, PDF, Word, Excel ngay trên trình duyệt. Chấm đúng/sai, xoay ảnh, vẽ nhận xét, dùng Kho nhận xét nhanh và yêu cầu nộp lại bài.",
+    title: "Chấm bài tập",
+    note: "Ảnh · PDF · Word",
     Icon: BookOpenCheck,
-    tone: "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-400",
+    tone: "from-emerald-500/20 to-teal-500/20 text-emerald-600 dark:from-emerald-400/20 dark:to-teal-500/15 dark:text-emerald-300",
   },
   {
-    title: "Thi trực tuyến 3 dạng & Bàn phím Toán",
-    desc: "Tự động chấm Trắc nghiệm, Đúng/Sai và Trả lời ngắn (không có Tự luận), tích hợp bàn phím ký hiệu Toán học + numpad gọn nhẹ và phổ điểm chi tiết.",
+    title: "Thi 3 dạng",
+    note: "TN · Đ/S · TLN + Toán",
     Icon: ClipboardCheck,
-    tone: "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400",
+    tone: "from-indigo-500/20 to-violet-500/20 text-indigo-600 dark:from-indigo-400/20 dark:to-violet-500/15 dark:text-indigo-300",
   },
   {
-    title: "Giám sát nhắc nhở & BXH điểm + thời gian",
-    desc: "Bắt buộc toàn màn hình, chống copy/in ấn; nếu vi phạm sẽ nhắc nhở quay lại và ghi nhận cho giáo viên (không đuổi khỏi bài). BXH xếp theo điểm cao & thời gian nhanh.",
+    title: "BXH & Giám sát",
+    note: "Nhắc nhở · Điểm & giờ",
     Icon: Trophy,
-    tone: "bg-amber-50 text-amber-600 dark:bg-amber-950/70 dark:text-amber-400",
+    tone: "from-amber-500/20 to-orange-500/20 text-amber-600 dark:from-amber-400/20 dark:to-orange-500/15 dark:text-amber-300",
   },
 ];
 
@@ -75,36 +48,38 @@ export default async function HomePage() {
     user?.role === "TEACHER" ? "Vào trang Giáo viên" : "Vào trang Học sinh";
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#0b1120] dark:text-slate-100">
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0b1120]/85">
+    <div className="relative flex min-h-screen flex-col overflow-x-clip bg-[#edf3ff] text-slate-900 dark:bg-[#060b16] dark:text-slate-100">
+      {/* Soft ambient liquid orbs */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute -top-32 left-[8%] h-[28rem] w-[28rem] rounded-full bg-sky-400/35 blur-[90px] dark:bg-sky-500/20" />
+        <div className="absolute top-[12%] right-[6%] h-[26rem] w-[26rem] rounded-full bg-indigo-400/30 blur-[95px] dark:bg-indigo-600/20" />
+        <div className="absolute -bottom-28 left-[35%] h-[24rem] w-[30rem] rounded-full bg-cyan-300/25 blur-[90px] dark:bg-cyan-500/12" />
+      </div>
+
+      {/* Liquid Glass Header */}
+      <header className="sticky top-0 z-30 border-b border-white/70 bg-white/55 backdrop-blur-2xl dark:border-white/10 dark:bg-slate-950/50">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-600/25 transition group-hover:scale-[1.03]">
+          <Link href="/" className="group flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600 text-white shadow-md shadow-blue-600/25 transition group-hover:scale-[1.04]">
               <GraduationCap className="h-5 w-5" />
             </span>
-            <div className="leading-tight">
-              <span className="block text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
-                Azuta
-              </span>
-              <span className="hidden text-[10px] font-medium text-slate-500 dark:text-slate-400 sm:block">
-                Không quảng cáo
-              </span>
-            </div>
+            <span className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+              Azuta
+            </span>
           </Link>
 
           <nav className="flex items-center gap-2 text-sm font-medium sm:gap-2.5">
             <ThemeToggle />
             <Link
               href="/huong-dan"
-              className="rounded-lg px-3 py-2 text-slate-600 transition hover:bg-slate-100 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-blue-400"
+              className="rounded-xl px-3 py-1.5 text-slate-700 transition hover:bg-white/70 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-blue-400"
             >
               Hướng dẫn
             </Link>
             {user ? (
               <Link
                 href={dashboardHref}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-white shadow-xs transition hover:bg-blue-700 sm:px-4"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-1.5 text-white shadow-md shadow-blue-600/25 transition hover:brightness-110 sm:px-4"
               >
                 <span>{dashboardLabel}</span>
                 <ArrowRight className="h-4 w-4" />
@@ -113,13 +88,13 @@ export default async function HomePage() {
               <>
                 <Link
                   href="/login"
-                  className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  className="rounded-xl border border-white/80 bg-white/65 px-3.5 py-1.5 text-slate-700 shadow-xs backdrop-blur-md transition hover:bg-white/90 dark:border-white/15 dark:bg-white/8 dark:text-slate-200 dark:hover:bg-white/15"
                 >
                   Đăng nhập
                 </Link>
                 <Link
                   href="/register"
-                  className="rounded-xl bg-blue-600 px-3.5 py-2 text-white shadow-xs transition hover:bg-blue-700 sm:px-4"
+                  className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-1.5 text-white shadow-md shadow-blue-600/25 transition hover:brightness-110 sm:px-4"
                 >
                   Đăng ký
                 </Link>
@@ -129,237 +104,140 @@ export default async function HomePage() {
         </div>
       </header>
 
-      <main>
-        {/* Hero with subtle ambient backdrop */}
-        <section className="relative overflow-hidden border-b border-slate-200/70 bg-gradient-to-b from-blue-50/70 via-white to-slate-50 dark:border-slate-800/70 dark:from-[#0f1c36] dark:via-[#0d1527] dark:to-[#0b1120]">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 left-1/2 h-80 w-[44rem] -translate-x-1/2 rounded-full bg-blue-400/15 blur-3xl dark:bg-blue-600/15"
-          />
+      <main className="relative mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-10 sm:py-14">
+        <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
+          {/* Minimal Hero */}
+          <div className="space-y-6 lg:col-span-7">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/60 px-3.5 py-1.5 text-xs font-semibold text-blue-700 shadow-xs ring-1 ring-inset ring-white/60 backdrop-blur-xl dark:border-blue-400/25 dark:bg-blue-500/12 dark:text-blue-300 dark:ring-white/5">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>Miễn phí · Không quảng cáo</span>
+            </div>
 
-          <div className="relative mx-auto max-w-6xl px-4 py-10 sm:py-14">
-            {user && (
-              <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-200/80 bg-blue-50/90 px-5 py-4 shadow-xs dark:border-blue-800/70 dark:bg-blue-950/50">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-bold text-white">
-                    {(user.fullName || "U").trim().charAt(0).toUpperCase()}
-                  </span>
-                  <div>
-                    <p className="text-sm font-bold text-blue-950 dark:text-blue-100">
-                      Xin chào, {user.fullName || (user.role === "TEACHER" ? "Giáo viên" : "Học sinh")}!
-                    </p>
-                    <p className="text-xs text-blue-700 dark:text-blue-300">
-                      Đang đăng nhập với vai trò{" "}
-                      {user.role === "TEACHER" ? "Giáo viên" : "Học sinh"}.
-                    </p>
-                  </div>
-                </div>
+            <h1 className="text-4xl font-extrabold leading-[1.12] tracking-tight text-slate-900 dark:text-white sm:text-5xl lg:text-[3.35rem]">
+              Giao bài &amp; thi{" "}
+              <span className="bg-gradient-to-r from-blue-600 via-sky-500 to-indigo-600 bg-clip-text text-transparent dark:from-sky-400 dark:via-blue-400 dark:to-indigo-400">
+                gọn nhẹ
+              </span>
+            </h1>
+
+            <p className="max-w-md text-base leading-relaxed text-slate-600 dark:text-slate-300">
+              Lớp Excel, đề Word/PDF, chấm tự động 3 dạng.
+            </p>
+
+            {user ? (
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link
                   href={dashboardHref}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+                  className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition hover:brightness-110"
                 >
-                  {dashboardLabel}
+                  <span>{dashboardLabel}</span>
                   <ArrowRight className="h-4 w-4" />
+                </Link>
+                <span className="inline-flex items-center gap-2 rounded-2xl border border-white/75 bg-white/55 px-4 py-2.5 text-xs font-semibold text-slate-700 backdrop-blur-xl dark:border-white/12 dark:bg-white/8 dark:text-slate-200">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold text-white">
+                    {(user.fullName || "U").trim().charAt(0).toUpperCase()}
+                  </span>
+                  {user.fullName || (user.role === "TEACHER" ? "Giáo viên" : "Học sinh")}
+                </span>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Link
+                  href="/register"
+                  className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition hover:brightness-110"
+                >
+                  <span>Bắt đầu</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  href="/login"
+                  className="rounded-2xl border border-white/80 bg-white/60 px-5 py-3 text-sm font-semibold text-slate-800 shadow-sm ring-1 ring-inset ring-white/60 backdrop-blur-xl transition hover:bg-white/85 dark:border-white/15 dark:bg-white/8 dark:text-slate-100 dark:ring-white/5 dark:hover:bg-white/15"
+                >
+                  Đăng nhập
                 </Link>
               </div>
             )}
 
-            <div className="grid items-center gap-10 lg:grid-cols-12">
-              <div className="space-y-6 lg:col-span-7">
-                <div className="inline-flex items-center gap-2 rounded-full border border-blue-200/80 bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-blue-700 shadow-xs dark:border-blue-800/70 dark:bg-blue-950/60 dark:text-blue-300">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Nền tảng học tập sạch · Miễn phí · Không quảng cáo</span>
-                </div>
-
-                <h1 className="text-3xl font-extrabold leading-[1.18] tracking-tight text-slate-900 dark:text-white sm:text-5xl">
-                  Giao bài, chấm trực tiếp &amp; thi trực tuyến{" "}
-                  <span className="bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent dark:from-blue-400 dark:to-indigo-400">
-                    gọn nhẹ cho thầy và trò
-                  </span>
-                </h1>
-
-                <p className="max-w-xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
-                  Tạo lớp từ file Excel trong 30 giây, tạo đề từ Word/PDF, giám sát toàn
-                  màn hình lịch sự (nhắc nhở, không đuổi bài) và tự động xếp hạng theo
-                  điểm số lẫn thời gian hoàn thành.
-                </p>
-
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  {user ? (
-                    <Link
-                      href={dashboardHref}
-                      className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-blue-600/20 transition hover:bg-blue-700"
-                    >
-                      <span>
-                        {user.role === "TEACHER"
-                          ? "Mở bảng điều khiển Giáo viên"
-                          : "Mở góc Học sinh"}
-                      </span>
-                      <ArrowRight className="h-4 w-4" />
-                    </Link>
-                  ) : (
-                    <>
-                      <Link
-                        href="/register"
-                        className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-blue-600/20 transition hover:bg-blue-700"
-                      >
-                        <span>Bắt đầu miễn phí</span>
-                        <ArrowRight className="h-4 w-4" />
-                      </Link>
-                      <Link
-                        href="/login"
-                        className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-                      >
-                        Đã có tài khoản? Đăng nhập
-                      </Link>
-                    </>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs font-medium text-slate-600 dark:text-slate-400">
-                  <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                    Hỗ trợ chế độ tối dễ nhìn
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <ShieldCheck className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                    Không cần webcam
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                    Không quảng cáo xen ngang
-                  </span>
-                </div>
-              </div>
-
-              <div className="lg:col-span-5">
-                <QuickAccessBox />
-              </div>
-            </div>
-
-            {/* Compact stats strip */}
-            <div className="mt-12 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-              {HIGHLIGHTS.map((item) => (
-                <div
-                  key={item.label}
-                  className="rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900/75"
-                >
-                  <div className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
-                    {item.value}
-                  </div>
-                  <div className="mt-0.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {item.label}
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {item.note}
-                  </div>
-                </div>
-              ))}
+            <div className="flex flex-wrap gap-2 pt-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <span className="rounded-full border border-white/75 bg-white/55 px-3 py-1 backdrop-blur-lg dark:border-white/10 dark:bg-white/6">
+                TN · Đ/S · TLN
+              </span>
+              <span className="rounded-full border border-white/75 bg-white/55 px-3 py-1 backdrop-blur-lg dark:border-white/10 dark:bg-white/6">
+                Không webcam
+              </span>
+              <span className="rounded-full border border-white/75 bg-white/55 px-3 py-1 backdrop-blur-lg dark:border-white/10 dark:bg-white/6">
+                Hỗ trợ Dark Mode
+              </span>
             </div>
           </div>
-        </section>
 
-        {/* How it works */}
-        <section className="mx-auto max-w-6xl px-4 py-12 sm:py-14">
-          <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold tracking-wider text-blue-600 uppercase dark:text-blue-400">
-                Quy trình gọn nhẹ
-              </p>
-              <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                Sẵn sàng tổ chức lớp học trong 3 bước
-              </h2>
-            </div>
-            <Link
-              href="/huong-dan"
-              className="inline-flex items-center gap-1 text-sm font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+          {/* Liquid Glass Quick Access Card */}
+          <div className="lg:col-span-5">
+            <QuickAccessBox />
+          </div>
+        </div>
+
+        {/* Compact Glass Feature Strip */}
+        <section className="mt-10 grid grid-cols-2 gap-3 sm:mt-12 sm:grid-cols-4 sm:gap-4">
+          {FEATURES.map(({ title, note, Icon, tone }) => (
+            <div
+              key={title}
+              className="group rounded-2xl border border-white/75 bg-white/55 p-4 shadow-[0_8px_28px_rgba(15,23,42,0.06)] ring-1 ring-inset ring-white/60 backdrop-blur-2xl transition duration-200 hover:-translate-y-0.5 hover:bg-white/70 dark:border-white/12 dark:bg-slate-900/50 dark:shadow-[0_10px_32px_rgba(0,0,0,0.35)] dark:ring-white/6 dark:hover:bg-slate-900/65"
             >
-              Xem hướng dẫn chi tiết
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-3">
-            {STEPS.map((s) => (
               <div
-                key={s.step}
-                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-blue-200 dark:border-slate-800 dark:bg-slate-900/80 dark:hover:border-blue-800"
+                className={`flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${tone}`}
               >
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-xs font-extrabold text-blue-600 dark:bg-blue-950/70 dark:text-blue-400">
-                  {s.step}
-                </span>
-                <h3 className="mt-3 text-base font-bold text-slate-900 dark:text-white">
-                  {s.title}
-                </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                  {s.desc}
-                </p>
+                <Icon className="h-4 w-4" />
               </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Feature grid */}
-        <section className="mx-auto max-w-6xl px-4 pb-14">
-          <div className="mb-7">
-            <p className="text-xs font-bold tracking-wider text-blue-600 uppercase dark:text-blue-400">
-              Tính năng chính
-            </p>
-            <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Đủ công cụ cho giáo viên và học sinh
-            </h2>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            {FEATURES.map(({ title, desc, Icon, tone }) => (
-              <div
-                key={title}
-                className="group rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition hover:border-slate-300 hover:shadow-md hover:shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900/80 dark:hover:border-slate-700"
-              >
-                <div
-                  className={`flex h-11 w-11 items-center justify-center rounded-xl ${tone}`}
-                >
-                  <Icon className="h-5 w-5" />
-                </div>
-                <h3 className="mt-4 text-base font-bold text-slate-900 dark:text-white">
-                  {title}
-                </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                  {desc}
-                </p>
-              </div>
-            ))}
-          </div>
+              <h2 className="mt-3 text-sm font-bold text-slate-900 dark:text-white">
+                {title}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                {note}
+              </p>
+            </div>
+          ))}
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-slate-200/80 bg-white py-6 dark:border-slate-800 dark:bg-[#0b1120]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 text-xs text-slate-500 dark:text-slate-400">
+      {/* Minimal Glass Footer */}
+      <footer className="relative border-t border-white/60 bg-white/40 py-4 backdrop-blur-xl dark:border-white/8 dark:bg-slate-950/35">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 text-xs text-slate-600 dark:text-slate-400">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-slate-800 dark:text-slate-200">Azuta</span>
+            <span className="font-bold text-slate-900 dark:text-slate-100">Azuta</span>
             <span>·</span>
-            <span>Công cụ học tập nội bộ dành cho trường học, không quảng cáo.</span>
+            <span>Không quảng cáo</span>
           </div>
           <div className="flex items-center gap-4 font-medium">
             <Link
               href="/huong-dan"
-              className="hover:text-blue-600 dark:hover:text-blue-400"
+              className="transition hover:text-blue-600 dark:hover:text-blue-400"
             >
               Hướng dẫn
             </Link>
-            <Link
-              href="/login"
-              className="hover:text-blue-600 dark:hover:text-blue-400"
-            >
-              Đăng nhập
-            </Link>
-            <Link
-              href="/register"
-              className="hover:text-blue-600 dark:hover:text-blue-400"
-            >
-              Đăng ký
-            </Link>
+            {user ? (
+              <Link
+                href={dashboardHref}
+                className="transition hover:text-blue-600 dark:hover:text-blue-400"
+              >
+                {dashboardLabel}
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="transition hover:text-blue-600 dark:hover:text-blue-400"
+                >
+                  Đăng nhập
+                </Link>
+                <Link
+                  href="/register"
+                  className="transition hover:text-blue-600 dark:hover:text-blue-400"
+                >
+                  Đăng ký
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </footer>

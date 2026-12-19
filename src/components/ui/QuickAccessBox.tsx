@@ -10,28 +10,24 @@ const MODES: Array<{
   id: Mode;
   label: string;
   placeholder: string;
-  hint: string;
   Icon: typeof FileCheck2;
 }> = [
   {
     id: "exam",
-    label: "Làm đề thi",
-    placeholder: "Nhập mã đề thi hoặc dán link /thi/...",
-    hint: "Ví dụ: 0458979618 hoặc https://azotafake.vercel.app/thi/...",
+    label: "Đề thi",
+    placeholder: "Mã đề hoặc link /thi/...",
     Icon: FileCheck2,
   },
   {
     id: "homework",
-    label: "Nộp bài tập",
-    placeholder: "Nhập mã bài tập hoặc dán link /bt/...",
-    hint: "Dán link bài tập giáo viên gửi qua Zalo / lớp học.",
+    label: "Bài tập",
+    placeholder: "Mã bài hoặc link /bt/...",
     Icon: BookOpen,
   },
   {
     id: "class",
-    label: "Tham gia lớp",
-    placeholder: "Nhập mã lớp 6 ký tự (VD: AZ8K2P)",
-    hint: "Nhập mã lớp để tìm tên mình và xác nhận “Đây là tôi”.",
+    label: "Vào lớp",
+    placeholder: "Mã lớp 6 ký tự (VD: AZ8K2P)",
     Icon: Users,
   },
 ];
@@ -49,11 +45,10 @@ export function QuickAccessBox() {
     setError("");
     const raw = input.trim();
     if (!raw) {
-      setError("Vui lòng nhập mã hoặc đường dẫn.");
+      setError("Nhập mã hoặc đường dẫn.");
       return;
     }
 
-    // Support pasting full URLs or paths like /bt/abc or /thi/xyz
     const btMatch = raw.match(/\/bt\/([A-Za-z0-9_-]+)/i);
     if (btMatch) {
       router.push(`/bt/${btMatch[1]}`);
@@ -66,7 +61,9 @@ export function QuickAccessBox() {
     }
     const joinMatch = raw.match(/[?&]code=([A-Za-z0-9]+)/i);
     if (joinMatch) {
-      router.push(`/student/classes/join?code=${encodeURIComponent(joinMatch[1].toUpperCase())}`);
+      router.push(
+        `/student/classes/join?code=${encodeURIComponent(joinMatch[1].toUpperCase())}`
+      );
       return;
     }
 
@@ -80,17 +77,17 @@ export function QuickAccessBox() {
   }
 
   return (
-    <div className="relative rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xl shadow-slate-900/5 dark:border-slate-700/80 dark:bg-slate-900/90 dark:shadow-black/30 sm:p-7">
-      <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/70 dark:text-blue-400">
+    <div className="relative rounded-3xl border border-white/80 bg-white/58 p-5 shadow-[0_16px_48px_rgba(15,23,42,0.1)] ring-1 ring-inset ring-white/70 backdrop-blur-2xl dark:border-white/12 dark:bg-slate-900/52 dark:shadow-[0_20px_56px_rgba(0,0,0,0.5)] dark:ring-white/8 sm:p-6">
+      <div className="flex items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600/15 to-indigo-500/20 text-blue-600 ring-1 ring-inset ring-white/60 dark:from-sky-400/20 dark:to-indigo-500/20 dark:text-sky-300 dark:ring-white/10">
           <Link2 className="h-5 w-5" />
         </div>
         <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-            Truy cập nhanh bằng mã hoặc liên kết
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            Truy cập nhanh
           </h2>
-          <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            Dán link Azuta hoặc nhập mã đề thi, bài tập, lớp học do giáo viên gửi.
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            Dán link hoặc nhập mã
           </p>
         </div>
       </div>
@@ -98,7 +95,7 @@ export function QuickAccessBox() {
       <div
         role="tablist"
         aria-label="Chọn loại truy cập nhanh"
-        className="mt-5 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-semibold dark:bg-slate-800/90"
+        className="mt-5 grid grid-cols-3 gap-1 rounded-2xl border border-white/65 bg-slate-900/[0.04] p-1 text-xs font-semibold dark:border-white/10 dark:bg-white/[0.05]"
       >
         {MODES.map(({ id, label, Icon }) => {
           const isActive = mode === id;
@@ -112,9 +109,9 @@ export function QuickAccessBox() {
                 setMode(id);
                 setError("");
               }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 transition ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 transition ${
                 isActive
-                  ? "bg-white text-blue-600 shadow-xs dark:bg-slate-900 dark:text-blue-400"
+                  ? "bg-white/90 text-blue-600 shadow-sm ring-1 ring-inset ring-white dark:bg-white/14 dark:text-sky-300 dark:ring-white/15"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
               }`}
             >
@@ -125,31 +122,28 @@ export function QuickAccessBox() {
         })}
       </div>
 
-      <form onSubmit={handleSubmit} className="mt-4 space-y-2.5">
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => {
-              setInput(e.target.value);
-              if (error) setError("");
-            }}
-            placeholder={activeMode.placeholder}
-            className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-400 dark:focus:bg-slate-950"
-          />
-          <button
-            type="submit"
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 focus:ring-2 focus:ring-blue-500/40 focus:outline-none"
-          >
-            <span>Mở ngay</span>
-            <ArrowRight className="h-4 w-4" />
-          </button>
-        </div>
-        <p className="text-[11px] text-slate-500 dark:text-slate-400">{activeMode.hint}</p>
+      <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-2 sm:flex-row">
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => {
+            setInput(e.target.value);
+            if (error) setError("");
+          }}
+          placeholder={activeMode.placeholder}
+          className="flex-1 rounded-2xl border border-white/80 bg-white/75 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 shadow-inner shadow-slate-900/[0.02] backdrop-blur-md transition focus:border-blue-500/70 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-white/12 dark:bg-slate-950/65 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400/70 dark:focus:bg-slate-950/85"
+        />
+        <button
+          type="submit"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:brightness-110 focus:ring-2 focus:ring-blue-500/40 focus:outline-none"
+        >
+          <span>Mở</span>
+          <ArrowRight className="h-4 w-4" />
+        </button>
       </form>
 
       {error && (
-        <p className="mt-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300">
+        <p className="mt-2.5 rounded-xl border border-rose-200/80 bg-rose-50/85 px-3 py-2 text-xs font-medium text-rose-700 backdrop-blur-md dark:border-rose-500/30 dark:bg-rose-950/45 dark:text-rose-300">
           {error}
         </p>
       )}

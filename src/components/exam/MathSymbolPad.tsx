@@ -480,38 +480,48 @@ export default function MathSymbolPad({
   };
 
   return (
-    <div className="mt-2.5 rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+    <div className="mt-3 rounded-2xl border border-slate-200/85 bg-white/85 p-3.5 shadow-[0_10px_30px_rgba(15,23,42,0.06)] ring-1 ring-inset ring-white/70 backdrop-blur-xl dark:border-white/12 dark:bg-slate-900/78 dark:shadow-[0_12px_36px_rgba(0,0,0,0.4)] dark:ring-white/6">
       {/* Top mode switcher + Clear all */}
       <div className="flex items-center justify-between gap-2">
-        <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+        <div
+          role="tablist"
+          aria-label="Chế độ nhập đáp án"
+          className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200/70 bg-slate-100/85 p-1 dark:border-white/10 dark:bg-slate-800/80"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={inputMode === "keyboard"}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setInputMode("keyboard")}
             title="Chế độ bàn phím văn bản"
-            className={`inline-flex h-7 w-9 items-center justify-center rounded-md text-xs font-semibold transition ${
+            className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition ${
               inputMode === "keyboard"
-                ? "bg-white text-blue-600 shadow-xs dark:bg-slate-700 dark:text-blue-400"
+                ? "bg-white text-blue-600 shadow-xs ring-1 ring-inset ring-slate-200/60 dark:bg-slate-700 dark:text-sky-300 dark:ring-white/10"
                 : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
             }`}
           >
-            <Keyboard className="h-4 w-4" />
+            <Keyboard className="h-3.5 w-3.5" />
+            <span>Nhập</span>
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={inputMode === "fx"}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               setInputMode("fx");
               setIsGridVisible(true);
             }}
             title="Chế độ công thức & ký hiệu toán học"
-            className={`inline-flex h-7 w-9 items-center justify-center rounded-md font-serif text-sm italic font-bold transition ${
+            className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition ${
               inputMode === "fx"
-                ? "bg-white text-blue-600 shadow-xs dark:bg-slate-700 dark:text-blue-400"
+                ? "bg-white text-blue-600 shadow-xs ring-1 ring-inset ring-slate-200/60 dark:bg-slate-700 dark:text-sky-300 dark:ring-white/10"
                 : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
             }`}
           >
-            fx
+            <span className="font-serif text-sm font-bold italic leading-none">fx</span>
+            <span>Toán</span>
           </button>
         </div>
 
@@ -519,7 +529,7 @@ export default function MathSymbolPad({
           type="button"
           onMouseDown={(e) => e.preventDefault()}
           onClick={handlePadClear}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-600 transition hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-400 dark:hover:bg-rose-900/40"
+          className="inline-flex items-center gap-1 rounded-xl border border-rose-200/80 bg-rose-50/80 px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-100 dark:border-rose-500/25 dark:bg-rose-500/12 dark:text-rose-300 dark:hover:bg-rose-500/20"
         >
           <X className="h-3.5 w-3.5" />
           <span>Xóa tất cả</span>
@@ -528,27 +538,27 @@ export default function MathSymbolPad({
 
       {/* Mode 1: Plain Keyboard textarea */}
       {inputMode === "keyboard" ? (
-        <div className="mt-2.5">
+        <div className="mt-3">
           <textarea
             ref={textareaRef}
-            rows={4}
+            rows={3}
             value={currentStr}
             onChange={(e) => onChange?.(e.target.value)}
             placeholder={placeholder}
-            className="w-full select-text rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            className="w-full select-text resize-y rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15 focus:outline-none dark:border-white/12 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400 dark:focus:bg-slate-950"
           />
           {commaWarning && (
-            <p className="mt-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">
+            <p className="mt-2 rounded-xl border border-rose-200/90 bg-rose-50/90 px-3 py-1.5 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-300">
               Chỉ chấp nhận dấu chấm (.) cho số thập phân. Dấu phẩy (,) không được tính.
             </p>
           )}
           {showLatexPreview && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
-              <span className="font-semibold text-slate-500 dark:text-slate-400">
+            <div className="mt-2 flex flex-wrap items-center gap-2.5 rounded-xl border border-blue-200/75 bg-gradient-to-r from-blue-50/85 via-sky-50/70 to-indigo-50/75 px-3 py-2 text-xs text-slate-700 dark:border-sky-400/25 dark:from-blue-950/45 dark:via-slate-900/60 dark:to-indigo-950/40 dark:text-slate-200">
+              <span className="rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-blue-700 uppercase shadow-2xs dark:bg-sky-500/15 dark:text-sky-300">
                 Hiển thị:
               </span>
               <span
-                className="text-sm leading-normal text-slate-900 dark:text-slate-100"
+                className="text-base leading-normal text-slate-900 dark:text-white"
                 dangerouslySetInnerHTML={{ __html: previewHtml }}
               />
             </div>
@@ -558,24 +568,27 @@ export default function MathSymbolPad({
         <>
           {/* Mode 2: fx input bar with [÷×] keypad toggle */}
           {isControlled && (
-            <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-1.5 pl-3 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-950">
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-slate-200/90 bg-slate-50/75 p-1.5 pl-2.5 transition focus-within:border-blue-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500/15 dark:border-white/12 dark:bg-slate-950/75 dark:focus-within:border-sky-400 dark:focus-within:bg-slate-950">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-blue-100/80 font-serif text-xs font-bold italic text-blue-700 dark:bg-sky-500/20 dark:text-sky-300">
+                fx
+              </span>
               <input
                 ref={fxInputRef}
                 type="text"
                 value={currentStr}
                 onChange={(e) => onChange!(e.target.value)}
                 placeholder={placeholder}
-                className="min-w-0 flex-1 select-text bg-transparent text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100"
+                className="min-w-0 flex-1 select-text bg-transparent text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
               />
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => setIsGridVisible((prev) => !prev)}
                 title={isGridVisible ? "Thu gọn bảng ký hiệu" : "Mở bảng ký hiệu"}
-                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border text-xs font-bold transition ${
+                className={`inline-flex h-8 w-9 shrink-0 items-center justify-center rounded-lg border text-xs font-bold transition ${
                   isGridVisible
-                    ? "border-blue-200 bg-blue-50 text-blue-600 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-400"
-                    : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    ? "border-blue-200 bg-blue-50 text-blue-600 shadow-2xs dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                 }`}
               >
                 ÷×
@@ -584,26 +597,26 @@ export default function MathSymbolPad({
           )}
 
           {commaWarning && (
-            <p className="mt-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">
+            <p className="mt-2 rounded-xl border border-rose-200/90 bg-rose-50/90 px-3 py-1.5 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-300">
               Chỉ chấp nhận dấu chấm (.) cho số thập phân. Dấu phẩy (,) không được tính.
             </p>
           )}
           {showLatexPreview && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
-              <span className="font-semibold text-slate-500 dark:text-slate-400">
+            <div className="mt-2 flex flex-wrap items-center gap-2.5 rounded-xl border border-blue-200/75 bg-gradient-to-r from-blue-50/85 via-sky-50/70 to-indigo-50/75 px-3 py-2 text-xs text-slate-700 dark:border-sky-400/25 dark:from-blue-950/45 dark:via-slate-900/60 dark:to-indigo-950/40 dark:text-slate-200">
+              <span className="rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-blue-700 uppercase shadow-2xs dark:bg-sky-500/15 dark:text-sky-300">
                 Hiển thị:
               </span>
               <span
-                className="text-sm leading-normal text-slate-900 dark:text-slate-100"
+                className="text-base leading-normal text-slate-900 dark:text-white"
                 dangerouslySetInnerHTML={{ __html: previewHtml }}
               />
             </div>
           )}
 
           {isGridVisible && (
-            <div className="mt-2.5 rounded-xl border border-slate-100 bg-slate-50/60 p-2 dark:border-slate-800 dark:bg-slate-950/40">
-              {/* Category Tabs */}
-              <div className="mb-2.5 flex items-center gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800">
+            <div className="mt-3 rounded-2xl border border-slate-200/75 bg-slate-100/65 p-2.5 dark:border-white/8 dark:bg-slate-950/55">
+              {/* Category Pill Tabs */}
+              <div className="mb-2.5 flex items-center gap-1 overflow-x-auto rounded-xl bg-white/60 p-1 shadow-inner shadow-slate-900/[0.02] dark:bg-white/[0.04]">
                 {MATH_PAD_CATEGORIES.map((cat) => {
                   const isActive = cat.key === activeCategory;
                   return (
@@ -612,20 +625,20 @@ export default function MathSymbolPad({
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => setActiveCategory(cat.key)}
-                      className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 py-2 text-xs transition ${
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs transition ${
                         isActive
-                          ? "border-blue-600 font-bold text-blue-700 dark:border-blue-400 dark:text-blue-400"
-                          : "border-transparent font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                          ? "bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold text-white shadow-sm shadow-blue-600/20 dark:from-sky-500 dark:to-indigo-500"
+                          : "font-medium text-slate-600 hover:bg-white/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-100"
                       }`}
                     >
-                      <span className="font-serif text-xs">{cat.icon}</span>
+                      <span className="font-serif text-xs opacity-90">{cat.icon}</span>
                       <span>{cat.label}</span>
                     </button>
                   );
                 })}
               </div>
 
-              {/* 6-column categorized key grid */}
+              {/* 6-column tactile key grid */}
               <div className="grid grid-cols-6 gap-1.5">
                 {currentTab.keys.map((keySpec) => {
                   const displayLabel =
@@ -638,12 +651,12 @@ export default function MathSymbolPad({
 
                   const variantClasses =
                     keySpec.action === "shift" && isUppercase
-                      ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
+                      ? "border-blue-600 bg-gradient-to-b from-blue-500 to-blue-600 text-white shadow-sm shadow-blue-600/25 hover:brightness-110"
                       : keySpec.variant === "danger"
-                        ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-400"
+                        ? "border-rose-200/90 bg-rose-50/90 text-rose-600 hover:bg-rose-100 dark:border-rose-500/25 dark:bg-rose-500/12 dark:text-rose-300 dark:hover:bg-rose-500/22"
                         : keySpec.variant === "accent"
-                          ? "border-blue-200 bg-blue-50/90 text-blue-700 hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
-                          : "border-slate-200 bg-white text-slate-800 hover:border-blue-300 hover:bg-blue-50/50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-blue-500";
+                          ? "border-blue-200/85 bg-gradient-to-b from-blue-50 to-sky-50/90 text-blue-700 hover:from-blue-100 hover:to-sky-100 dark:border-sky-500/25 dark:from-sky-500/16 dark:to-indigo-500/12 dark:text-sky-200 dark:hover:from-sky-500/25 dark:hover:to-indigo-500/20"
+                          : "border-slate-200/90 bg-white text-slate-800 hover:border-blue-300 hover:bg-blue-50/40 dark:border-white/10 dark:bg-slate-800/90 dark:text-slate-100 dark:hover:border-sky-400/50 dark:hover:bg-slate-700/90";
 
                   return (
                     <button
@@ -652,7 +665,7 @@ export default function MathSymbolPad({
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => handleKeyPress(keySpec)}
                       title={keySpec.title}
-                      className={`flex h-9 items-center justify-center rounded-lg border text-sm font-medium shadow-[0_1px_0_rgba(15,23,42,0.03)] transition ${
+                      className={`flex h-10 items-center justify-center rounded-xl border text-sm font-medium shadow-[0_1.5px_0_rgba(15,23,42,0.06)] transition active:translate-y-[1px] active:scale-[0.98] ${
                         keySpec.colSpan === 2 ? "col-span-2" : ""
                       } ${variantClasses}`}
                     >
@@ -663,43 +676,45 @@ export default function MathSymbolPad({
               </div>
 
               {/* Bottom cursor navigation & collapse bar */}
-              <div className="mt-2.5 flex items-center gap-1.5 border-t border-slate-200 pt-2 dark:border-slate-800">
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => moveCursor("left")}
-                  title="Di chuyển con trỏ sang trái"
-                  className="flex h-9 flex-1 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                >
-                  ‹
-                </button>
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => moveCursor("right")}
-                  title="Di chuyển con trỏ sang phải"
-                  className="flex h-9 flex-1 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                >
-                  ›
-                </button>
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => moveCursor("start")}
-                  title="Về đầu dòng"
-                  className="flex h-9 flex-1 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                >
-                  ⌃
-                </button>
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => moveCursor("end")}
-                  title="Về cuối dòng"
-                  className="flex h-9 flex-1 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                >
-                  ⌄
-                </button>
+              <div className="mt-2.5 flex items-center gap-1.5 border-t border-slate-200/80 pt-2.5 dark:border-white/10">
+                <div className="grid flex-1 grid-cols-4 gap-1 rounded-xl bg-white/60 p-0.5 dark:bg-white/[0.04]">
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => moveCursor("left")}
+                    title="Di chuyển con trỏ sang trái"
+                    className="flex h-8 items-center justify-center rounded-lg text-base font-medium text-slate-700 transition hover:bg-white hover:shadow-2xs dark:text-slate-200 dark:hover:bg-white/10"
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => moveCursor("right")}
+                    title="Di chuyển con trỏ sang phải"
+                    className="flex h-8 items-center justify-center rounded-lg text-base font-medium text-slate-700 transition hover:bg-white hover:shadow-2xs dark:text-slate-200 dark:hover:bg-white/10"
+                  >
+                    ›
+                  </button>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => moveCursor("start")}
+                    title="Về đầu dòng"
+                    className="flex h-8 items-center justify-center rounded-lg text-base font-medium text-slate-700 transition hover:bg-white hover:shadow-2xs dark:text-slate-200 dark:hover:bg-white/10"
+                  >
+                    ⌃
+                  </button>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => moveCursor("end")}
+                    title="Về cuối dòng"
+                    className="flex h-8 items-center justify-center rounded-lg text-base font-medium text-slate-700 transition hover:bg-white hover:shadow-2xs dark:text-slate-200 dark:hover:bg-white/10"
+                  >
+                    ⌄
+                  </button>
+                </div>
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
@@ -708,7 +723,7 @@ export default function MathSymbolPad({
                     else setIsGridVisible(false);
                   }}
                   title="Đóng bàn phím toán học"
-                  className="flex h-9 w-11 shrink-0 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-400"
+                  className="flex h-9 w-11 shrink-0 items-center justify-center rounded-xl border border-rose-200/90 bg-rose-50/90 text-rose-600 transition hover:bg-rose-100 active:scale-[0.97] dark:border-rose-500/25 dark:bg-rose-500/12 dark:text-rose-300 dark:hover:bg-rose-500/22"
                 >
                   <CollapseKeyboardIcon />
                 </button>
@@ -718,8 +733,12 @@ export default function MathSymbolPad({
         </>
       )}
 
-      <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-        Chỉ chấp nhận dấu chấm <code className="font-semibold text-slate-700 dark:text-slate-200">.</code> cho số thập phân
+      <p className="mt-2.5 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+        <span>Dùng dấu chấm</span>
+        <code className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-700 dark:bg-white/10 dark:text-slate-200">
+          .
+        </code>
+        <span>cho số thập phân</span>
       </p>
     </div>
   );
