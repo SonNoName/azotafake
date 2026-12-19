@@ -4,14 +4,21 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
+  BookOpen,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Eye,
+  FileText,
+  GraduationCap,
+  HelpCircle,
   History,
   Home,
   Lock,
-  Play,
   RotateCcw,
   ShieldCheck,
+  User,
   UserCheck,
   X,
 } from "lucide-react";
@@ -84,6 +91,20 @@ function getAttemptStatusMeta(status: string): { label: string; className: strin
     return { label: "Đã nộp", className: "bg-blue-50 text-blue-700" };
   }
   return { label: "Hết giờ", className: "bg-amber-50 text-amber-800" };
+}
+
+function formatOpenWindow(openAt: string | null, closeAt: string | null): string {
+  if (!openAt && !closeAt) return "Tự do";
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleString("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  if (openAt && closeAt) return `${fmt(openAt)} – ${fmt(closeAt)}`;
+  if (openAt) return `Từ ${fmt(openAt)}`;
+  return `Đến ${fmt(closeAt!)}`;
 }
 
 export default function StudentExamPage() {
@@ -239,11 +260,18 @@ export default function StudentExamPage() {
 
   if (error || !lobby) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-2xl items-center justify-center px-4">
-        <div className="w-full rounded-xl border border-red-200 bg-white p-6 text-center shadow-sm">
+      <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center gap-3 px-4">
+        <div className="w-full rounded-2xl border border-red-200 bg-white p-6 text-center shadow-sm">
           <h1 className="text-lg font-bold text-red-700">
             {error || "Không tìm thấy bài thi."}
           </h1>
+          <Link
+            href="/"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Home className="h-3.5 w-3.5" />
+            Về trang chủ
+          </Link>
         </div>
       </main>
     );
@@ -255,287 +283,452 @@ export default function StudentExamPage() {
     exam.status === "OPEN" &&
     (exam.maxAttempts === 0 || lobby.attemptsUsed < exam.maxAttempts);
 
+  const boundRoster = lobby.currentUser
+    ? lobby.classes
+        .flatMap((c) => c.rosterEntries)
+        .find((r) => r.studentId === lobby.currentUser?.userId) ?? null
+    : null;
+
+  const dashboardHref =
+    lobby.currentUser?.role === "TEACHER" ? "/teacher" : "/student";
+  const displayName =
+    boundRoster?.fullName ||
+    (lobby.currentUser?.role === "TEACHER" ? "Giáo viên" : "Học sinh");
+  const displayInitial = displayName.trim().charAt(0).toUpperCase() || "A";
+  const roleLabel =
+    lobby.currentUser?.role === "TEACHER" ? "Giáo viên" : "Học sinh";
+
   return (
-    <main className="mx-auto min-h-screen max-w-2xl px-4 py-10">
-      <div className="mb-4 flex items-center justify-between">
+    <div className="flex min-h-[calc(100vh-2.5rem)] bg-[#1d4ed8] dark:bg-blue-950">
+      {/* Slim deep-blue Azota-style left icon rail */}
+      <aside className="hidden w-16 shrink-0 flex-col items-center gap-3 py-4 text-white md:flex">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          title="Azuta — Trang chủ"
+          className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-white transition hover:bg-white/25"
         >
-          <Home className="h-3.5 w-3.5" />
-          Về trang chủ
+          <GraduationCap className="h-5 w-5" />
         </Link>
-      </div>
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-            {exam.mode === "PDF_SHEET" ? "Đề thi PDF" : "Đề thi trực tuyến"}
-          </span>
-          <span
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${
-              exam.status === "OPEN"
-                ? "bg-emerald-50 text-emerald-700"
-                : "bg-amber-50 text-amber-800"
-            }`}
-          >
-            {exam.status === "OPEN"
-              ? "Đang mở"
-              : exam.status === "NOT_OPEN"
-                ? "Chưa mở"
-                : "Đã đóng"}
-          </span>
-        </div>
 
-        <h1 className="mt-3 text-2xl font-bold text-slate-900">{exam.title}</h1>
-        {exam.description && (
-          <p className="mt-2 text-sm text-slate-600">{exam.description}</p>
-        )}
+        <Link
+          href="/"
+          title="Trang chủ"
+          aria-label="Trang chủ"
+          className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-100 transition hover:bg-white/15 hover:text-white"
+        >
+          <Home className="h-5 w-5" />
+        </Link>
 
-        <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-3">
-          <div>
-            <div className="text-xs text-slate-500">Giáo viên</div>
-            <div className="font-semibold text-slate-800">{exam.teacherName}</div>
-          </div>
-          <div>
-            <div className="text-xs text-slate-500">Thời gian làm bài</div>
-            <div className="inline-flex items-center gap-1 font-semibold text-slate-800">
-              <Clock className="h-3.5 w-3.5 text-blue-600" />
-              {exam.durationMinutes} phút
+        <Link
+          href={`/thi/${exam.slug}`}
+          title="Đề thi hiện tại"
+          aria-label="Đề thi hiện tại"
+          className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-[#1d4ed8] shadow-sm dark:bg-slate-900 dark:text-blue-400"
+        >
+          <FileText className="h-5 w-5" />
+        </Link>
+
+        <Link
+          href={lobby.currentUser ? dashboardHref : "/student"}
+          title="Bảng điều khiển"
+          aria-label="Bảng điều khiển"
+          className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-100 transition hover:bg-white/15 hover:text-white"
+        >
+          <BookOpen className="h-5 w-5" />
+        </Link>
+
+        <Link
+          href="/huong-dan"
+          title="Hướng dẫn"
+          aria-label="Hướng dẫn"
+          className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-100 transition hover:bg-white/15 hover:text-white"
+        >
+          <HelpCircle className="h-5 w-5" />
+        </Link>
+      </aside>
+
+      {/* Rounded inner canvas */}
+      <div className="flex min-w-0 flex-1 flex-col bg-slate-50 shadow-sm md:my-2 md:mr-2 md:rounded-2xl">
+        {/* Top bar inside canvas */}
+        <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 md:rounded-t-2xl">
+          <div className="flex items-center gap-3">
+            <Link
+              href={lobby.currentUser ? dashboardHref : "/"}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              <span>Quay lại</span>
+            </Link>
+            <div className="flex items-center gap-2 md:hidden">
+              <Link
+                href="/"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                aria-label="Trang chủ"
+              >
+                <Home className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/huong-dan"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                aria-label="Hướng dẫn"
+              >
+                <HelpCircle className="h-4 w-4" />
+              </Link>
             </div>
           </div>
-          <div>
-            <div className="text-xs text-slate-500">Số lần làm bài</div>
-            <div className="font-semibold text-slate-800">
-              {exam.maxAttempts === 0
-                ? `${lobby.attemptsUsed} / Không giới hạn`
-                : `${lobby.attemptsUsed} / ${exam.maxAttempts}`}
-            </div>
-          </div>
-        </div>
 
-        {(exam.enableSupervision || exam.blockCopyPaste) && (
-          <div className="mt-4 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-            <div className="flex items-center gap-1.5 font-semibold">
-              <ShieldCheck className="h-4 w-4 text-amber-700 dark:text-amber-400" />
-              Quy định giám sát bài thi
-            </div>
-            {exam.enableSupervision && (
-              <p>
-                • Bắt buộc chế độ Toàn màn hình trong suốt quá trình làm bài; nếu thoát toàn màn hình, chuyển tab/ứng dụng, sao chép hoặc chụp ảnh màn hình, hệ thống sẽ hiển thị nhắc nhở, yêu cầu quay lại Toàn màn hình và ghi nhận số lần vi phạm để báo về nhà trường / giáo viên bộ môn (không đuổi khỏi bài thi).
-              </p>
-            )}
-            {exam.blockCopyPaste && (
-              <p>• Vô hiệu hóa thao tác sao chép, cắt, dán và chuột phải trong lúc làm bài.</p>
-            )}
-          </div>
-        )}
-
-        {lobby.requiresAuth ? (
-          <div className="mt-6 rounded-xl border border-blue-200 bg-blue-50 p-5 text-center">
-            <p className="text-sm font-medium text-blue-900">
-              Bài thi yêu cầu đăng nhập tài khoản học sinh.
-            </p>
+          {lobby.currentUser ? (
+            <Link
+              href={dashboardHref}
+              className="flex items-center gap-2.5 rounded-xl px-2 py-1 transition hover:bg-slate-100"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1d4ed8] text-xs font-bold text-white">
+                {displayInitial}
+              </span>
+              <div className="hidden text-left leading-tight sm:block">
+                <div className="text-xs font-semibold text-slate-900">
+                  {displayName}
+                </div>
+                <div className="text-[11px] text-slate-500">{roleLabel}</div>
+              </div>
+            </Link>
+          ) : (
             <Link
               href={`/login?next=${encodeURIComponent(`/thi/${exam.slug}`)}`}
-              className="mt-3 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
-              Đăng nhập để làm bài
+              Đăng nhập
             </Link>
-          </div>
-        ) : lobby.activeAttempt ? (
-          <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-5">
-            <p className="text-sm font-semibold text-emerald-900">
-              Bạn đang có một bài làm chưa nộp (hết hạn lúc{" "}
-              {new Date(lobby.activeAttempt.expiresAt).toLocaleTimeString("vi-VN")}).
-            </p>
-            {startError && (
-              <p className="mt-2 text-xs text-red-700">{startError}</p>
-            )}
-            <button
-              type="button"
-              disabled={starting}
-              onClick={() => void handleStart()}
-              className="mt-3 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              <RotateCcw className="h-4 w-4" />
-              {starting ? "Đang khôi phục..." : "Làm tiếp bài đang dở"}
-            </button>
-          </div>
-        ) : canStartNew ? (
-          <div className="mt-6 space-y-4 border-t border-slate-100 pt-5">
-            {lobby.classes.length > 0 && (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Chọn lớp
-                  </label>
-                  <select
-                    value={selectedClassId}
-                    onChange={(e) => {
-                      setSelectedClassId(e.target.value);
-                      setRosterEntryId("");
-                    }}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  >
-                    {lobby.classes.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Chọn tên trong danh sách lớp
-                  </label>
-                  <select
-                    value={rosterEntryId}
-                    onChange={(e) => setRosterEntryId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  >
-                    <option value="">-- Chọn học sinh --</option>
-                    {activeClass?.rosterEntries.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.orderIndex}. {r.fullName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
+          )}
+        </header>
 
-            {!lobby.currentUser && !rosterEntryId && (
-              <div>
-                <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
-                  <UserCheck className="h-3.5 w-3.5" />
-                  Họ và tên thí sinh
-                </label>
-                <input
-                  type="text"
-                  value={guestName}
-                  onChange={(e) => setGuestName(e.target.value)}
-                  placeholder="Nhập họ và tên của bạn"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-                />
-              </div>
-            )}
-
-            {exam.passwordRequired && (
-              <div>
-                <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
-                  <Lock className="h-3.5 w-3.5" />
-                  Mật khẩu bài thi
-                </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Nhập mật khẩu do giáo viên cung cấp"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-                />
-              </div>
-            )}
-
-            {startError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                {startError}
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={starting}
-              onClick={() => void handleStart()}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              <Play className="h-4 w-4" />
-              {starting ? "Đang chuẩn bị đề thi..." : "Bắt đầu làm bài"}
-            </button>
-          </div>
-        ) : (
-          <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-sm text-slate-600">
-            <p>
-              {exam.status !== "OPEN"
-                ? "Bài thi hiện không trong thời gian mở."
-                : "Bạn đã sử dụng hết số lần làm bài cho phép."}
-            </p>
-            <Link
-              href="/"
-              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-            >
-              <Home className="h-3.5 w-3.5" />
-              Về trang chủ
-            </Link>
-          </div>
-        )}
-      </div>
-
-      {lobby.currentUser && (lobby.finishedAttempts?.length ?? 0) > 0 && (
-        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-              <History className="h-4 w-4 text-blue-600" />
-              Lịch sử làm bài của bạn ({lobby.finishedAttempts?.length ?? 0})
-            </h2>
-          </div>
-
-          <div className="space-y-3">
-            {lobby.finishedAttempts?.map((att) => {
-              const meta = getAttemptStatusMeta(att.status);
-              const timeText = att.submittedAt
-                ? `Nộp lúc ${new Date(att.submittedAt).toLocaleString("vi-VN")}`
-                : `Bắt đầu lúc ${new Date(att.startedAt).toLocaleString("vi-VN")}`;
-              return (
-                <div
-                  key={att.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+        <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center px-4 py-8 sm:py-10">
+          {/* Centered crisp exam card */}
+          <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+            <div className="text-center">
+              <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
+                <span
+                  className={`rounded-full px-3 py-0.5 text-xs font-semibold ${
+                    exam.status === "OPEN"
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-amber-50 text-amber-800"
+                  }`}
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-slate-900">
-                        Lần {att.attemptNumber}
-                      </span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta.className}`}
-                      >
-                        {meta.label}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500">{timeText}</p>
-                    <p className="text-xs font-medium text-slate-700">
-                      {att.canViewScore ? (
-                        att.totalScore !== null ? (
-                          <span className="text-emerald-700">
-                            Điểm: {att.totalScore} / {att.maxPoints}
-                          </span>
-                        ) : (
-                          <span className="text-slate-600">Đang chờ chấm điểm</span>
-                        )
-                      ) : (
-                        <span className="text-amber-700">
-                          {att.scoreHiddenReason || "Điểm đang được ẩn"}
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleReviewAttempt(att.id)}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    Xem lại bài làm
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+                  {exam.status === "OPEN"
+                    ? "Đang mở"
+                    : exam.status === "NOT_OPEN"
+                      ? "Chưa mở"
+                      : "Đã đóng"}
+                </span>
+              </div>
 
-      {!lobby.requiresAuth && (
-        <ExamLeaderboard slug={exam.slug} className="mt-6" />
-      )}
+              <h1 className="text-xl font-extrabold uppercase tracking-tight text-slate-900 sm:text-2xl">
+                {exam.title}
+              </h1>
+              <p className="mt-1 text-xs font-medium text-slate-500">
+                Mã đề thi: <span className="font-mono text-slate-700">{exam.slug}</span>
+              </p>
+              {exam.description && (
+                <p className="mt-2 text-sm text-slate-600">{exam.description}</p>
+              )}
+            </div>
+
+            {/* Clean metadata rows */}
+            <div className="mt-6 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/70 px-4 text-sm">
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="inline-flex items-center gap-2 text-slate-600">
+                  <Clock className="h-4 w-4 text-blue-600" />
+                  Thời gian làm bài
+                </span>
+                <span className="font-semibold text-slate-900">
+                  {exam.durationMinutes} phút
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="inline-flex items-center gap-2 text-slate-600">
+                  <Calendar className="h-4 w-4 text-blue-600" />
+                  Thời gian vào thi
+                </span>
+                <span className="text-right font-semibold text-slate-900">
+                  {formatOpenWindow(exam.openAt, exam.closeAt)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="inline-flex items-center gap-2 text-slate-600">
+                  <FileText className="h-4 w-4 text-blue-600" />
+                  Loại đề
+                </span>
+                <span className="font-semibold text-slate-900">
+                  {exam.mode === "PDF_SHEET"
+                    ? "Phiếu PDF chia đôi"
+                    : "Đề thi trực tuyến"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="inline-flex items-center gap-2 text-slate-600">
+                  <User className="h-4 w-4 text-blue-600" />
+                  Giáo viên
+                </span>
+                <span className="font-semibold text-slate-900">
+                  {exam.teacherName}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="inline-flex items-center gap-2 text-slate-600">
+                  <RotateCcw className="h-4 w-4 text-blue-600" />
+                  Lượt làm bài của bạn
+                </span>
+                <span className="font-semibold text-slate-900">
+                  {exam.maxAttempts === 0
+                    ? `${lobby.attemptsUsed} / Không giới hạn`
+                    : `${lobby.attemptsUsed} / ${exam.maxAttempts}`}
+                  <span className="ml-1.5 text-xs font-normal text-slate-500">
+                    (Thang {exam.totalPoints}đ)
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            {lobby.requiresAuth ? (
+              <div className="mt-6 rounded-xl border border-blue-200 bg-blue-50 p-5 text-center">
+                <p className="text-sm font-medium text-blue-900">
+                  Bài thi yêu cầu đăng nhập tài khoản học sinh.
+                </p>
+                <Link
+                  href={`/login?next=${encodeURIComponent(`/thi/${exam.slug}`)}`}
+                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-orange-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-orange-600"
+                >
+                  <span>Đăng nhập để làm bài</span>
+                  <ChevronRight className="h-4 w-4" />
+                </Link>
+              </div>
+            ) : lobby.activeAttempt ? (
+              <div className="mt-6 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                <p className="text-sm font-semibold text-emerald-900">
+                  Bạn đang có bài làm chưa nộp (hết hạn lúc{" "}
+                  {new Date(lobby.activeAttempt.expiresAt).toLocaleTimeString("vi-VN")}
+                  ).
+                </p>
+                {startError && (
+                  <p className="text-xs text-red-700">{startError}</p>
+                )}
+                <button
+                  type="button"
+                  disabled={starting}
+                  onClick={() => void handleStart()}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-orange-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-orange-600 disabled:opacity-50"
+                >
+                  <span>{starting ? "Đang khôi phục..." : "Làm tiếp bài đang dở"}</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            ) : canStartNew ? (
+              <div className="mt-6 space-y-4">
+                {lobby.classes.length > 0 && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Chọn lớp
+                      </label>
+                      <select
+                        value={selectedClassId}
+                        onChange={(e) => {
+                          setSelectedClassId(e.target.value);
+                          setRosterEntryId("");
+                        }}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      >
+                        {lobby.classes.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Chọn tên trong danh sách lớp
+                      </label>
+                      <select
+                        value={rosterEntryId}
+                        onChange={(e) => setRosterEntryId(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      >
+                        <option value="">-- Chọn học sinh --</option>
+                        {activeClass?.rosterEntries.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.orderIndex}. {r.fullName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {!lobby.currentUser && !rosterEntryId && (
+                  <div>
+                    <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
+                      <UserCheck className="h-3.5 w-3.5" />
+                      Họ và tên thí sinh
+                    </label>
+                    <input
+                      type="text"
+                      value={guestName}
+                      onChange={(e) => setGuestName(e.target.value)}
+                      placeholder="Nhập họ và tên của bạn"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                {exam.passwordRequired && (
+                  <div>
+                    <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
+                      <Lock className="h-3.5 w-3.5" />
+                      Mật khẩu bài thi
+                    </label>
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Nhập mật khẩu do giáo viên cung cấp"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                {startError && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                    {startError}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={starting}
+                  onClick={() => void handleStart()}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-orange-500 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600 disabled:opacity-50"
+                >
+                  <span>{starting ? "Đang chuẩn bị đề thi..." : "Bắt đầu thi"}</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-sm text-slate-600">
+                <p>
+                  {exam.status !== "OPEN"
+                    ? "Bài thi hiện không trong thời gian mở."
+                    : "Bạn đã sử dụng hết số lần làm bài cho phép."}
+                </p>
+                <Link
+                  href="/"
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                >
+                  <Home className="h-3.5 w-3.5" />
+                  Về trang chủ
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* Subtle link to full student history */}
+          {lobby.currentUser && (
+            <div className="mt-4">
+              <Link
+                href="/student/history"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+              >
+                <History className="h-3.5 w-3.5 text-blue-600" />
+                Xem lịch sử làm bài
+              </Link>
+            </div>
+          )}
+
+          {/* Compact warn-only supervision notice */}
+          {(exam.enableSupervision || exam.blockCopyPaste) && (
+            <div className="mt-4 w-full space-y-1 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <ShieldCheck className="h-4 w-4 text-amber-700 dark:text-amber-400" />
+                Quy định giám sát bài thi
+              </div>
+              {exam.enableSupervision && (
+                <p>
+                  • Bắt buộc chế độ Toàn màn hình trong suốt quá trình làm bài; nếu thoát toàn màn hình, chuyển tab/ứng dụng, sao chép hoặc chụp ảnh màn hình, hệ thống sẽ hiển thị nhắc nhở, yêu cầu quay lại Toàn màn hình và ghi nhận số lần vi phạm để báo về nhà trường / giáo viên bộ môn (không đuổi khỏi bài thi).
+                </p>
+              )}
+              {exam.blockCopyPaste && (
+                <p>• Vô hiệu hóa thao tác sao chép, cắt, dán và chuột phải trong lúc làm bài.</p>
+              )}
+            </div>
+          )}
+
+          {/* Finished attempts on this exam */}
+          {lobby.currentUser && (lobby.finishedAttempts?.length ?? 0) > 0 && (
+            <section className="mt-5 w-full rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
+                <History className="h-4 w-4 text-blue-600" />
+                Các lần đã nộp ({lobby.finishedAttempts?.length ?? 0})
+              </h2>
+
+              <div className="space-y-2.5">
+                {lobby.finishedAttempts?.map((att) => {
+                  const meta = getAttemptStatusMeta(att.status);
+                  const timeText = att.submittedAt
+                    ? `Nộp lúc ${new Date(att.submittedAt).toLocaleString("vi-VN")}`
+                    : `Bắt đầu lúc ${new Date(att.startedAt).toLocaleString("vi-VN")}`;
+                  return (
+                    <div
+                      key={att.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-slate-900">
+                            Lần {att.attemptNumber}
+                          </span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta.className}`}
+                          >
+                            {meta.label}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500">{timeText}</p>
+                        <p className="text-xs font-medium text-slate-700">
+                          {att.canViewScore ? (
+                            att.totalScore !== null ? (
+                              <span className="text-emerald-700">
+                                Điểm: {att.totalScore} / {att.maxPoints}
+                              </span>
+                            ) : (
+                              <span className="text-slate-600">Đang chờ chấm điểm</span>
+                            )
+                          ) : (
+                            <span className="text-amber-700">
+                              {att.scoreHiddenReason || "Điểm đang được ẩn"}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleReviewAttempt(att.id)}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        Xem lại bài làm
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {!lobby.requiresAuth && (
+            <ExamLeaderboard slug={exam.slug} className="mt-5 w-full" />
+          )}
+        </main>
+      </div>
 
       {reviewOpen && (
         <div
@@ -579,6 +772,6 @@ export default function StudentExamPage() {
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 }

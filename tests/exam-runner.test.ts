@@ -1,5 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as XLSX from "xlsx";
+
+(globalThis as unknown as { React: typeof React }).React = React;
 
 const { mockCookieStore, mockStorageUpload, mockPrisma } = vi.hoisted(() => {
   const cookieStore = new Map<string, string>();
@@ -838,5 +844,70 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
       studentName: "Trần Bình",
       durationSeconds: 180,
     });
+  });
+
+  it("renders ExamHighlighter popover with 5 colors, counts, snippets, and verifies ExamRunner layout & highlight contracts", async () => {
+    const { default: ExamHighlighter, HIGHLIGHT_COLORS, getHighlightHex } = await import(
+      "@/components/exam/ExamHighlighter"
+    );
+
+    expect(HIGHLIGHT_COLORS.map((c) => c.hex)).toEqual([
+      "#fde047",
+      "#5eead4",
+      "#7dd3fc",
+      "#d8b4fe",
+      "#fdba74",
+    ]);
+    expect(getHighlightHex("teal")).toBe("#5eead4");
+
+    const emptyHtml = renderToStaticMarkup(
+      React.createElement(ExamHighlighter, {
+        isOpen: true,
+        isCollapsed: false,
+        activeColor: "yellow",
+        highlights: [],
+        onToggleCollapse: () => {},
+        onClose: () => {},
+        onSelectColor: () => {},
+        onScrollToHighlight: () => {},
+        onRemoveHighlight: () => {},
+        onClearAll: () => {},
+      })
+    );
+    expect(emptyHtml).toContain("Đánh dấu của bạn");
+    expect(emptyHtml).toContain("Chưa có đoạn nào được đánh dấu.");
+    expect(emptyHtml).toContain("Xóa tất cả đánh dấu");
+
+    const filledHtml = renderToStaticMarkup(
+      React.createElement(ExamHighlighter, {
+        isOpen: true,
+        isCollapsed: false,
+        activeColor: "blue",
+        highlights: [
+          { id: "h1", color: "yellow", hex: "#fde047", text: "phương trình bậc hai" },
+          { id: "h2", color: "blue", hex: "#7dd3fc", text: "đồng biến trên R" },
+        ],
+        onToggleCollapse: () => {},
+        onClose: () => {},
+        onSelectColor: () => {},
+        onScrollToHighlight: () => {},
+        onRemoveHighlight: () => {},
+        onClearAll: () => {},
+      })
+    );
+    expect(filledHtml).toContain("phương trình bậc hai");
+    expect(filledHtml).toContain("đồng biến trên R");
+    expect(filledHtml).toContain(">2<");
+
+    const runnerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/ExamRunner.tsx"),
+      "utf8"
+    );
+    expect(runnerSrc).toContain("Danh sách câu hỏi");
+    expect(runnerSrc).toContain("Xóa đáp án");
+    expect(runnerSrc).toContain("Toàn màn hình");
+    expect(runnerSrc).toContain("Đánh dấu");
+    expect(runnerSrc).toContain("exam-highlightable");
+    expect(runnerSrc).toContain("if (highlightMode)");
   });
 });
