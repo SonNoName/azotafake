@@ -10,98 +10,161 @@
     body {
       background-color: #eef3fb;
       background-image:
-        radial-gradient(60rem 36rem at 10% -8%, rgba(56, 189, 248, 0.16), transparent 65%),
-        radial-gradient(52rem 34rem at 92% 6%, rgba(99, 102, 241, 0.14), transparent 65%);
+        radial-gradient(60rem 36rem at 10% -8%, rgba(56, 189, 248, 0.2), transparent 65%),
+        radial-gradient(52rem 34rem at 92% 6%, rgba(99, 102, 241, 0.17), transparent 65%),
+        radial-gradient(46rem 28rem at 50% 95%, rgba(34, 211, 238, 0.12), transparent 65%);
       background-attachment: scroll;
     }
 
     html.dark body {
       background-color: #080e1c;
       background-image:
-        radial-gradient(60rem 36rem at 10% -8%, rgba(56, 189, 248, 0.12), transparent 65%),
-        radial-gradient(52rem 34rem at 92% 6%, rgba(99, 102, 241, 0.12), transparent 65%);
+        radial-gradient(60rem 36rem at 10% -8%, rgba(56, 189, 248, 0.16), transparent 65%),
+        radial-gradient(52rem 34rem at 92% 6%, rgba(99, 102, 241, 0.16), transparent 65%),
+        radial-gradient(46rem 28rem at 50% 95%, rgba(6, 182, 212, 0.1), transparent 65%);
       color: #f1f5f9;
+    }
+
+    /* Slightly larger tap/click target on standard buttons & rounded link-buttons
+       without disturbing compact icon/grid/tree/calculator keys */
+    :where(button, [role="button"], a[class*="rounded-"][class*="px-"]):where(
+      :not([class*="h-"]):not([class*="w-"]):not([class*="p-0"]):not([class*="p-1"]):not([class*="px-1"]):not([class*="py-0"]):not([class*="text-left"]):not([class*="flex-col"]):not(nav button)
+    ) {
+      min-height: 2.375rem;
+    }
+
+    :where(a[class*="rounded-"][class*="px-"]):where(
+      :not([class*="h-"]):not([class*="w-"]):not([class*="block"]):not([class*="flex"]):not([class*="grid"]):not([class*="p-0"]):not([class*="p-1"])
+    ) {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
   }
 }
 
 @layer utilities {
   @media not print {
-    /* Lightweight Liquid Glass helpers (zero heavy GPU blur on body cards) */
+    /* Lightweight Transparent Liquid Glass helpers (zero heavy GPU blur lag) */
     .bg-azota-ambient {
       background-color: #edf3ff;
       background-image:
-        radial-gradient(54rem 34rem at 12% 4%, rgba(56, 189, 248, 0.22), transparent 65%),
-        radial-gradient(48rem 32rem at 88% 12%, rgba(99, 102, 241, 0.18), transparent 65%),
-        radial-gradient(44rem 28rem at 45% 96%, rgba(34, 211, 238, 0.14), transparent 65%);
+        radial-gradient(54rem 34rem at 12% 4%, rgba(56, 189, 248, 0.24), transparent 65%),
+        radial-gradient(48rem 32rem at 88% 12%, rgba(99, 102, 241, 0.2), transparent 65%),
+        radial-gradient(44rem 28rem at 45% 96%, rgba(34, 211, 238, 0.16), transparent 65%);
     }
 
     :where(html.dark) .bg-azota-ambient {
       background-color: #060b16;
       background-image:
-        radial-gradient(54rem 34rem at 12% 4%, rgba(14, 165, 233, 0.16), transparent 65%),
-        radial-gradient(48rem 32rem at 88% 12%, rgba(99, 102, 241, 0.16), transparent 65%),
-        radial-gradient(44rem 28rem at 45% 96%, rgba(6, 182, 212, 0.1), transparent 65%);
+        radial-gradient(54rem 34rem at 12% 4%, rgba(14, 165, 233, 0.18), transparent 65%),
+        radial-gradient(48rem 32rem at 88% 12%, rgba(99, 102, 241, 0.18), transparent 65%),
+        radial-gradient(44rem 28rem at 45% 96%, rgba(6, 182, 212, 0.12), transparent 65%);
     }
 
     .glass-card {
-      background-color: rgba(255, 255, 255, 0.78);
-      border-color: rgba(255, 255, 255, 0.85);
+      background-color: rgba(255, 255, 255, 0.58);
+      border-color: rgba(255, 255, 255, 0.78);
       box-shadow:
         0 8px 24px rgba(15, 23, 42, 0.06),
         inset 0 1px 0 rgba(255, 255, 255, 0.85);
     }
 
     :where(html.dark) .glass-card {
-      background-color: rgba(20, 29, 49, 0.82);
-      border-color: rgba(148, 163, 184, 0.18);
+      background-color: rgba(15, 23, 42, 0.52);
+      border-color: rgba(148, 163, 184, 0.2);
       box-shadow:
-        0 10px 28px rgba(0, 0, 0, 0.38),
-        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        0 10px 28px rgba(0, 0, 0, 0.36),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
 
     .glass-header {
-      background-color: rgba(255, 255, 255, 0.78);
+      background-color: rgba(255, 255, 255, 0.6);
       -webkit-backdrop-filter: blur(10px);
       backdrop-filter: blur(10px);
-      border-color: rgba(255, 255, 255, 0.85);
-      box-shadow: inset 0 -1px 0 rgba(15, 23, 42, 0.05);
+      border-color: rgba(255, 255, 255, 0.78);
+      box-shadow: inset 0 -1px 0 rgba(15, 23, 42, 0.06);
     }
 
     :where(html.dark) .glass-header {
-      background-color: rgba(11, 17, 32, 0.78);
-      border-color: rgba(148, 163, 184, 0.14);
-      box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+      background-color: rgba(11, 17, 32, 0.56);
+      border-color: rgba(148, 163, 184, 0.16);
+      box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.07);
     }
 
-    /* Subtle frosted tint on standard cards/panels (no heavy blur filter on lists) */
-    :where(html:not(.dark)) .bg-white:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not(input):not(select):not(textarea)) {
-      background-color: rgba(255, 255, 255, 0.84);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    /* Transparent Liquid Glass across standard cards, panels, headers, nav bars, and modals */
+    :where(html:not(.dark)) .min-h-screen.bg-slate-50:where(:not(.grading-paper-surface):not(.grading-paper-surface *)) {
+      background-color: transparent;
     }
 
-    :where(html:not(.dark)) header.sticky {
-      background-color: rgba(255, 255, 255, 0.8);
+    :where(html:not(.dark)) .bg-slate-50:where(:not(.min-h-screen):not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])),
+    :where(html:not(.dark)) .bg-gray-50:where(:not(.min-h-screen):not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
+      background-color: rgba(248, 250, 252, 0.54);
+    }
+
+    :where(html:not(.dark)) .bg-white:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not(input):not(select):not(textarea):not([class*="bg-white/"])) {
+      background-color: rgba(255, 255, 255, 0.6);
+      box-shadow:
+        0 4px 18px rgba(15, 23, 42, 0.045),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+
+    :where(html:not(.dark)) .bg-white\/80:where(:not(.grading-paper-surface):not(.grading-paper-surface *)) {
+      background-color: rgba(255, 255, 255, 0.58);
+    }
+
+    :where(html:not(.dark)) .bg-white\/90:where(:not(.grading-paper-surface):not(.grading-paper-surface *)) {
+      background-color: rgba(255, 255, 255, 0.62);
+    }
+
+    :where(html:not(.dark)) .bg-white\/95:where(:not(.grading-paper-surface):not(.grading-paper-surface *)) {
+      background-color: rgba(255, 255, 255, 0.65);
+    }
+
+    :where(html:not(.dark)) header.sticky,
+    :where(html:not(.dark)) nav.sticky {
+      background-color: rgba(255, 255, 255, 0.62);
       -webkit-backdrop-filter: blur(10px);
       backdrop-filter: blur(10px);
+      box-shadow: inset 0 -1px 0 rgba(15, 23, 42, 0.06);
     }
 
-    :where(html.dark) header.sticky {
+    :where(html.dark) header.sticky,
+    :where(html.dark) nav.sticky {
+      background-color: rgba(11, 17, 32, 0.56);
       -webkit-backdrop-filter: blur(10px);
       backdrop-filter: blur(10px);
+      box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.07);
     }
 
-    /* Lightweight blur only for fixed modals/backdrops */
+    /* Lightweight blur for fixed overlays/modals while keeping modal text readable */
     .fixed[class*="bg-slate-900/"] {
-      -webkit-backdrop-filter: blur(6px);
-      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+    }
+
+    :where(html:not(.dark)) .fixed[class*="bg-slate-900/"] > .bg-slate-50,
+    :where(html:not(.dark)) .fixed[class*="bg-slate-900/"] > .bg-white {
+      background-color: rgba(255, 255, 255, 0.88);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+    }
+
+    :where(html.dark) .fixed[class*="bg-slate-900/"] > .bg-slate-50,
+    :where(html.dark) .fixed[class*="bg-slate-900/"] > .bg-white {
+      background-color: rgba(15, 23, 42, 0.86);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
     }
 
     @media (prefers-reduced-transparency: reduce) {
       .glass-card,
       .glass-header,
       header.sticky,
-      .fixed[class*="bg-slate-900/"] {
+      nav.sticky,
+      .fixed[class*="bg-slate-900/"],
+      .fixed[class*="bg-slate-900/"] > .bg-slate-50,
+      .fixed[class*="bg-slate-900/"] > .bg-white {
         -webkit-backdrop-filter: none !important;
         backdrop-filter: none !important;
       }
@@ -112,47 +175,58 @@
         background-color: #ffffff;
       }
 
+      :where(html:not(.dark)) .bg-slate-50:where(:not(.min-h-screen):not(.grading-paper-surface):not(.grading-paper-surface *)) {
+        background-color: #f8fafc;
+      }
+
       :where(html.dark) .glass-card,
-      :where(html.dark) .glass-header {
+      :where(html.dark) .glass-header,
+      :where(html.dark) .bg-white:where(:not(.grading-paper-surface):not(.grading-paper-surface *)) {
         background-color: #141d31;
       }
     }
 
     /* Dark Canvas & Surfaces */
-    :where(html.dark) .bg-slate-50:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])),
-    :where(html.dark) .bg-gray-50:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
+    :where(html.dark) .min-h-screen.bg-slate-50:where(:not(.grading-paper-surface):not(.grading-paper-surface *)) {
       background-color: transparent;
+    }
+
+    :where(html.dark) .bg-slate-50:where(:not(.min-h-screen):not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])),
+    :where(html.dark) .bg-gray-50:where(:not(.min-h-screen):not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
+      background-color: rgba(15, 23, 42, 0.45);
     }
 
     :where(html.dark) .bg-slate-50\/60:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])),
     :where(html.dark) .bg-slate-50\/70:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(11, 17, 32, 0.86);
+      background-color: rgba(15, 23, 42, 0.52);
     }
 
     :where(html.dark) .bg-white:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(20, 29, 49, 0.82);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      background-color: rgba(18, 27, 46, 0.54);
+      box-shadow:
+        0 6px 24px rgba(0, 0, 0, 0.26),
+        inset 0 1px 0 rgba(255, 255, 255, 0.09);
     }
 
     :where(html.dark) .bg-white\/80:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(20, 29, 49, 0.84);
+      background-color: rgba(18, 27, 46, 0.52);
     }
 
     :where(html.dark) .bg-white\/90:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(20, 29, 49, 0.9);
+      background-color: rgba(18, 27, 46, 0.56);
     }
 
     :where(html.dark) .bg-white\/95:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(20, 29, 49, 0.94);
+      background-color: rgba(18, 27, 46, 0.58);
     }
 
     :where(html.dark) .bg-slate-100:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])),
     :where(html.dark) .bg-slate-100\/80:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: #1e293b;
+      background-color: rgba(30, 41, 59, 0.65);
     }
 
     :where(html.dark) .bg-slate-200:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: #283548;
+      background-color: rgba(40, 53, 72, 0.72);
     }
 
     /* Hover Surfaces */
@@ -160,11 +234,11 @@
     :where(html.dark) .hover\:bg-slate-50\/70:where(:not([class*="dark:hover:bg-"])):hover,
     :where(html.dark) .hover\:bg-gray-50:where(:not([class*="dark:hover:bg-"])):hover,
     :where(html.dark) .hover\:bg-slate-100:where(:not([class*="dark:hover:bg-"])):hover {
-      background-color: #263349;
+      background-color: rgba(38, 51, 73, 0.78);
     }
 
     :where(html.dark) .hover\:bg-slate-200:where(:not([class*="dark:hover:bg-"])):hover {
-      background-color: #334155;
+      background-color: rgba(51, 65, 85, 0.85);
     }
 
     :where(html.dark) .hover\:bg-blue-50:where(:not([class*="dark:hover:bg-"])):hover,
@@ -231,18 +305,18 @@
     /* Borders & Dividers */
     :where(html.dark) .border-slate-100:where(:not([class*="dark:border-"])),
     :where(html.dark) .divide-slate-100:where(:not([class*="dark:divide-"])) > :not(:last-child) {
-      border-color: #1e293b;
+      border-color: rgba(148, 163, 184, 0.14);
     }
 
     :where(html.dark) .border-slate-200:where(:not([class*="dark:border-"])),
     :where(html.dark) .border-slate-200\/80:where(:not([class*="dark:border-"])),
     :where(html.dark) .divide-slate-200:where(:not([class*="dark:divide-"])) > :not(:last-child) {
-      border-color: rgba(148, 163, 184, 0.2);
+      border-color: rgba(148, 163, 184, 0.22);
     }
 
     :where(html.dark) .border-slate-300:where(:not([class*="dark:border-"])),
     :where(html.dark) .border-slate-400:where(:not([class*="dark:border-"])) {
-      border-color: #384860;
+      border-color: rgba(148, 163, 184, 0.34);
     }
 
     :where(html.dark) .ring-blue-100:where(:not([class*="dark:ring-"])) {
@@ -388,7 +462,7 @@
     :where(html.dark) input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.grading-paper-surface *)),
     :where(html.dark) select:where(:not(.grading-paper-surface *)),
     :where(html.dark) textarea:where(:not(.grading-paper-surface *)) {
-      background-color: #0b1120;
+      background-color: rgba(11, 17, 32, 0.82);
       color: #f1f5f9;
       border-color: #384860;
     }
