@@ -77,7 +77,7 @@ export function QuickAccessBox() {
   }
 
   return (
-    <div className="relative rounded-3xl border border-white/80 bg-white/58 p-5 shadow-[0_16px_48px_rgba(15,23,42,0.1)] ring-1 ring-inset ring-white/70 backdrop-blur-2xl dark:border-white/12 dark:bg-slate-900/52 dark:shadow-[0_20px_56px_rgba(0,0,0,0.5)] dark:ring-white/8 sm:p-6">
+    <div className="glass-card relative rounded-3xl border p-5 sm:p-6">
       <div className="flex items-center gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600/15 to-indigo-500/20 text-blue-600 ring-1 ring-inset ring-white/60 dark:from-sky-400/20 dark:to-indigo-500/20 dark:text-sky-300 dark:ring-white/10">
           <Link2 className="h-5 w-5" />
@@ -95,7 +95,7 @@ export function QuickAccessBox() {
       <div
         role="tablist"
         aria-label="Chọn loại truy cập nhanh"
-        className="mt-5 grid grid-cols-3 gap-1 rounded-2xl border border-white/65 bg-slate-900/[0.04] p-1 text-xs font-semibold dark:border-white/10 dark:bg-white/[0.05]"
+        className="mt-5 grid grid-cols-3 gap-1 rounded-2xl border border-slate-200/70 bg-slate-900/[0.04] p-1 text-xs font-semibold dark:border-white/10 dark:bg-white/[0.05]"
       >
         {MODES.map(({ id, label, Icon }) => {
           const isActive = mode === id;
@@ -111,7 +111,7 @@ export function QuickAccessBox() {
               }}
               className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 transition ${
                 isActive
-                  ? "bg-white/90 text-blue-600 shadow-sm ring-1 ring-inset ring-white dark:bg-white/14 dark:text-sky-300 dark:ring-white/15"
+                  ? "bg-white text-blue-600 shadow-sm dark:bg-white/14 dark:text-sky-300"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
               }`}
             >
@@ -131,11 +131,11 @@ export function QuickAccessBox() {
             if (error) setError("");
           }}
           placeholder={activeMode.placeholder}
-          className="flex-1 rounded-2xl border border-white/80 bg-white/75 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 shadow-inner shadow-slate-900/[0.02] backdrop-blur-md transition focus:border-blue-500/70 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-white/12 dark:bg-slate-950/65 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400/70 dark:focus:bg-slate-950/85"
+          className="flex-1 rounded-2xl border border-slate-200/90 bg-white/85 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500/70 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-white/12 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400/70 dark:focus:bg-slate-950/90"
         />
         <button
           type="submit"
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:brightness-110 focus:ring-2 focus:ring-blue-500/40 focus:outline-none"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-600/25 transition hover:brightness-110 focus:ring-2 focus:ring-blue-500/40 focus:outline-none"
         >
           <span>Mở</span>
           <ArrowRight className="h-4 w-4" />
@@ -143,7 +143,7 @@ export function QuickAccessBox() {
       </form>
 
       {error && (
-        <p className="mt-2.5 rounded-xl border border-rose-200/80 bg-rose-50/85 px-3 py-2 text-xs font-medium text-rose-700 backdrop-blur-md dark:border-rose-500/30 dark:bg-rose-950/45 dark:text-rose-300">
+        <p className="mt-2.5 rounded-xl border border-rose-200/80 bg-rose-50/90 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/45 dark:text-rose-300">
           {error}
         </p>
       )}

@@ -15,7 +15,7 @@ import { AttemptResultView } from "@/components/exam/AttemptResultView";
 import type { VisibleAttemptResult } from "@/lib/exam-visibility";
 
 describe("renderLatexHtml", () => {
-  it("renders inline $...$ and display $$...$$ LaTeX expressions with KaTeX", () => {
+  it("renders inline $...$ / \\(...\\) and display $$...$$ / \\[...\\] LaTeX expressions with KaTeX", () => {
     expect(renderLatexHtml("")).toBe("");
 
     const inlineHtml = renderLatexHtml("<p>Tính $x^2 + 1$</p>");
@@ -23,14 +23,26 @@ describe("renderLatexHtml", () => {
     expect(inlineHtml).not.toContain('class="katex-display"');
     expect(inlineHtml).not.toContain("$x^2 + 1$");
 
+    const parenInlineHtml = renderLatexHtml("<p>Tính \\(x^2 + 1\\)</p>");
+    expect(parenInlineHtml).toContain('class="katex"');
+    expect(parenInlineHtml).not.toContain('class="katex-display"');
+    expect(parenInlineHtml).not.toContain("\\(x^2 + 1\\)");
+
     const displayHtml = renderLatexHtml("<p>$$\\frac{a}{b}$$</p>");
     expect(displayHtml).toContain("katex-display");
     expect(displayHtml).toContain('class="katex"');
+
+    const bracketDisplayHtml = renderLatexHtml("<p>\\[\\frac{a}{b}\\]</p>");
+    expect(bracketDisplayHtml).toContain("katex-display");
+    expect(bracketDisplayHtml).toContain('class="katex"');
   });
 
-  it("preserves escaped dollar signs and already-rendered KaTeX markup", () => {
+  it("preserves escaped dollar signs, escaped delimiters, and already-rendered KaTeX markup", () => {
     const escaped = renderLatexHtml("<p>Giá \\$50 mỗi vé</p>");
     expect(escaped).toBe("<p>Giá \\$50 mỗi vé</p>");
+
+    const escapedParen = renderLatexHtml("<p>Ký hiệu \\\\(x\\\\) và \\\\[y\\\\]</p>");
+    expect(escapedParen).toBe("<p>Ký hiệu \\\\(x\\\\) và \\\\[y\\\\]</p>");
 
     const alreadyRendered = '<p><span class="katex">x^2</span> and $y$</p>';
     expect(renderLatexHtml(alreadyRendered)).toBe(alreadyRendered);
@@ -39,9 +51,12 @@ describe("renderLatexHtml", () => {
     expect(renderLatexHtml(singleQuoted)).toBe(singleQuoted);
   });
 
-  it("does not throw on malformed LaTeX", () => {
+  it("does not throw on malformed LaTeX or Vietnamese characters in math mode", () => {
     const broken = renderLatexHtml("<p>$\\invalidcommand{$</p>");
     expect(broken).toContain("katex");
+
+    const viMath = renderLatexHtml("<p>$x \\text{ hoặc } y$</p>");
+    expect(viMath).toContain('class="katex"');
   });
 });
 
@@ -50,15 +65,25 @@ describe("formatShortAnswerToLatex & renderShortAnswerLatexHtml", () => {
     expect(formatShortAnswerToLatex("5/4")).toBe("\\frac{5}{4}");
     expect(formatShortAnswerToLatex("-5/4")).toBe("-\\frac{5}{4}");
     expect(formatShortAnswerToLatex("sqrt(2)/2")).toBe("\\frac{\\sqrt{2}}{2}");
+    expect(formatShortAnswerToLatex("2sqrt(3)/5")).toBe("\\frac{2\\sqrt{3}}{5}");
     expect(formatShortAnswerToLatex("(x+1)/(x-1)")).toBe("\\frac{x+1}{x-1}");
     expect(formatShortAnswerToLatex("2^3")).toBe("2^3");
+    expect(formatShortAnswerToLatex("x^(n+1)")).toBe("x^{n+1}");
     expect(formatShortAnswerToLatex("\\frac{5}{4}")).toBe("\\frac{5}{4}");
     expect(formatShortAnswerToLatex("pi")).toBe("\\pi");
     expect(formatShortAnswerToLatex("3π/2")).toBe("\\frac{3\\pi}{2}");
+    expect(formatShortAnswerToLatex("√2")).toBe("\\sqrt{2}");
+    expect(formatShortAnswerToLatex("sin⁻¹(1)")).toBe("\\sin^{-1}(1)");
+    expect(formatShortAnswerToLatex("±∞")).toBe("\\pm \\infty");
+    expect(formatShortAnswerToLatex("a ≤ b ≠ c ≥ d")).toBe("a \\le b \\ne c \\ge d");
 
     const renderedFrac = renderShortAnswerLatexHtml("-5/4");
     expect(renderedFrac).toContain('class="katex"');
     expect(renderedFrac).toContain("-\\frac{5}{4}");
+
+    const renderedParen = renderShortAnswerLatexHtml("\\(5/4\\)");
+    expect(renderedParen).toContain('class="katex"');
+    expect(renderedParen).toContain("5/4");
   });
 
   it("escapes XSS and non-math prose instead of rendering raw HTML", () => {
@@ -66,6 +91,11 @@ describe("formatShortAnswerToLatex & renderShortAnswerLatexHtml", () => {
     const xss = renderShortAnswerLatexHtml("<script>alert(1)</script>");
     expect(xss).toBe("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(xss).not.toContain("<script>");
+
+    const xssDelimited = renderShortAnswerLatexHtml("Giá trị <img src=x onerror=alert(1)> và \\(x^2\\)");
+    expect(xssDelimited).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(xssDelimited).toContain('class="katex"');
+    expect(xssDelimited).not.toContain("<img");
 
     expect(formatShortAnswerToLatex("Không xác định")).toBeNull();
     expect(renderShortAnswerLatexHtml("Không xác định")).toBe("Không xác định");
@@ -168,7 +198,7 @@ describe("AnswerResultDisplay (MCQ, TRUE_FALSE, SHORT_ANSWER, ESSAY)", () => {
     expect(html).not.toContain('["-1,25"');
   });
 
-  it("renders live LaTeX preview inside MathSymbolPad when typing math expressions", async () => {
+  it("renders live LaTeX preview inside MathSymbolPad and handles partial typing gracefully", async () => {
     const { default: MathSymbolPad } = await import(
       "@/components/exam/MathSymbolPad"
     );
@@ -181,6 +211,18 @@ describe("AnswerResultDisplay (MCQ, TRUE_FALSE, SHORT_ANSWER, ESSAY)", () => {
     expect(html).toContain("Hiển thị:");
     expect(html).toContain('class="katex"');
     expect(html).toContain("\\frac{5}{4}");
+
+    // Partial / incomplete expressions must not render broken katex-error preview
+    for (const partial of ["5/", "sqrt(", "\\frac{1}{", "2^"]) {
+      const partialHtml = renderToStaticMarkup(
+        React.createElement(MathSymbolPad, {
+          value: partial,
+          onChange: () => {},
+        })
+      );
+      expect(partialHtml).not.toContain("Hiển thị:");
+      expect(partialHtml).not.toContain("katex-error");
+    }
   });
 
   it("escapes plain HTML in SHORT_ANSWER text and splits pipe-delimited variants", () => {

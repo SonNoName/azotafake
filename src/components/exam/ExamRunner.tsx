@@ -539,9 +539,16 @@ export default function ExamRunner({ initialData, examSlug, onExitToLobby }: Exa
               </span>
             )}
             {initialData.exam.enableSupervision && (
-              <span className="inline-flex items-center gap-1 text-slate-600">
-                <ShieldCheck className="h-3.5 w-3.5 text-blue-600" />
-                Vi phạm: {violationCount}
+              <span
+                title="Vi phạm được ghi nhận báo về nhà trường / giáo viên bộ môn"
+                className={`inline-flex items-center gap-1 ${
+                  violationCount > 0
+                    ? "font-semibold text-amber-700 dark:text-amber-300"
+                    : "text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                Vi phạm (báo nhà trường): {violationCount}
               </span>
             )}
           </div>

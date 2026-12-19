@@ -3,7 +3,11 @@
 import "katex/dist/katex.min.css";
 import { Check, FileText, X } from "lucide-react";
 import { normalizeShortAnswer } from "@/lib/grading";
-import { renderLatexHtml, renderShortAnswerLatexHtml } from "@/lib/latex";
+import {
+  renderLatexHtml,
+  renderPlainTextWithLatex,
+  renderShortAnswerLatexHtml,
+} from "@/lib/latex";
 import type { QuestionType } from "@/lib/types/exam";
 
 export interface AnswerResultDisplayProps {
@@ -26,40 +30,6 @@ interface OptionLike {
 interface EssayFileLike {
   fileName: string;
   url: string;
-}
-
-const MATH_SPLIT_REGEX =
-  /((?<!\\)\$\$[\s\S]+?\$\$|(?<!\\)\$(?!\$)(?:\\.|[^$\\\n])+?\$)/g;
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-/**
- * Escapes HTML outside math delimiters while rendering `$...$` / `$$...$$`
- * via KaTeX. Safe for plain-text student answers and short-answer chips.
- */
-function renderPlainTextWithLatex(text: string): string {
-  if (!text) return "";
-  if (text.includes('class="katex"') || text.includes("class='katex'")) {
-    return text;
-  }
-
-  const parts = text.split(MATH_SPLIT_REGEX);
-  return parts
-    .map((part) => {
-      if (!part) return "";
-      if (part.startsWith("$")) {
-        return renderLatexHtml(part);
-      }
-      return escapeHtml(part).replace(/\n/g, "<br />");
-    })
-    .join("");
 }
 
 function parseOptionItems(options: unknown): OptionLike[] {
@@ -213,7 +183,13 @@ function LatexText({
   text: string;
   className?: string;
 }) {
-  if (text.includes("$") || text.includes('class="katex"')) {
+  if (
+    text.includes("$") ||
+    text.includes("\\(") ||
+    text.includes("\\[") ||
+    text.includes('class="katex"') ||
+    text.includes("class='katex'")
+  ) {
     return (
       <span
         className={className}

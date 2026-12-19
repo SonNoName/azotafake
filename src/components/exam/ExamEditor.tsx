@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import katex from "katex";
 import "katex/dist/katex.min.css";
 import { BulkQuestionGenerator } from "@/components/exam/BulkQuestionGenerator";
 import { ScoringConfigPanel } from "@/components/exam/ScoringConfigPanel";
+import { renderLatexHtml } from "@/lib/latex";
 import type {
   ExamScoringConfig,
   McqOptionItem,
@@ -32,28 +32,8 @@ const TYPE_LABELS: Partial<Record<QuestionType, string>> = {
   SHORT_ANSWER: "Trả lời ngắn",
 };
 
-function renderMathInHtml(raw: string): string {
-  if (!raw) return "";
-  // Render block math $$...$$ first, then inline $...$
-  let out = raw.replace(/\$\$([\s\S]+?)\$\$/g, (_m, tex: string) => {
-    try {
-      return katex.renderToString(tex.trim(), { displayMode: true, throwOnError: false });
-    } catch {
-      return _m;
-    }
-  });
-  out = out.replace(/(?<!\$)\$(?!\$)([^$\n]+?)\$(?!\$)/g, (_m, tex: string) => {
-    try {
-      return katex.renderToString(tex.trim(), { displayMode: false, throwOnError: false });
-    } catch {
-      return _m;
-    }
-  });
-  return out;
-}
-
 function MathPreview({ html, className = "" }: { html: string; className?: string }) {
-  const rendered = useMemo(() => renderMathInHtml(html), [html]);
+  const rendered = useMemo(() => renderLatexHtml(html), [html]);
   if (!html) return null;
   return (
     <div

@@ -13,6 +13,14 @@ const ALLOWED_EVENTS = new Set([
   "WEBCAM_SNAPSHOT",
 ]);
 
+const DEFAULT_EVENT_DETAILS: Record<string, string> = {
+  FULLSCREEN_EXIT: "Thoát chế độ toàn màn hình khi làm bài",
+  TAB_SWITCH: "Chuyển tab hoặc rời trang làm bài",
+  WINDOW_BLUR: "Rời khỏi cửa sổ làm bài",
+  COPY_ATTEMPT: "Thực hiện thao tác sao chép / lưu trang bị chặn",
+  SCREENSHOT_ATTEMPT: "Phát hiện thao tác chụp ảnh màn hình / in đề",
+};
+
 export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
@@ -109,10 +117,11 @@ export async function POST(
   const isSnapshot = eventType === "WEBCAM_SNAPSHOT";
   const persistedEventType =
     eventType === "SCREENSHOT_ATTEMPT" ? "COPY_ATTEMPT" : eventType;
+  const resolvedDetails = details || DEFAULT_EVENT_DETAILS[eventType] || null;
   const persistedDetails =
     eventType === "SCREENSHOT_ATTEMPT"
-      ? `[CHỤP MÀN HÌNH] ${details || "Phát hiện thao tác chụp ảnh màn hình / in đề"}`.slice(0, 500)
-      : details;
+      ? `[CHỤP MÀN HÌNH] ${resolvedDetails}`.slice(0, 500)
+      : resolvedDetails;
 
   const [log, updated] = await prisma.$transaction([
     prisma.supervisionLog.create({

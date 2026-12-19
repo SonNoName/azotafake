@@ -321,7 +321,7 @@ export default function StudentExamPage() {
             </div>
             {exam.enableSupervision && (
               <p>
-                • Bắt buộc chế độ Toàn màn hình trong suốt quá trình làm bài; nếu thoát toàn màn hình, chuyển tab/ứng dụng hoặc chụp ảnh màn hình, hệ thống sẽ hiển thị nhắc nhở, yêu cầu quay lại Toàn màn hình và ghi nhận số lần vi phạm gửi giáo viên (không đuổi khỏi bài thi).
+                • Bắt buộc chế độ Toàn màn hình trong suốt quá trình làm bài; nếu thoát toàn màn hình, chuyển tab/ứng dụng, sao chép hoặc chụp ảnh màn hình, hệ thống sẽ hiển thị nhắc nhở, yêu cầu quay lại Toàn màn hình và ghi nhận số lần vi phạm để báo về nhà trường / giáo viên bộ môn (không đuổi khỏi bài thi).
               </p>
             )}
             {exam.blockCopyPaste && (

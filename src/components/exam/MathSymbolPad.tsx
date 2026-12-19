@@ -376,14 +376,23 @@ export default function MathSymbolPad({
   const commaWarning = hasInvalidDecimalComma(currentStr);
   const trimmedStr = currentStr.trim();
   const previewTex = trimmedStr ? formatShortAnswerToLatex(trimmedStr) : null;
-  const showLatexPreview = Boolean(
+  const hasMathSyntax = Boolean(
     trimmedStr &&
       ((previewTex !== null && /[\\^_{}]/.test(previewTex)) ||
-        trimmedStr.includes("$"))
+        trimmedStr.includes("$") ||
+        trimmedStr.includes("\\(") ||
+        trimmedStr.includes("\\["))
   );
-  const previewHtml = showLatexPreview
+  const rawPreviewHtml = hasMathSyntax
     ? renderShortAnswerLatexHtml(trimmedStr)
     : "";
+  // Hide broken preview while the user is mid-expression (e.g. "\frac{1}{", "\sqrt{", "2^")
+  const showLatexPreview = Boolean(
+    hasMathSyntax &&
+      rawPreviewHtml.includes('class="katex"') &&
+      !rawPreviewHtml.includes("katex-error")
+  );
+  const previewHtml = showLatexPreview ? rawPreviewHtml : "";
 
   const handleInsertText = (text: string, cursorOffset = 0) => {
     if (isControlled && fxInputRef.current && inputMode === "fx") {

@@ -29,9 +29,17 @@ const VIOLATION_LABEL_VI: Record<string, string> = {
   FULLSCREEN_EXIT: "Thoát chế độ toàn màn hình quá 3 giây",
   TAB_SWITCH: "Chuyển tab hoặc ẩn trình duyệt quá 3 giây",
   WINDOW_BLUR: "Rời khỏi cửa sổ làm bài quá 3 giây",
-  COPY_ATTEMPT: "Thực hiện thao tác sao chép/dán bị chặn",
+  COPY_ATTEMPT: "Thực hiện thao tác sao chép / lưu trang bị chặn",
   SCREENSHOT_ATTEMPT: "Phát hiện thao tác chụp ảnh màn hình / in đề",
 };
+
+const DEDUPE_COOLDOWN_MS = 1500;
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable;
+}
 
 export default function SupervisionGuard({
   attemptId,
@@ -49,18 +57,83 @@ export default function SupervisionGuard({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [violationCount, setViolationCount] = useState(initialViolationCount);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [warningBanner, setWarningBanner] = useState<{
+    label: string;
+    count: number;
+  } | null>(null);
 
   const trackerRef = useRef<SupervisionTracker | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastEventAtRef = useRef<Map<string, number>>(new Map());
+  const localCountRef = useRef<number>(initialViolationCount);
+  const pendingUnloadRef = useRef<{ eventType: string; startedAt: number } | null>(null);
+  const beaconSentRef = useRef<boolean>(false);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMsg(msg);
+  const showWarning = useCallback((label: string, count: number) => {
+    setWarningBanner({ label, count });
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => {
-      setToastMsg(null);
-    }, 5000);
+      setWarningBanner(null);
+    }, 10_000);
   }, []);
+
+  const reportViolation = useCallback(
+    async (eventType: string, durationSeconds: number, rawDetails?: string) => {
+      if (isSubmitted) return;
+
+      const now = Date.now();
+      const map = lastEventAtRef.current;
+
+      // Dedupe identical event types within cooldown window
+      const prevSame = map.get(eventType) ?? 0;
+      if (now - prevSame < DEDUPE_COOLDOWN_MS) return;
+
+      // Coalesce simultaneous WINDOW_BLUR + TAB_SWITCH into one episode
+      if (eventType === "WINDOW_BLUR" && now - (map.get("TAB_SWITCH") ?? 0) < DEDUPE_COOLDOWN_MS) {
+        return;
+      }
+      if (eventType === "TAB_SWITCH" && now - (map.get("WINDOW_BLUR") ?? 0) < DEDUPE_COOLDOWN_MS) {
+        return;
+      }
+
+      map.set(eventType, now);
+      pendingUnloadRef.current = null;
+
+      const label = rawDetails || VIOLATION_LABEL_VI[eventType] || eventType;
+      try {
+        const res = await fetch(`/api/attempts/${attemptId}/violations`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          keepalive: true,
+          body: JSON.stringify({
+            eventType,
+            durationSeconds,
+            details: label,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { violationCount?: number };
+          const nextCount =
+            typeof data.violationCount === "number"
+              ? data.violationCount
+              : localCountRef.current + 1;
+          localCountRef.current = nextCount;
+          setViolationCount(nextCount);
+          onViolationCountChange?.(nextCount);
+          showWarning(label, nextCount);
+          return;
+        }
+      } catch {
+        // fallback to local count
+      }
+      localCountRef.current += 1;
+      const fallbackCount = localCountRef.current;
+      setViolationCount(fallbackCount);
+      onViolationCountChange?.(fallbackCount);
+      showWarning(label, fallbackCount);
+    },
+    [attemptId, isSubmitted, onViolationCountChange, showWarning]
+  );
 
   useEffect(() => {
     const mobile = detectMobileClient();
@@ -76,16 +149,11 @@ export default function SupervisionGuard({
   // Track input/textarea focus so mobile virtual keyboards do not trap the student
   useEffect(() => {
     if (typeof document === "undefined") return;
-    const isEditable = (el: EventTarget | null) => {
-      if (!(el instanceof HTMLElement)) return false;
-      const tag = el.tagName;
-      return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable;
-    };
     const onFocusIn = (e: FocusEvent) => {
-      if (isEditable(e.target)) setIsInputFocused(true);
+      if (isEditableTarget(e.target)) setIsInputFocused(true);
     };
     const onFocusOut = () => {
-      setIsInputFocused(isEditable(document.activeElement));
+      setIsInputFocused(isEditableTarget(document.activeElement));
     };
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);
@@ -98,6 +166,10 @@ export default function SupervisionGuard({
   // Disarm and exit fullscreen immediately on submit
   useEffect(() => {
     if (!isSubmitted) return;
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
     if (trackerRef.current) {
       trackerRef.current.setArmed(false);
       trackerRef.current.destroy();
@@ -120,46 +192,15 @@ export default function SupervisionGuard({
     const canFs =
       typeof document !== "undefined" &&
       typeof document.documentElement?.requestFullscreen === "function";
+    beaconSentRef.current = false;
 
     const tracker = createSupervisionTracker({
       isMobile: mobile,
       graceMs: 3000,
       strictKick: false,
       supportsFullscreen: canFs,
-      onViolation: async (ev: ViolationEvent) => {
-        const label = ev.details || VIOLATION_LABEL_VI[ev.eventType] || ev.eventType;
-        try {
-          const res = await fetch(`/api/attempts/${attemptId}/violations`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              eventType: ev.eventType,
-              durationSeconds: ev.durationSeconds,
-              details: label,
-            }),
-          });
-          if (res.ok) {
-            const data = (await res.json()) as { violationCount?: number };
-            const nextCount =
-              typeof data.violationCount === "number"
-                ? data.violationCount
-                : tracker.getViolationCount();
-            setViolationCount(nextCount);
-            onViolationCountChange?.(nextCount);
-            showToast(
-              `Nhắc nhở giám sát: ${label}. (Số lần vi phạm đã ghi nhận: ${nextCount})`
-            );
-            return;
-          }
-        } catch {
-          // fallback to local count
-        }
-        const fallbackCount = tracker.getViolationCount();
-        setViolationCount(fallbackCount);
-        onViolationCountChange?.(fallbackCount);
-        showToast(
-          `Nhắc nhở giám sát: ${label}. (Số lần vi phạm đã ghi nhận: ${fallbackCount})`
-        );
+      onViolation: (ev: ViolationEvent) => {
+        void reportViolation(ev.eventType, ev.durationSeconds, ev.details);
       },
     });
 
@@ -179,10 +220,72 @@ export default function SupervisionGuard({
         tracker.setArmed(true);
       }
     };
+
+    // Additional lightweight anti-cheat listeners: Ctrl+S save block, dragstart block (outside inputs),
+    // and sendBeacon fallback on pagehide/beforeunload so fast tab closes still record violations.
+    const onKeyDownExtra = (e: KeyboardEvent) => {
+      if (!tracker.isArmed()) return;
+      const key = (e.key || "").toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key === "s") {
+        e.preventDefault();
+        void reportViolation(
+          "COPY_ATTEMPT",
+          0,
+          "Phát hiện thao tác lưu trang đề thi (Ctrl+S)"
+        );
+      }
+    };
+
+    const onDragStart = (e: DragEvent) => {
+      if (!blockCopyPaste && !enableSupervision) return;
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+    };
+
+    const onVisibilityTrack = () => {
+      if (document.hidden && tracker.isArmed()) {
+        pendingUnloadRef.current = { eventType: "TAB_SWITCH", startedAt: Date.now() };
+      } else {
+        pendingUnloadRef.current = null;
+      }
+    };
+
+    const flushUnloadBeacon = () => {
+      if (beaconSentRef.current || !tracker.isArmed()) return;
+      const pending = pendingUnloadRef.current;
+      if (!pending && !document.hidden) return;
+      const elapsedSec = pending
+        ? Math.max(1, Math.round((Date.now() - pending.startedAt) / 1000))
+        : 1;
+      const eventType = pending?.eventType ?? "TAB_SWITCH";
+      const payload = JSON.stringify({
+        eventType,
+        durationSeconds: elapsedSec,
+        details: "Rời hoặc đóng trang làm bài khi đang giám sát",
+      });
+      if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+        beaconSentRef.current = true;
+        navigator.sendBeacon(
+          `/api/attempts/${attemptId}/violations`,
+          new Blob([payload], { type: "application/json" })
+        );
+      }
+    };
+
     document.addEventListener("fullscreenchange", onFsChange);
+    document.addEventListener("visibilitychange", onVisibilityTrack);
+    window.addEventListener("keydown", onKeyDownExtra);
+    document.addEventListener("dragstart", onDragStart);
+    window.addEventListener("pagehide", flushUnloadBeacon);
+    window.addEventListener("beforeunload", flushUnloadBeacon);
 
     return () => {
       document.removeEventListener("fullscreenchange", onFsChange);
+      document.removeEventListener("visibilitychange", onVisibilityTrack);
+      window.removeEventListener("keydown", onKeyDownExtra);
+      document.removeEventListener("dragstart", onDragStart);
+      window.removeEventListener("pagehide", flushUnloadBeacon);
+      window.removeEventListener("beforeunload", flushUnloadBeacon);
       detach();
       tracker.destroy();
       trackerRef.current = null;
@@ -193,9 +296,8 @@ export default function SupervisionGuard({
     enableSupervision,
     blockCopyPaste,
     isSubmitted,
-    onViolationCountChange,
     onTrackerReady,
-    showToast,
+    reportViolation,
   ]);
 
   const requestFullscreen = async () => {
@@ -241,9 +343,14 @@ export default function SupervisionGuard({
               (bài làm của bạn vẫn được giữ nguyên).
             </p>
             {violationCount > 0 && (
-              <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                Số lần vi phạm đã ghi nhận: {violationCount}
-              </p>
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                <p className="font-bold">
+                  Số lần vi phạm đã ghi nhận: {violationCount}
+                </p>
+                <p className="mt-0.5">
+                  Vi phạm đã được ghi nhận và sẽ báo về nhà trường / giáo viên bộ môn.
+                </p>
+              </div>
             )}
             <button
               type="button"
@@ -277,21 +384,35 @@ export default function SupervisionGuard({
 
       <div className={mustLockFullscreen ? "hidden" : ""}>{children}</div>
 
-      {toastMsg && (
+      {warningBanner && (
         <div
           role="alert"
-          className="fixed right-4 bottom-4 z-50 flex max-w-md items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-lg dark:border-amber-700 dark:bg-amber-950/95 dark:text-amber-100"
+          className="fixed right-4 bottom-4 z-50 w-[min(92vw,26rem)] rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 shadow-xl dark:border-amber-700 dark:bg-amber-950/95 dark:text-amber-100"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-          <div className="flex-1">{toastMsg}</div>
-          <button
-            type="button"
-            onClick={() => setToastMsg(null)}
-            className="rounded p-0.5 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/50"
-            aria-label="Đóng thông báo"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-amber-900 dark:text-amber-200">
+                  Nhắc nhở giám sát (Lần #{warningBanner.count})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setWarningBanner(null)}
+                  className="rounded p-0.5 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/50"
+                  aria-label="Đóng thông báo"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="text-xs font-medium text-amber-900 dark:text-amber-100">
+                {warningBanner.label}
+              </p>
+              <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                Vi phạm đã được ghi nhận và sẽ báo về nhà trường / giáo viên bộ môn.
+              </p>
+            </div>
+          </div>
         </div>
       )}
     </div>

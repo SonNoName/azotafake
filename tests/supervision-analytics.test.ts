@@ -233,6 +233,12 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     expect(guardSrc).toContain("strictKick: false");
     expect(guardSrc).toContain("graceMs: 3000");
     expect(guardSrc).toContain("bài làm của bạn vẫn được giữ nguyên");
+    expect(guardSrc).toContain(
+      "Vi phạm đã được ghi nhận và sẽ báo về nhà trường / giáo viên bộ môn."
+    );
+    expect(guardSrc).toContain("keepalive: true");
+    expect(guardSrc).toContain("sendBeacon");
+    expect(guardSrc).toContain("dragstart");
     expect(guardSrc).not.toContain("onKick:");
     expect(guardSrc).toContain("setArmed");
 
@@ -289,8 +295,15 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     expect(thiPageSrc).toContain("requestFullscreen");
     expect(thiPageSrc).toContain("Về trang chủ");
     expect(thiPageSrc).toContain("ExamLeaderboard");
+    expect(thiPageSrc).toContain("báo về nhà trường / giáo viên bộ môn");
     expect(thiPageSrc).toContain("không đuổi khỏi bài thi");
     expect(thiPageSrc).not.toContain("Yêu cầu bật Camera");
+
+    const resultsPageSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/app/(teacher)/teacher/exams/[id]/results/page.tsx"),
+      "utf8"
+    );
+    expect(resultsPageSrc).toContain("Báo về nhà trường");
   });
 });
 

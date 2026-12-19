@@ -12,15 +12,8 @@ export default async function GuidePage() {
     user?.role === "TEACHER" ? "Vào trang Giáo viên" : "Vào trang Học sinh";
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#eef3ff] text-slate-900 dark:bg-[#060b16] dark:text-slate-100">
-      {/* Ambient liquid glass backdrop */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-28 left-1/4 h-96 w-96 rounded-full bg-sky-400/25 blur-3xl dark:bg-sky-500/15" />
-        <div className="absolute top-1/3 -right-24 h-80 w-80 rounded-full bg-indigo-400/20 blur-3xl dark:bg-indigo-500/15" />
-        <div className="absolute bottom-0 left-0 h-72 w-72 rounded-full bg-cyan-300/20 blur-3xl dark:bg-cyan-500/10" />
-      </div>
-
-      <header className="sticky top-0 z-30 border-b border-white/70 bg-white/60 backdrop-blur-2xl dark:border-white/10 dark:bg-slate-950/55">
+    <div className="bg-azota-ambient min-h-screen text-slate-900 dark:text-slate-100">
+      <header className="glass-header sticky top-0 z-30 border-b">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
           <Link href="/" className="group flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-600/30 transition group-hover:scale-[1.04]">
@@ -53,7 +46,7 @@ export default async function GuidePage() {
               <>
                 <Link
                   href="/login"
-                  className="rounded-xl border border-white/80 bg-white/65 px-3.5 py-1.5 text-slate-700 shadow-xs backdrop-blur-md transition hover:bg-white/90 dark:border-white/15 dark:bg-white/8 dark:text-slate-200 dark:hover:bg-white/15"
+                  className="rounded-xl border border-slate-200/90 bg-white/75 px-3.5 py-1.5 text-slate-700 transition hover:bg-white dark:border-white/15 dark:bg-white/8 dark:text-slate-200 dark:hover:bg-white/15"
                 >
                   Đăng nhập
                 </Link>
@@ -69,9 +62,9 @@ export default async function GuidePage() {
         </div>
       </header>
 
-      <main className="relative mx-auto max-w-5xl space-y-7 px-4 py-8">
+      <main className="mx-auto max-w-5xl space-y-7 px-4 py-8">
         <div className="space-y-2">
-          <span className="inline-block rounded-full border border-white/80 bg-white/65 px-3 py-1 text-xs font-semibold text-blue-700 backdrop-blur-md dark:border-blue-400/25 dark:bg-blue-500/15 dark:text-blue-300">
+          <span className="glass-card inline-block rounded-full border px-3 py-1 text-xs font-semibold text-blue-700 dark:text-blue-300">
             Tài liệu sử dụng nhanh
           </span>
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
@@ -83,7 +76,7 @@ export default async function GuidePage() {
         </div>
 
         <section className="grid gap-6 lg:grid-cols-2">
-          <div className="space-y-4 rounded-3xl border border-white/75 bg-white/60 p-6 shadow-[0_8px_32px_rgba(15,23,42,0.06)] ring-1 ring-inset ring-white/60 backdrop-blur-2xl dark:border-white/12 dark:bg-slate-900/55 dark:shadow-[0_12px_40px_rgba(0,0,0,0.4)] dark:ring-white/6">
+          <div className="glass-card space-y-4 rounded-3xl border p-6">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">
                 1. Dành cho Giáo viên
@@ -134,7 +127,7 @@ export default async function GuidePage() {
           </div>
 
           <div className="space-y-4">
-            <div className="space-y-4 rounded-3xl border border-white/75 bg-white/60 p-6 shadow-[0_8px_32px_rgba(15,23,42,0.06)] ring-1 ring-inset ring-white/60 backdrop-blur-2xl dark:border-white/12 dark:bg-slate-900/55 dark:shadow-[0_12px_40px_rgba(0,0,0,0.4)] dark:ring-white/6">
+            <div className="glass-card space-y-4 rounded-3xl border p-6">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white">
                   2. Dành cho Học sinh
@@ -177,7 +170,7 @@ export default async function GuidePage() {
               </div>
             </div>
 
-            <div className="rounded-3xl border border-amber-300/60 bg-amber-50/75 p-6 shadow-[0_8px_28px_rgba(245,158,11,0.08)] backdrop-blur-2xl dark:border-amber-400/25 dark:bg-amber-950/35">
+            <div className="rounded-3xl border border-amber-300/60 bg-amber-50/85 p-6 shadow-sm dark:border-amber-400/25 dark:bg-amber-950/35">
               <h2 className="text-lg font-bold text-amber-950 dark:text-amber-200">
                 3. Mẹo kiểm thử nhanh với 2 trình duyệt
               </h2>

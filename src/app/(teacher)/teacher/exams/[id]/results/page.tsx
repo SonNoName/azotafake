@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { computeExamAnalytics, resolveStudentDisplayName } from "@/lib/analytics";
@@ -121,6 +121,66 @@ export default async function TeacherExamResultsPage(props: {
         </Link>
       </div>
       <ExamAnalytics initialData={initialData} />
+
+      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-slate-100">
+            <ShieldAlert className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            Tổng hợp vi phạm giám sát (Báo về nhà trường)
+          </h2>
+          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+            {initialData.attempts.filter((a) => a.violationCount > 0).length} thí sinh có vi phạm
+          </span>
+        </div>
+
+        {initialData.attempts.filter((a) => a.violationCount > 0).length === 0 ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Không ghi nhận thí sinh nào vi phạm quy chế giám sát trong kỳ thi này.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
+                <tr>
+                  <th className="px-3 py-2">Học sinh</th>
+                  <th className="px-3 py-2">Lớp</th>
+                  <th className="px-3 py-2">Mã đề</th>
+                  <th className="px-3 py-2">Số lần vi phạm</th>
+                  <th className="px-3 py-2">Chi tiết ghi nhận báo nhà trường</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {initialData.attempts
+                  .filter((a) => a.violationCount > 0)
+                  .map((att) => (
+                    <tr key={att.id}>
+                      <td className="px-3 py-2 font-medium text-slate-900 dark:text-slate-100">
+                        {att.studentName}
+                      </td>
+                      <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
+                        {att.className || "—"}
+                      </td>
+                      <td className="px-3 py-2 font-mono text-xs">{att.examCode}</td>
+                      <td className="px-3 py-2">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                          {att.violationCount} lần
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-xs text-slate-600 dark:text-slate-300">
+                        {att.logs.length > 0
+                          ? att.logs
+                              .slice(0, 5)
+                              .map((l) => l.details || l.eventType)
+                              .join(" • ")
+                          : "Đã ghi nhận vi phạm giám sát"}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </main>
   );
 }
