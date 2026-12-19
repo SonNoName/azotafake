@@ -252,22 +252,24 @@ export default function StudentExamPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-2xl items-center justify-center px-4">
-        <div className="text-sm text-slate-500">Đang tải thông tin bài thi...</div>
+      <main className="bg-azota-ambient flex min-h-[calc(100vh-2.5rem)] items-center justify-center px-4">
+        <div className="glass-card rounded-2xl border px-6 py-4 text-sm font-medium text-slate-700 dark:text-slate-200">
+          Đang tải thông tin bài thi...
+        </div>
       </main>
     );
   }
 
   if (error || !lobby) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center gap-3 px-4">
-        <div className="w-full rounded-2xl border border-red-200 bg-white p-6 text-center shadow-sm">
-          <h1 className="text-lg font-bold text-red-700">
+      <main className="bg-azota-ambient flex min-h-[calc(100vh-2.5rem)] flex-col items-center justify-center gap-3 px-4">
+        <div className="w-full max-w-lg rounded-2xl border border-red-200/80 bg-white/85 p-6 text-center shadow-sm backdrop-blur-md dark:border-red-500/30 dark:bg-slate-900/75">
+          <h1 className="text-lg font-bold text-red-700 dark:text-red-300">
             {error || "Không tìm thấy bài thi."}
           </h1>
           <Link
             href="/"
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/80 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15"
           >
             <Home className="h-3.5 w-3.5" />
             Về trang chủ
@@ -299,13 +301,13 @@ export default function StudentExamPage() {
     lobby.currentUser?.role === "TEACHER" ? "Giáo viên" : "Học sinh";
 
   return (
-    <div className="flex min-h-[calc(100vh-2.5rem)] bg-[#1d4ed8] dark:bg-blue-950">
-      {/* Slim deep-blue Azota-style left icon rail */}
-      <aside className="hidden w-16 shrink-0 flex-col items-center gap-3 py-4 text-white md:flex">
+    <div className="bg-azota-ambient flex min-h-[calc(100vh-2.5rem)] gap-3 md:p-3">
+      {/* Slim Liquid Glass Azota-style left icon rail */}
+      <aside className="hidden w-16 shrink-0 flex-col items-center gap-3 rounded-2xl border border-blue-400/40 bg-blue-600/85 py-4 text-white shadow-lg shadow-blue-900/15 ring-1 ring-inset ring-white/25 backdrop-blur-md md:flex dark:border-white/12 dark:bg-slate-900/65 dark:shadow-black/40 dark:ring-white/10">
         <Link
           href="/"
           title="Azuta — Trang chủ"
-          className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-white transition hover:bg-white/25"
+          className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-white/18 text-white ring-1 ring-inset ring-white/25 transition hover:bg-white/28 dark:bg-blue-500/20 dark:ring-white/15"
         >
           <GraduationCap className="h-5 w-5" />
         </Link>
@@ -314,7 +316,7 @@ export default function StudentExamPage() {
           href="/"
           title="Trang chủ"
           aria-label="Trang chủ"
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-100 transition hover:bg-white/15 hover:text-white"
+          className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-50/90 transition hover:bg-white/15 hover:text-white dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
         >
           <Home className="h-5 w-5" />
         </Link>
@@ -323,7 +325,7 @@ export default function StudentExamPage() {
           href={`/thi/${exam.slug}`}
           title="Đề thi hiện tại"
           aria-label="Đề thi hiện tại"
-          className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-[#1d4ed8] shadow-sm dark:bg-slate-900 dark:text-blue-400"
+          className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-blue-700 shadow-sm dark:bg-sky-500/25 dark:text-sky-300 dark:ring-1 dark:ring-sky-400/40"
         >
           <FileText className="h-5 w-5" />
         </Link>
@@ -332,7 +334,7 @@ export default function StudentExamPage() {
           href={lobby.currentUser ? dashboardHref : "/student"}
           title="Bảng điều khiển"
           aria-label="Bảng điều khiển"
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-100 transition hover:bg-white/15 hover:text-white"
+          className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-50/90 transition hover:bg-white/15 hover:text-white dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
         >
           <BookOpen className="h-5 w-5" />
         </Link>
@@ -341,35 +343,35 @@ export default function StudentExamPage() {
           href="/huong-dan"
           title="Hướng dẫn"
           aria-label="Hướng dẫn"
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-100 transition hover:bg-white/15 hover:text-white"
+          className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-50/90 transition hover:bg-white/15 hover:text-white dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
         >
           <HelpCircle className="h-5 w-5" />
         </Link>
       </aside>
 
-      {/* Rounded inner canvas */}
-      <div className="flex min-w-0 flex-1 flex-col bg-slate-50 shadow-sm md:my-2 md:mr-2 md:rounded-2xl">
+      {/* Rounded Liquid Glass inner canvas */}
+      <div className="flex min-w-0 flex-1 flex-col bg-white/50 ring-1 ring-inset ring-white/50 backdrop-blur-md md:rounded-2xl md:border md:border-white/70 md:shadow-sm dark:bg-slate-900/45 dark:ring-white/8 dark:md:border-white/12">
         {/* Top bar inside canvas */}
-        <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 md:rounded-t-2xl">
+        <header className="flex items-center justify-between gap-3 border-b border-white/60 bg-white/65 px-4 py-3 backdrop-blur-md sm:px-6 md:rounded-t-2xl dark:border-white/10 dark:bg-slate-900/60">
           <div className="flex items-center gap-3">
             <Link
               href={lobby.currentUser ? dashboardHref : "/"}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-white/80 hover:text-slate-950 dark:text-slate-200 dark:hover:bg-white/10 dark:hover:text-white"
             >
               <ChevronLeft className="h-4 w-4" />
               <span>Quay lại</span>
             </Link>
-            <div className="flex items-center gap-2 md:hidden">
+            <div className="flex items-center gap-1.5 md:hidden">
               <Link
                 href="/"
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                className="rounded-lg p-1.5 text-slate-600 hover:bg-white/75 dark:text-slate-300 dark:hover:bg-white/10"
                 aria-label="Trang chủ"
               >
                 <Home className="h-4 w-4" />
               </Link>
               <Link
                 href="/huong-dan"
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                className="rounded-lg p-1.5 text-slate-600 hover:bg-white/75 dark:text-slate-300 dark:hover:bg-white/10"
                 aria-label="Hướng dẫn"
               >
                 <HelpCircle className="h-4 w-4" />
@@ -380,22 +382,22 @@ export default function StudentExamPage() {
           {lobby.currentUser ? (
             <Link
               href={dashboardHref}
-              className="flex items-center gap-2.5 rounded-xl px-2 py-1 transition hover:bg-slate-100"
+              className="flex items-center gap-2.5 rounded-xl px-2 py-1 transition hover:bg-white/75 dark:hover:bg-white/10"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1d4ed8] text-xs font-bold text-white">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white shadow-xs">
                 {displayInitial}
               </span>
               <div className="hidden text-left leading-tight sm:block">
-                <div className="text-xs font-semibold text-slate-900">
+                <div className="text-xs font-semibold text-slate-900 dark:text-slate-50">
                   {displayName}
                 </div>
-                <div className="text-[11px] text-slate-500">{roleLabel}</div>
+                <div className="text-[11px] text-slate-600 dark:text-slate-300">{roleLabel}</div>
               </div>
             </Link>
           ) : (
             <Link
               href={`/login?next=${encodeURIComponent(`/thi/${exam.slug}`)}`}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="rounded-xl border border-white/75 bg-white/75 px-3.5 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15"
             >
               Đăng nhập
             </Link>
@@ -403,15 +405,15 @@ export default function StudentExamPage() {
         </header>
 
         <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center px-4 py-8 sm:py-10">
-          {/* Centered crisp exam card */}
-          <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          {/* Centered crisp Liquid Glass exam card */}
+          <div className="w-full rounded-2xl border border-white/75 bg-white/80 p-6 shadow-md ring-1 ring-inset ring-white/60 backdrop-blur-md sm:p-8 dark:border-white/12 dark:bg-slate-900/70 dark:shadow-black/35 dark:ring-white/10">
             <div className="text-center">
               <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
                 <span
                   className={`rounded-full px-3 py-0.5 text-xs font-semibold ${
                     exam.status === "OPEN"
-                      ? "bg-emerald-50 text-emerald-700"
-                      : "bg-amber-50 text-amber-800"
+                      ? "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300"
+                      : "bg-amber-500/15 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300"
                   }`}
                 >
                   {exam.status === "OPEN"
@@ -422,67 +424,67 @@ export default function StudentExamPage() {
                 </span>
               </div>
 
-              <h1 className="text-xl font-extrabold uppercase tracking-tight text-slate-900 sm:text-2xl">
+              <h1 className="text-xl font-extrabold uppercase tracking-tight text-slate-900 sm:text-2xl dark:text-white">
                 {exam.title}
               </h1>
-              <p className="mt-1 text-xs font-medium text-slate-500">
-                Mã đề thi: <span className="font-mono text-slate-700">{exam.slug}</span>
+              <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+                Mã đề thi: <span className="font-mono text-slate-800 dark:text-slate-100">{exam.slug}</span>
               </p>
               {exam.description && (
-                <p className="mt-2 text-sm text-slate-600">{exam.description}</p>
+                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{exam.description}</p>
               )}
             </div>
 
             {/* Clean metadata rows */}
-            <div className="mt-6 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/70 px-4 text-sm">
+            <div className="mt-6 divide-y divide-slate-200/70 rounded-xl border border-white/70 bg-slate-50/75 px-4 text-sm dark:divide-white/10 dark:border-white/10 dark:bg-slate-950/55">
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <span className="inline-flex items-center gap-2 text-slate-600">
-                  <Clock className="h-4 w-4 text-blue-600" />
+                <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                  <Clock className="h-4 w-4 text-blue-600 dark:text-sky-400" />
                   Thời gian làm bài
                 </span>
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-slate-900 dark:text-slate-50">
                   {exam.durationMinutes} phút
                 </span>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <span className="inline-flex items-center gap-2 text-slate-600">
-                  <Calendar className="h-4 w-4 text-blue-600" />
+                <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                  <Calendar className="h-4 w-4 text-blue-600 dark:text-sky-400" />
                   Thời gian vào thi
                 </span>
-                <span className="text-right font-semibold text-slate-900">
+                <span className="text-right font-semibold text-slate-900 dark:text-slate-50">
                   {formatOpenWindow(exam.openAt, exam.closeAt)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <span className="inline-flex items-center gap-2 text-slate-600">
-                  <FileText className="h-4 w-4 text-blue-600" />
+                <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                  <FileText className="h-4 w-4 text-blue-600 dark:text-sky-400" />
                   Loại đề
                 </span>
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-slate-900 dark:text-slate-50">
                   {exam.mode === "PDF_SHEET"
                     ? "Phiếu PDF chia đôi"
                     : "Đề thi trực tuyến"}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <span className="inline-flex items-center gap-2 text-slate-600">
-                  <User className="h-4 w-4 text-blue-600" />
+                <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                  <User className="h-4 w-4 text-blue-600 dark:text-sky-400" />
                   Giáo viên
                 </span>
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-slate-900 dark:text-slate-50">
                   {exam.teacherName}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <span className="inline-flex items-center gap-2 text-slate-600">
-                  <RotateCcw className="h-4 w-4 text-blue-600" />
+                <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                  <RotateCcw className="h-4 w-4 text-blue-600 dark:text-sky-400" />
                   Lượt làm bài của bạn
                 </span>
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-slate-900 dark:text-slate-50">
                   {exam.maxAttempts === 0
                     ? `${lobby.attemptsUsed} / Không giới hạn`
                     : `${lobby.attemptsUsed} / ${exam.maxAttempts}`}
-                  <span className="ml-1.5 text-xs font-normal text-slate-500">
+                  <span className="ml-1.5 text-xs font-normal text-slate-500 dark:text-slate-400">
                     (Thang {exam.totalPoints}đ)
                   </span>
                 </span>
@@ -636,9 +638,9 @@ export default function StudentExamPage() {
             <div className="mt-4">
               <Link
                 href="/student/history"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/75 bg-white/75 px-4 py-2 text-xs font-semibold text-slate-800 shadow-xs backdrop-blur-md transition hover:bg-white dark:border-white/15 dark:bg-slate-900/65 dark:text-slate-100 dark:hover:bg-slate-800/80"
               >
-                <History className="h-3.5 w-3.5 text-blue-600" />
+                <History className="h-3.5 w-3.5 text-blue-600 dark:text-sky-400" />
                 Xem lịch sử làm bài
               </Link>
             </div>
@@ -646,9 +648,9 @@ export default function StudentExamPage() {
 
           {/* Compact warn-only supervision notice */}
           {(exam.enableSupervision || exam.blockCopyPaste) && (
-            <div className="mt-4 w-full space-y-1 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+            <div className="mt-4 w-full space-y-1 rounded-xl border border-amber-300/60 bg-amber-50/80 p-3.5 text-xs text-amber-950 backdrop-blur-md dark:border-amber-400/25 dark:bg-amber-950/35 dark:text-amber-100">
               <div className="flex items-center gap-1.5 font-semibold">
-                <ShieldCheck className="h-4 w-4 text-amber-700 dark:text-amber-400" />
+                <ShieldCheck className="h-4 w-4 text-amber-700 dark:text-amber-300" />
                 Quy định giám sát bài thi
               </div>
               {exam.enableSupervision && (
@@ -664,9 +666,9 @@ export default function StudentExamPage() {
 
           {/* Finished attempts on this exam */}
           {lobby.currentUser && (lobby.finishedAttempts?.length ?? 0) > 0 && (
-            <section className="mt-5 w-full rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
-                <History className="h-4 w-4 text-blue-600" />
+            <section className="mt-5 w-full rounded-2xl border border-white/75 bg-white/75 p-5 shadow-sm backdrop-blur-md dark:border-white/12 dark:bg-slate-900/70">
+              <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50">
+                <History className="h-4 w-4 text-blue-600 dark:text-sky-400" />
                 Các lần đã nộp ({lobby.finishedAttempts?.length ?? 0})
               </h2>
 
@@ -679,11 +681,11 @@ export default function StudentExamPage() {
                   return (
                     <div
                       key={att.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/75 p-3.5 dark:border-white/10 dark:bg-slate-950/50"
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-slate-900">
+                          <span className="text-sm font-semibold text-slate-900 dark:text-slate-50">
                             Lần {att.attemptNumber}
                           </span>
                           <span
@@ -692,18 +694,18 @@ export default function StudentExamPage() {
                             {meta.label}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-500">{timeText}</p>
-                        <p className="text-xs font-medium text-slate-700">
+                        <p className="text-xs text-slate-600 dark:text-slate-300">{timeText}</p>
+                        <p className="text-xs font-medium text-slate-700 dark:text-slate-200">
                           {att.canViewScore ? (
                             att.totalScore !== null ? (
-                              <span className="text-emerald-700">
+                              <span className="text-emerald-700 dark:text-emerald-300">
                                 Điểm: {att.totalScore} / {att.maxPoints}
                               </span>
                             ) : (
-                              <span className="text-slate-600">Đang chờ chấm điểm</span>
+                              <span className="text-slate-600 dark:text-slate-300">Đang chờ chấm điểm</span>
                             )
                           ) : (
-                            <span className="text-amber-700">
+                            <span className="text-amber-700 dark:text-amber-300">
                               {att.scoreHiddenReason || "Điểm đang được ẩn"}
                             </span>
                           )}
@@ -712,7 +714,7 @@ export default function StudentExamPage() {
                       <button
                         type="button"
                         onClick={() => void handleReviewAttempt(att.id)}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
                       >
                         <Eye className="h-3.5 w-3.5" />
                         Xem lại bài làm

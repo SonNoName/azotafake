@@ -17,7 +17,6 @@ export interface SupervisionGuardProps {
   requireWebcam?: boolean;
   isSubmitted: boolean;
   initialViolationCount?: number;
-  watermarkText?: string;
   onViolationCountChange?: (count: number) => void;
   onTrackerReady?: (tracker: SupervisionTracker | null) => void;
   /** Deprecated: warn-only supervision never kicks out; kept optional for type compatibility. */
@@ -47,7 +46,6 @@ export default function SupervisionGuard({
   blockCopyPaste,
   isSubmitted,
   initialViolationCount = 0,
-  watermarkText,
   onViolationCountChange,
   onTrackerReady,
   children,
@@ -360,24 +358,6 @@ export default function SupervisionGuard({
               <Maximize2 className="h-4 w-4" />
               Vào Toàn màn hình để tiếp tục
             </button>
-          </div>
-        </div>
-      )}
-
-      {enableSupervision && !isSubmitted && watermarkText && !mustLockFullscreen && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-10 overflow-hidden opacity-[0.07] select-none"
-        >
-          <div className="grid h-full w-full -rotate-12 scale-125 grid-cols-3 gap-12 p-8">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <div
-                key={i}
-                className="flex items-center justify-center text-sm font-bold tracking-wider text-slate-900 dark:text-slate-100"
-              >
-                {watermarkText}
-              </div>
-            ))}
           </div>
         </div>
       )}

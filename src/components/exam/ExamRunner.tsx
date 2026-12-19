@@ -724,7 +724,6 @@ export default function ExamRunner({
       enableSupervision={initialData.exam.enableSupervision}
       blockCopyPaste={initialData.exam.blockCopyPaste}
       isSubmitted={Boolean(result)}
-      watermarkText={`Mã đề ${initialData.examCode} · Giám sát`}
       onViolationCountChange={setViolationCount}
     >
       <div className="exam-print-blocked hidden rounded-xl border border-red-200 bg-red-50 p-6 text-center text-sm font-semibold text-red-700">
