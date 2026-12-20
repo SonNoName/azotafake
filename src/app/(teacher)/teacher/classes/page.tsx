@@ -124,13 +124,13 @@ export default function TeacherClassesPage() {
         <div className="flex flex-wrap gap-2">
           <a
             href="/api/classes/roster-template"
-            className="rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100"
+            className="inline-flex min-h-[42px] items-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100"
           >
             Tải file Excel khung chuẩn (.xlsx)
           </a>
           <a
             href="/api/classes/roster-template?blank=1"
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             Tải khung trống (50 dòng)
           </a>
@@ -162,7 +162,7 @@ export default function TeacherClassesPage() {
               value={academicYear}
               onChange={(e) => setAcademicYear(e.target.value)}
             />
-            <button className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+            <button className="min-h-[44px] rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
               Tạo lớp
             </button>
           </div>
@@ -208,7 +208,7 @@ export default function TeacherClassesPage() {
               type="button"
               disabled={importing}
               onClick={() => fileInputRef.current?.click()}
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="min-h-[44px] rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               {importing ? "Đang xử lý..." : "Chọn file .xlsx & Tạo lớp"}
             </button>
@@ -222,7 +222,7 @@ export default function TeacherClassesPage() {
                 type="button"
                 disabled={importing}
                 onClick={() => void submitImportCreate(selectedFile)}
-                className="shrink-0 rounded bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                className="min-h-[40px] shrink-0 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
               >
                 {importing ? "Đang tạo..." : "Tạo lớp từ file đã chọn"}
               </button>
@@ -269,16 +269,16 @@ export default function TeacherClassesPage() {
                   : ""}
               </p>
             </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs font-medium">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-sm font-medium">
               <Link
                 href={`/teacher/classes/${c.id}`}
-                className="text-blue-600 hover:underline"
+                className="inline-flex min-h-[40px] items-center text-blue-600 hover:underline"
               >
                 Danh sách HS &rarr;
               </Link>
               <Link
                 href={`/teacher/classes/${c.id}/exam-report`}
-                className="rounded border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-50"
+                className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 px-3.5 py-2 text-slate-700 hover:bg-slate-50"
               >
                 In DS HS đã làm đề
               </Link>

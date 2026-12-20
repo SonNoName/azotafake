@@ -62,7 +62,7 @@ export default function RegisterPage() {
           <button
             type="button"
             onClick={() => setRole("STUDENT")}
-            className={`rounded-lg py-2 text-sm font-medium transition ${
+            className={`min-h-[42px] rounded-lg py-2 text-sm font-medium transition ${
               role === "STUDENT"
                 ? "bg-white text-blue-600 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
@@ -73,7 +73,7 @@ export default function RegisterPage() {
           <button
             type="button"
             onClick={() => setRole("TEACHER")}
-            className={`rounded-lg py-2 text-sm font-medium transition ${
+            className={`min-h-[42px] rounded-lg py-2 text-sm font-medium transition ${
               role === "TEACHER"
                 ? "bg-white text-blue-600 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
@@ -159,7 +159,7 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+            className="min-h-[44px] w-full rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
           >
             {loading ? "Đang tạo tài khoản..." : "Đăng ký"}
           </button>

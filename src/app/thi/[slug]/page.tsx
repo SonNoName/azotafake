@@ -269,9 +269,9 @@ export default function StudentExamPage() {
           </h1>
           <Link
             href="/"
-            className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/80 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15"
+            className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white/80 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15"
           >
-            <Home className="h-3.5 w-3.5" />
+            <Home className="h-4 w-4" />
             Về trang chủ
           </Link>
         </div>
@@ -353,10 +353,10 @@ export default function StudentExamPage() {
       <div className="flex min-w-0 flex-1 flex-col bg-white/50 ring-1 ring-inset ring-white/50 backdrop-blur-md md:rounded-2xl md:border md:border-white/70 md:shadow-sm dark:bg-slate-900/45 dark:ring-white/8 dark:md:border-white/12">
         {/* Top bar inside canvas */}
         <header className="flex items-center justify-between gap-3 border-b border-white/60 bg-white/65 px-4 py-3 backdrop-blur-md sm:px-6 md:rounded-t-2xl dark:border-white/10 dark:bg-slate-900/60">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <Link
               href={lobby.currentUser ? dashboardHref : "/"}
-              className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-white/80 hover:text-slate-950 dark:text-slate-200 dark:hover:bg-white/10 dark:hover:text-white"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-white/80 hover:text-slate-950 dark:text-slate-200 dark:hover:bg-white/10 dark:hover:text-white"
             >
               <ChevronLeft className="h-4 w-4" />
               <span>Quay lại</span>
@@ -364,14 +364,14 @@ export default function StudentExamPage() {
             <div className="flex items-center gap-1.5 md:hidden">
               <Link
                 href="/"
-                className="rounded-lg p-1.5 text-slate-600 hover:bg-white/75 dark:text-slate-300 dark:hover:bg-white/10"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-white/75 dark:text-slate-300 dark:hover:bg-white/10"
                 aria-label="Trang chủ"
               >
                 <Home className="h-4 w-4" />
               </Link>
               <Link
                 href="/huong-dan"
-                className="rounded-lg p-1.5 text-slate-600 hover:bg-white/75 dark:text-slate-300 dark:hover:bg-white/10"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-white/75 dark:text-slate-300 dark:hover:bg-white/10"
                 aria-label="Hướng dẫn"
               >
                 <HelpCircle className="h-4 w-4" />
@@ -382,7 +382,7 @@ export default function StudentExamPage() {
           {lobby.currentUser ? (
             <Link
               href={dashboardHref}
-              className="flex items-center gap-2.5 rounded-xl px-2 py-1 transition hover:bg-white/75 dark:hover:bg-white/10"
+              className="flex min-h-[42px] items-center gap-2.5 rounded-xl px-3 py-1.5 transition hover:bg-white/75 dark:hover:bg-white/10"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white shadow-xs">
                 {displayInitial}
@@ -397,7 +397,7 @@ export default function StudentExamPage() {
           ) : (
             <Link
               href={`/login?next=${encodeURIComponent(`/thi/${exam.slug}`)}`}
-              className="rounded-xl border border-white/75 bg-white/75 px-3.5 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15"
+              className="inline-flex min-h-[42px] items-center rounded-xl border border-white/75 bg-white/75 px-4 py-2 text-sm font-semibold text-slate-800 transition hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15"
             >
               Đăng nhập
             </Link>
@@ -498,7 +498,7 @@ export default function StudentExamPage() {
                 </p>
                 <Link
                   href={`/login?next=${encodeURIComponent(`/thi/${exam.slug}`)}`}
-                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-orange-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-orange-600"
+                  className="mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-orange-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-orange-600"
                 >
                   <span>Đăng nhập để làm bài</span>
                   <ChevronRight className="h-4 w-4" />
@@ -518,7 +518,7 @@ export default function StudentExamPage() {
                   type="button"
                   disabled={starting}
                   onClick={() => void handleStart()}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-orange-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-orange-600 disabled:opacity-50"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl bg-orange-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-orange-600 disabled:opacity-50"
                 >
                   <span>{starting ? "Đang khôi phục..." : "Làm tiếp bài đang dở"}</span>
                   <ChevronRight className="h-4 w-4" />
@@ -609,7 +609,7 @@ export default function StudentExamPage() {
                   type="button"
                   disabled={starting}
                   onClick={() => void handleStart()}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-orange-500 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600 disabled:opacity-50"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl bg-orange-500 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600 disabled:opacity-50"
                 >
                   <span>{starting ? "Đang chuẩn bị đề thi..." : "Bắt đầu thi"}</span>
                   <ChevronRight className="h-4 w-4" />
@@ -624,9 +624,9 @@ export default function StudentExamPage() {
                 </p>
                 <Link
                   href="/"
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                  className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
                 >
-                  <Home className="h-3.5 w-3.5" />
+                  <Home className="h-4 w-4" />
                   Về trang chủ
                 </Link>
               </div>
@@ -638,9 +638,9 @@ export default function StudentExamPage() {
             <div className="mt-4">
               <Link
                 href="/student/history"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/75 bg-white/75 px-4 py-2 text-xs font-semibold text-slate-800 shadow-xs backdrop-blur-md transition hover:bg-white dark:border-white/15 dark:bg-slate-900/65 dark:text-slate-100 dark:hover:bg-slate-800/80"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/75 bg-white/75 px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-xs backdrop-blur-md transition hover:bg-white dark:border-white/15 dark:bg-slate-900/65 dark:text-slate-100 dark:hover:bg-slate-800/80"
               >
-                <History className="h-3.5 w-3.5 text-blue-600 dark:text-sky-400" />
+                <History className="h-4 w-4 text-blue-600 dark:text-sky-400" />
                 Xem lịch sử làm bài
               </Link>
             </div>
@@ -714,9 +714,9 @@ export default function StudentExamPage() {
                       <button
                         type="button"
                         onClick={() => void handleReviewAttempt(att.id)}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
+                        className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
                       >
-                        <Eye className="h-3.5 w-3.5" />
+                        <Eye className="h-4 w-4" />
                         Xem lại bài làm
                       </button>
                     </div>
@@ -748,9 +748,9 @@ export default function StudentExamPage() {
               <button
                 type="button"
                 onClick={() => setReviewOpen(false)}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" />
                 Đóng
               </button>
             </div>

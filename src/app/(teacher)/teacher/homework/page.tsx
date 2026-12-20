@@ -98,7 +98,7 @@ export default function TeacherHomeworkListPage() {
           </div>
           <Link
             href="/teacher/homework/new"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+            className="inline-flex min-h-[42px] items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
           >
             + Tạo bài tập
           </Link>
@@ -170,31 +170,31 @@ export default function TeacherHomeworkListPage() {
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+                  <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
                     <button
                       type="button"
                       onClick={() => copyShareLink(hw)}
-                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+                      className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 px-3.5 py-2 text-slate-700 hover:bg-slate-50"
                     >
                       {copiedId === hw.id ? "Đã sao chép link" : "Sao chép link"}
                     </button>
                     <Link
                       href={`/bt/${hw.slug}`}
                       target="_blank"
-                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+                      className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 px-3.5 py-2 text-slate-700 hover:bg-slate-50"
                     >
                       Trang nộp bài
                     </Link>
                     <Link
                       href={`/teacher/homework/${hw.id}`}
-                      className="rounded-lg bg-blue-600 px-3 py-1.5 text-white hover:bg-blue-700"
+                      className="inline-flex min-h-[42px] items-center rounded-xl bg-blue-600 px-3.5 py-2 text-white hover:bg-blue-700"
                     >
                       DS nộp bài & Chấm bài
                     </Link>
                     <button
                       type="button"
                       onClick={() => deleteHomework(hw)}
-                      className="rounded-lg border border-red-200 px-3 py-1.5 text-red-600 hover:bg-red-50"
+                      className="inline-flex min-h-[42px] items-center rounded-xl border border-red-200 px-3.5 py-2 text-red-600 hover:bg-red-50"
                     >
                       Xóa
                     </button>

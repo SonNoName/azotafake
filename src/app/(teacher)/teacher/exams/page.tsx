@@ -87,7 +87,7 @@ export default function TeacherExamsPage() {
           </nav>
           <Link
             href="/teacher/exams/new"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            className="inline-flex min-h-[42px] items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
           >
             + Tạo đề thi mới
           </Link>
@@ -173,20 +173,20 @@ export default function TeacherExamsPage() {
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <Link
                       href={`/teacher/exams/${exam.id}`}
-                      className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
+                      className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 px-4 py-2 font-medium text-slate-700 hover:bg-slate-50"
                     >
                       Chỉnh sửa &amp; QR
                     </Link>
                     <Link
                       href={`/teacher/exams/${exam.id}/results`}
-                      className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 font-medium text-blue-700 hover:bg-blue-100"
+                      className="inline-flex min-h-[42px] items-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 font-medium text-blue-700 hover:bg-blue-100"
                     >
                       Kết quả
                     </Link>
                     <button
                       type="button"
                       onClick={() => handleDelete(exam)}
-                      className="rounded-lg border border-red-200 px-3 py-1.5 font-medium text-red-600 hover:bg-red-50"
+                      className="inline-flex min-h-[42px] items-center rounded-xl border border-red-200 px-4 py-2 font-medium text-red-600 hover:bg-red-50"
                     >
                       Xóa
                     </button>

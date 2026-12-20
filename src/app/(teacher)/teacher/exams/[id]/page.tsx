@@ -350,7 +350,7 @@ export default function TeacherExamDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href={`/teacher/exams/${id}/results`}
-              className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100"
+              className="inline-flex min-h-[42px] items-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100"
             >
               Kết quả &amp; Thống kê
             </Link>
@@ -358,7 +358,7 @@ export default function TeacherExamDetailPage() {
               type="button"
               disabled={saving}
               onClick={() => handleSave(!isPublished)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               {isPublished ? "Chuyển về nháp" : "Xuất bản đề"}
             </button>
@@ -366,7 +366,7 @@ export default function TeacherExamDetailPage() {
               type="button"
               disabled={saving}
               onClick={() => handleSave()}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex min-h-[42px] items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {saving ? "Đang lưu..." : "Lưu thay đổi"}
             </button>
@@ -404,7 +404,7 @@ export default function TeacherExamDetailPage() {
               <button
                 type="button"
                 onClick={handleCopyUrl}
-                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                className="inline-flex min-h-[42px] items-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
               >
                 {copied ? "Đã sao chép!" : "Sao chép link"}
               </button>
@@ -412,7 +412,7 @@ export default function TeacherExamDetailPage() {
                 <Link
                   href={`/thi/${slug}`}
                   target="_blank"
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Mở trang thi ↗
                 </Link>
@@ -427,7 +427,7 @@ export default function TeacherExamDetailPage() {
               <a
                 href={qrDataUrl}
                 download={`qr-${slug || id}.png`}
-                className="rounded border border-blue-200 bg-white px-3 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50"
+                className="inline-flex min-h-[40px] items-center rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50"
               >
                 Tải mã QR (.png)
               </a>

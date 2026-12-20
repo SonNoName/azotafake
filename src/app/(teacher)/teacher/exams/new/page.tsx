@@ -257,7 +257,7 @@ export default function NewExamPage() {
               type="button"
               disabled={saving}
               onClick={() => saveExam(false)}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               Lưu nháp
             </button>
@@ -265,7 +265,7 @@ export default function NewExamPage() {
               type="button"
               disabled={saving}
               onClick={() => saveExam(true)}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex min-h-[42px] items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {saving ? "Đang lưu..." : "Lưu & Xuất bản"}
             </button>
@@ -345,11 +345,11 @@ export default function NewExamPage() {
                   type="button"
                   disabled={uploading}
                   onClick={handleTrySampleParse}
-                  className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                  className="inline-flex min-h-[42px] items-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50"
                 >
                   Chạy thử nhận dạng đề mẫu 3 dạng
                 </button>
-                <label className="cursor-pointer rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+                <label className="inline-flex min-h-[42px] cursor-pointer items-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
                   {uploading ? "Đang tách đề..." : "Chọn tệp Word / PDF"}
                   <input
                     type="file"

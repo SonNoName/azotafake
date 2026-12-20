@@ -49,7 +49,7 @@ export default function StudentJoinClassPage() {
       <h1 className="mb-4 text-2xl font-bold">Tham gia lớp</h1>
       <form onSubmit={(e) => { e.preventDefault(); search(); }} className="mb-4 flex gap-2">
         <input className="flex-1 rounded border px-3 py-2 font-mono uppercase" placeholder="Mã lớp" value={code} onChange={(e) => setCode(e.target.value)} maxLength={6} required />
-        <button className="rounded bg-blue-600 px-4 py-2 text-white">Tìm lớp</button>
+        <button className="min-h-[44px] rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Tìm lớp</button>
       </form>
       {msg && <p className="mb-3 text-sm text-gray-700">{msg}</p>}
       {data && (
@@ -71,7 +71,7 @@ export default function StudentJoinClassPage() {
                   </li>
                 ))}
               </ul>
-              <button disabled={!selected} onClick={claim} className="rounded bg-green-600 px-4 py-2 text-white disabled:opacity-50">Đây là tôi</button>
+              <button disabled={!selected} onClick={claim} className="min-h-[44px] rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50">Đây là tôi</button>
             </>
           )}
         </section>

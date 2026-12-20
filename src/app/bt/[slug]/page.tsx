@@ -185,7 +185,7 @@ export default function StudentHomeworkPage() {
       <main className="mx-auto max-w-2xl px-4 py-12 space-y-4">
         <Link
           href="/"
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           ← Về trang chủ
         </Link>
@@ -204,7 +204,7 @@ export default function StudentHomeworkPage() {
       <main className="mx-auto max-w-xl px-4 py-12 space-y-4">
         <Link
           href="/"
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           ← Về trang chủ
         </Link>
@@ -222,13 +222,13 @@ export default function StudentHomeworkPage() {
           <div className="mt-5 flex gap-3">
             <Link
               href="/login"
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              className="inline-flex min-h-[44px] items-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
             >
               Đăng nhập
             </Link>
             <Link
               href="/register"
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Đăng ký
             </Link>
@@ -250,7 +250,7 @@ export default function StudentHomeworkPage() {
       <div className="flex items-center justify-between gap-3">
         <Link
           href="/"
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           ← Về trang chủ
         </Link>
@@ -318,7 +318,7 @@ export default function StudentHomeworkPage() {
               <span className="font-medium">{successMsg}</span>
               <Link
                 href="/"
-                className="rounded-lg bg-green-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-800"
+                className="inline-flex min-h-[42px] items-center rounded-xl bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800"
               >
                 ← Về trang chủ
               </Link>
@@ -381,7 +381,7 @@ export default function StudentHomeworkPage() {
           <div className="flex justify-end border-t border-slate-100 pt-3">
             <Link
               href="/"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               ← Về trang chủ
             </Link>

@@ -28,16 +28,16 @@ export default async function GuidePage() {
             <ThemeToggle />
             <Link
               href="/"
-              className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-slate-600 transition hover:bg-white/70 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-blue-400"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-slate-600 transition hover:bg-white/70 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-blue-400"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
+              <ArrowLeft className="h-4 w-4" />
               <span className="hidden sm:inline">Trang chủ</span>
             </Link>
 
             {user ? (
               <Link
                 href={dashboardHref}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-1.5 text-white shadow-sm shadow-blue-600/25 transition hover:brightness-110 sm:px-4"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-white shadow-sm shadow-blue-600/25 transition hover:brightness-110"
               >
                 <span>{dashboardLabel}</span>
                 <ArrowRight className="h-4 w-4" />
@@ -46,13 +46,13 @@ export default async function GuidePage() {
               <>
                 <Link
                   href="/login"
-                  className="rounded-xl border border-slate-200/90 bg-white/75 px-3.5 py-1.5 text-slate-700 transition hover:bg-white dark:border-white/15 dark:bg-white/8 dark:text-slate-200 dark:hover:bg-white/15"
+                  className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-200/90 bg-white/75 px-4 py-2 text-slate-700 transition hover:bg-white dark:border-white/15 dark:bg-white/8 dark:text-slate-200 dark:hover:bg-white/15"
                 >
                   Đăng nhập
                 </Link>
                 <Link
                   href="/register"
-                  className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-1.5 text-white shadow-sm shadow-blue-600/25 transition hover:brightness-110"
+                  className="inline-flex min-h-[42px] items-center rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-white shadow-sm shadow-blue-600/25 transition hover:brightness-110"
                 >
                   Đăng ký
                 </Link>
@@ -83,7 +83,7 @@ export default async function GuidePage() {
               </h2>
               <Link
                 href="/teacher"
-                className="text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                className="inline-flex min-h-[40px] items-center rounded-xl px-3 py-1.5 text-sm font-semibold text-blue-600 hover:bg-blue-50/70 hover:underline dark:text-blue-400 dark:hover:bg-white/10"
               >
                 Mở trang Giáo viên &rarr;
               </Link>
@@ -134,7 +134,7 @@ export default async function GuidePage() {
                 </h2>
                 <Link
                   href="/student"
-                  className="text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                  className="inline-flex min-h-[40px] items-center rounded-xl px-3 py-1.5 text-sm font-semibold text-blue-600 hover:bg-blue-50/70 hover:underline dark:text-blue-400 dark:hover:bg-white/10"
                 >
                   Mở trang Học sinh &rarr;
                 </Link>

@@ -29,14 +29,14 @@ export default async function HomePage() {
             <ThemeToggle />
             <Link
               href="/huong-dan"
-              className="rounded-xl px-3 py-1.5 text-slate-700 transition hover:bg-white/75 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-blue-400"
+              className="inline-flex min-h-[42px] items-center rounded-xl px-3.5 py-2 text-slate-700 transition hover:bg-white/75 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-blue-400"
             >
               Hướng dẫn
             </Link>
             {user ? (
               <Link
                 href={dashboardHref}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-1.5 text-white shadow-sm shadow-blue-600/25 transition hover:brightness-110 sm:px-4"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-white shadow-sm shadow-blue-600/25 transition hover:brightness-110"
               >
                 <span>{dashboardLabel}</span>
                 <ArrowRight className="h-4 w-4" />
@@ -45,13 +45,13 @@ export default async function HomePage() {
               <>
                 <Link
                   href="/login"
-                  className="rounded-xl border border-slate-200/90 bg-white/75 px-3.5 py-1.5 text-slate-700 transition hover:bg-white dark:border-white/15 dark:bg-white/8 dark:text-slate-200 dark:hover:bg-white/15"
+                  className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-200/90 bg-white/75 px-4 py-2 text-slate-700 transition hover:bg-white dark:border-white/15 dark:bg-white/8 dark:text-slate-200 dark:hover:bg-white/15"
                 >
                   Đăng nhập
                 </Link>
                 <Link
                   href="/register"
-                  className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-1.5 text-white shadow-sm shadow-blue-600/25 transition hover:brightness-110 sm:px-4"
+                  className="inline-flex min-h-[42px] items-center rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-white shadow-sm shadow-blue-600/25 transition hover:brightness-110"
                 >
                   Đăng ký
                 </Link>
@@ -75,7 +75,7 @@ export default async function HomePage() {
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link
                   href={dashboardHref}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:brightness-110"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:brightness-110"
                 >
                   <span>{dashboardLabel}</span>
                   <ArrowRight className="h-4 w-4" />
@@ -91,14 +91,14 @@ export default async function HomePage() {
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:brightness-110"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:brightness-110"
                 >
                   <span>Đăng nhập</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
                   href="/register"
-                  className="glass-card rounded-2xl border px-5 py-3 text-sm font-semibold text-slate-800 transition hover:bg-white dark:text-slate-100 dark:hover:bg-white/15"
+                  className="glass-card inline-flex min-h-[46px] items-center rounded-2xl border px-5 py-3 text-sm font-semibold text-slate-800 transition hover:bg-white dark:text-slate-100 dark:hover:bg-white/15"
                 >
                   Đăng ký
                 </Link>

@@ -97,16 +97,16 @@ export default function StudentDashboardPage() {
             Theo dõi lớp học, bài tập về nhà và các kỳ thi trực tuyến của bạn.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/student/history"
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             Lịch sử làm bài
           </Link>
           <Link
             href="/student/classes/join"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
           >
             + Tham gia lớp mới
           </Link>
@@ -199,7 +199,7 @@ export default function StudentDashboardPage() {
                       </div>
                       <Link
                         href={`/bt/${hw.slug}`}
-                        className="shrink-0 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        className="inline-flex min-h-[42px] shrink-0 items-center rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                       >
                         {hw.statusLabel === "Chưa nộp" || hw.statusLabel === "Yêu cầu nộp lại"
                           ? "Làm bài"
@@ -251,7 +251,7 @@ export default function StudentDashboardPage() {
                       </div>
                       <Link
                         href={`/thi/${ex.slug}`}
-                        className="shrink-0 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                        className="inline-flex min-h-[42px] shrink-0 items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
                       >
                         {ex.statusLabel === "Đang làm dở"
                           ? "Làm tiếp"

@@ -87,10 +87,10 @@ export function BulkQuestionGenerator({ questions, onChange }: Props) {
             </select>
           </label>
         )}
-        <button type="button" onClick={() => add(count)} className="rounded bg-blue-600 px-3 py-2 text-sm text-white">
+        <button type="button" onClick={() => add(count)} className="min-h-[42px] rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white">
           Thêm {count} câu
         </button>
-        <button type="button" onClick={() => add(1)} className="rounded border px-3 py-2 text-sm">
+        <button type="button" onClick={() => add(1)} className="min-h-[42px] rounded-xl border px-4 py-2 text-sm font-medium">
           Thêm 1 câu
         </button>
       </div>

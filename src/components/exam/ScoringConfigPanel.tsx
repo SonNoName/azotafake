@@ -84,7 +84,7 @@ export function ScoringConfigPanel<T extends Q>({
               type="button"
               disabled={count === 0}
               onClick={() => apply(type)}
-              className="rounded bg-blue-600 px-3 py-1 text-sm text-white disabled:opacity-40"
+              className="min-h-[42px] rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
             >
               Áp dụng điểm
             </button>

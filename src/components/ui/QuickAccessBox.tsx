@@ -95,7 +95,7 @@ export function QuickAccessBox() {
       <div
         role="tablist"
         aria-label="Chọn loại truy cập nhanh"
-        className="mt-5 grid grid-cols-3 gap-1 rounded-2xl border border-slate-200/70 bg-slate-900/[0.04] p-1 text-xs font-semibold dark:border-white/10 dark:bg-white/[0.05]"
+        className="mt-5 grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200/70 bg-slate-900/[0.04] p-1 text-sm font-semibold dark:border-white/10 dark:bg-white/[0.05]"
       >
         {MODES.map(({ id, label, Icon }) => {
           const isActive = mode === id;
@@ -109,13 +109,13 @@ export function QuickAccessBox() {
                 setMode(id);
                 setError("");
               }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 transition ${
+              className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 transition ${
                 isActive
                   ? "bg-white text-blue-600 shadow-sm dark:bg-white/14 dark:text-sky-300"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
               }`}
             >
-              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <Icon className="h-4 w-4 shrink-0" />
               <span className="truncate">{label}</span>
             </button>
           );
@@ -131,11 +131,11 @@ export function QuickAccessBox() {
             if (error) setError("");
           }}
           placeholder={activeMode.placeholder}
-          className="flex-1 rounded-2xl border border-slate-200/90 bg-white/85 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500/70 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-white/12 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400/70 dark:focus:bg-slate-950/90"
+          className="min-h-[44px] flex-1 rounded-2xl border border-slate-200/90 bg-white/85 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500/70 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-white/12 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400/70 dark:focus:bg-slate-950/90"
         />
         <button
           type="submit"
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-600/25 transition hover:brightness-110 focus:ring-2 focus:ring-blue-500/40 focus:outline-none"
+          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-600/25 transition hover:brightness-110 focus:ring-2 focus:ring-blue-500/40 focus:outline-none"
         >
           <span>Mở</span>
           <ArrowRight className="h-4 w-4" />

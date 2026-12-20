@@ -27,20 +27,35 @@ export default async function TeacherLayout({
             <Link href="/teacher" className="text-lg font-bold text-blue-600">
               Azuta Giáo viên
             </Link>
-            <nav className="flex flex-wrap items-center gap-4 text-sm font-medium text-slate-600">
-              <Link href="/teacher" className="hover:text-blue-600">
+            <nav className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-slate-600">
+              <Link
+                href="/teacher"
+                className="inline-flex min-h-[42px] items-center rounded-xl px-3.5 py-2 transition hover:bg-slate-100/80 hover:text-blue-600"
+              >
                 Tổng quan
               </Link>
-              <Link href="/teacher/homework" className="hover:text-blue-600">
+              <Link
+                href="/teacher/homework"
+                className="inline-flex min-h-[42px] items-center rounded-xl px-3.5 py-2 transition hover:bg-slate-100/80 hover:text-blue-600"
+              >
                 Bài tập
               </Link>
-              <Link href="/teacher/exams" className="hover:text-blue-600">
+              <Link
+                href="/teacher/exams"
+                className="inline-flex min-h-[42px] items-center rounded-xl px-3.5 py-2 transition hover:bg-slate-100/80 hover:text-blue-600"
+              >
                 Đề thi
               </Link>
-              <Link href="/teacher/classes" className="hover:text-blue-600">
+              <Link
+                href="/teacher/classes"
+                className="inline-flex min-h-[42px] items-center rounded-xl px-3.5 py-2 transition hover:bg-slate-100/80 hover:text-blue-600"
+              >
                 Quản lý lớp
               </Link>
-              <Link href="/huong-dan" className="hover:text-blue-600">
+              <Link
+                href="/huong-dan"
+                className="inline-flex min-h-[42px] items-center rounded-xl px-3.5 py-2 transition hover:bg-slate-100/80 hover:text-blue-600"
+              >
                 Hướng dẫn
               </Link>
             </nav>

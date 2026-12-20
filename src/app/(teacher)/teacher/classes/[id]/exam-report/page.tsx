@@ -128,13 +128,13 @@ export default function ClassExamReportPage({
           <button
             type="button"
             onClick={() => window.print()}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
           >
             In danh sách (Print / PDF)
           </button>
           <a
             href={`/api/classes/${id}/exam-report?format=xlsx`}
-            className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"
           >
             Xuất Excel (.xlsx)
           </a>

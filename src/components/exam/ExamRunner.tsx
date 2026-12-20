@@ -539,7 +539,7 @@ export default function ExamRunner({
         <div className="flex justify-end">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
           >
             <Home className="h-4 w-4" />
             Về trang chủ
@@ -662,14 +662,14 @@ export default function ExamRunner({
                     />
                   )}
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
                       if (highlightMode) return;
                       updateAnswer(q.id, { ...currentMap, [sub.key]: true });
                     }}
-                    className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
+                    className={`min-h-[40px] rounded-lg border px-3.5 py-2 text-sm font-medium ${
                       subVal === true
                         ? "border-emerald-600 bg-emerald-600 text-white"
                         : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-700"
@@ -683,7 +683,7 @@ export default function ExamRunner({
                       if (highlightMode) return;
                       updateAnswer(q.id, { ...currentMap, [sub.key]: false });
                     }}
-                    className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
+                    className={`min-h-[40px] rounded-lg border px-3.5 py-2 text-sm font-medium ${
                       subVal === false
                         ? "border-rose-600 bg-rose-600 text-white"
                         : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-700"
@@ -751,17 +751,17 @@ export default function ExamRunner({
               <button
                 type="button"
                 onClick={onExitToLobby}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft className="h-4 w-4" />
                 Quay lại
               </button>
             ) : (
               <Link
                 href="/"
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft className="h-4 w-4" />
                 Quay lại
               </Link>
             )}
@@ -831,7 +831,7 @@ export default function ExamRunner({
                 setHighlightCollapsed(false);
               }}
               aria-pressed={highlightMode}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition sm:text-sm ${
+              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
                 highlightMode
                   ? "border-blue-600 bg-blue-600 text-white shadow-xs"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
@@ -855,7 +855,7 @@ export default function ExamRunner({
             <button
               type="button"
               onClick={() => void toggleFullscreen()}
-              className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:inline-flex sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="hidden min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:inline-flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {isFullscreen ? (
                 <Minimize2 className="h-4 w-4" />
@@ -869,7 +869,7 @@ export default function ExamRunner({
               type="button"
               onClick={() => setSubmitModalOpen(true)}
               disabled={isSubmitting}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50 sm:py-2 sm:text-sm"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
               Nộp bài
@@ -953,21 +953,21 @@ export default function ExamRunner({
                           type="button"
                           disabled={!answered || highlightMode}
                           onClick={() => clearAnswer(q)}
-                          className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
                         >
-                          <Eraser className="h-3 w-3" />
+                          <Eraser className="h-3.5 w-3.5" />
                           Xóa đáp án
                         </button>
                         <button
                           type="button"
                           onClick={() => toggleFlag(q.id)}
-                          className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition sm:text-sm ${
                             isFlagged
                               ? "border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-200"
                               : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                           }`}
                         >
-                          <Flag className="h-3 w-3" />
+                          <Flag className="h-3.5 w-3.5" />
                           Đặt cờ
                         </button>
                       </div>
@@ -1038,21 +1038,21 @@ export default function ExamRunner({
                           type="button"
                           disabled={!answered || highlightMode}
                           onClick={() => clearAnswer(q)}
-                          className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
                         >
-                          <Eraser className="h-3.5 w-3.5" />
+                          <Eraser className="h-4 w-4" />
                           Xóa đáp án
                         </button>
                         <button
                           type="button"
                           onClick={() => toggleFlag(q.id)}
-                          className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition sm:text-sm ${
                             isFlagged
                               ? "border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-200"
                               : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                           }`}
                         >
-                          <Flag className="h-3.5 w-3.5" />
+                          <Flag className="h-4 w-4" />
                           Đặt cờ
                         </button>
                       </div>
@@ -1154,12 +1154,12 @@ export default function ExamRunner({
                 </div>
               )}
 
-              <div className="mt-5 flex justify-end gap-2">
+              <div className="mt-5 flex justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={() => setSubmitModalOpen(false)}
                   disabled={isSubmitting}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+                  className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   Làm tiếp
                 </button>
@@ -1167,7 +1167,7 @@ export default function ExamRunner({
                   type="button"
                   onClick={() => void handleSubmit()}
                   disabled={isSubmitting}
-                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="min-h-[44px] rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                 >
                   {isSubmitting ? "Đang nộp bài..." : "Xác nhận nộp bài"}
                 </button>
