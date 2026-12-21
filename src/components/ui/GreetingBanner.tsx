@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import {
   Award,
+  BookOpen,
   Clock,
   Flag,
   Flower2,
+  Ghost,
   Heart,
   Moon,
   PartyPopper,
@@ -54,6 +56,12 @@ function HolidayIcon({ icon }: { icon: HolidayIconName }) {
       return <Award className="h-3.5 w-3.5 shrink-0" />;
     case "snowflake":
       return <Snowflake className="h-3.5 w-3.5 shrink-0" />;
+    case "book":
+      return <BookOpen className="h-3.5 w-3.5 shrink-0" />;
+    case "moon":
+      return <Moon className="h-3.5 w-3.5 shrink-0" />;
+    case "ghost":
+      return <Ghost className="h-3.5 w-3.5 shrink-0" />;
   }
 }
 
@@ -92,76 +100,67 @@ export function GreetingBanner({ userName }: { userName?: string | null }) {
   const cleanName = userName?.trim();
 
   return (
-    <>
+    <section
+      aria-label="Lời chào theo thời gian"
+      className={`glass-card relative w-full overflow-hidden rounded-3xl border px-5 py-4 sm:px-6 ${
+        holiday ? holiday.borderClass : ""
+      }`}
+    >
       {holiday && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-x-0 top-0 z-20 h-44"
-          style={{ backgroundImage: holiday.accentGlow }}
-        />
+        <>
+          <div
+            aria-hidden="true"
+            className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${holiday.ribbonGradient}`}
+          />
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute top-3 -right-9 rotate-[28deg] bg-gradient-to-r ${holiday.ribbonGradient} px-10 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase shadow-sm`}
+          >
+            {holiday.badge}
+          </div>
+        </>
       )}
 
-      <section
-        aria-label="Lời chào theo thời gian"
-        className={`glass-card relative w-full overflow-hidden rounded-3xl border px-5 py-4 sm:px-6 ${
-          holiday ? holiday.borderClass : ""
-        }`}
-      >
-        {holiday && (
-          <>
-            <div
-              aria-hidden="true"
-              className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${holiday.ribbonGradient}`}
-            />
-            <div
-              aria-hidden="true"
-              className={`pointer-events-none absolute top-3 -right-9 rotate-[28deg] bg-gradient-to-r ${holiday.ribbonGradient} px-10 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase shadow-sm`}
-            >
-              {holiday.badge}
-            </div>
-          </>
-        )}
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-start gap-3.5 pr-6 sm:pr-0">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/70 bg-white/60 shadow-xs dark:border-white/15 dark:bg-white/10">
-              <TimeOfDayIcon period={greeting.period} />
-            </div>
-
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg dark:text-white">
-                  {greeting.greeting}
-                  {cleanName ? `, ${cleanName}` : ""}!
-                </h2>
-              </div>
-              <p className="text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
-                {greeting.subtitle}
-              </p>
-
-              {holiday && (
-                <div
-                  className={`mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${holiday.pillClass}`}
-                >
-                  <HolidayIcon icon={holiday.icon} />
-                  <span className="truncate">
-                    {holiday.name}: {holiday.wish}
-                  </span>
-                </div>
-              )}
-            </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3.5 pr-6 sm:pr-0">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/70 bg-white/60 shadow-xs dark:border-white/15 dark:bg-white/10">
+            <TimeOfDayIcon period={greeting.period} />
           </div>
 
-          <div className="flex shrink-0 items-center self-start sm:self-center">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/75 bg-white/60 px-3 py-1.5 text-xs font-semibold tabular-nums text-slate-700 shadow-xs dark:border-white/15 dark:bg-white/10 dark:text-slate-200">
-              <Clock className="h-3.5 w-3.5 text-blue-600 dark:text-sky-300" />
-              <span>{time}</span>
-              <span className="text-slate-400">·</span>
-              <span>{dateLabel}</span>
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg dark:text-white">
+                {greeting.greeting}
+                {cleanName ? `, ${cleanName}` : ""}!
+              </h2>
             </div>
+            <p className="text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
+              {greeting.subtitle}
+            </p>
+
+            {holiday && (
+              <div
+                className={`mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${holiday.pillClass}`}
+              >
+                <HolidayIcon icon={holiday.icon} />
+                <span className="truncate">
+                  {holiday.motif[0] ? `${holiday.motif[0]} ` : ""}
+                  {holiday.name}: {holiday.wish}
+                </span>
+              </div>
+            )}
           </div>
         </div>
-      </section>
-    </>
+
+        <div className="flex shrink-0 items-center self-start sm:self-center">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/75 bg-white/60 px-3 py-1.5 text-xs font-semibold tabular-nums text-slate-700 shadow-xs dark:border-white/15 dark:bg-white/10 dark:text-slate-200">
+            <Clock className="h-3.5 w-3.5 text-blue-600 dark:text-sky-300" />
+            <span>{time}</span>
+            <span className="text-slate-400">·</span>
+            <span>{dateLabel}</span>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

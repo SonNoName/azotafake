@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
+import { SeasonalOverlay } from "@/components/ui/SeasonalOverlay";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 
@@ -25,6 +26,7 @@ export default function RootLayout({
         <footer className="border-t border-slate-200/70 py-2.5 text-center text-[11px] font-medium text-slate-500 print:hidden dark:border-white/8 dark:text-slate-400">
           Web thuộc về THk10 THPT Chuyên Nguyễn Đình Chiểu
         </footer>
+        <SeasonalOverlay />
         <Analytics />
       </body>
     </html>

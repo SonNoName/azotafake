@@ -24,7 +24,7 @@ describe("seasonal greeting & holiday theme helpers", () => {
     expect(getGreetingByHour(4).greeting).toBe("Chúc ngủ ngon");
   });
 
-  it("matches Vietnamese & international holidays including Tết windows and Christmas, returning null on normal days", () => {
+  it("matches all Vietnamese & school holidays including exact lunar dates, returning null on normal days", () => {
     // Tết Nguyên Đán (2025, 2026, 2027)
     expect(getActiveHoliday(new Date(2025, 0, 29))?.key).toBe("tet");
     expect(getActiveHoliday(new Date(2026, 1, 17))?.key).toBe("tet");
@@ -34,39 +34,94 @@ describe("seasonal greeting & holiday theme helpers", () => {
     expect(getActiveHoliday(new Date(2026, 11, 31))?.key).toBe("new_year");
     expect(getActiveHoliday(new Date(2026, 0, 1))?.key).toBe("new_year");
 
+    // Ngày HSSV 9/1
+    expect(getActiveHoliday(new Date(2026, 0, 9))?.key).toBe("student_day");
+
     // Valentine
     expect(getActiveHoliday(new Date(2025, 1, 14))?.key).toBe("valentine");
 
     // Quốc tế Phụ nữ 8/3
     expect(getActiveHoliday(new Date(2026, 2, 8))?.key).toBe("women_int");
 
+    // Thành lập Đoàn 26/3
+    expect(getActiveHoliday(new Date(2026, 2, 26))?.key).toBe("youth_day");
+
+    // Giỗ Tổ Hùng Vương 10/3 ÂL (2025-04-07, 2026-04-26, 2034-04-28)
+    expect(getActiveHoliday(new Date(2025, 3, 7))?.key).toBe("hung_kings");
+    expect(getActiveHoliday(new Date(2026, 3, 26))?.key).toBe("hung_kings");
+    expect(getActiveHoliday(new Date(2034, 3, 28))?.key).toBe("hung_kings");
+
+    // Ngày Sách VN 21/4
+    expect(getActiveHoliday(new Date(2026, 3, 21))?.key).toBe("book_day");
+
     // 30/4 - 1/5
     expect(getActiveHoliday(new Date(2026, 3, 30))?.key).toBe("reunification");
     expect(getActiveHoliday(new Date(2026, 4, 1))?.key).toBe("reunification");
 
+    // Quốc tế Thiếu nhi 1/6
+    expect(getActiveHoliday(new Date(2026, 4, 31))?.key).toBe("children_day");
+    expect(getActiveHoliday(new Date(2026, 5, 1))?.key).toBe("children_day");
+
+    // Ngày Gia đình VN 28/6
+    expect(getActiveHoliday(new Date(2026, 5, 28))?.key).toBe("family_day");
+
     // Quốc khánh 2/9
     expect(getActiveHoliday(new Date(2026, 8, 2))?.key).toBe("national_day");
 
+    // Khai giảng 5/9
+    expect(getActiveHoliday(new Date(2026, 8, 5))?.key).toBe("back_to_school");
+
+    // Tết Trung Thu 15/8 ÂL (2025-10-06, 2026-09-25, 2033-09-08)
+    expect(getActiveHoliday(new Date(2025, 9, 6))?.key).toBe("mid_autumn");
+    expect(getActiveHoliday(new Date(2026, 8, 25))?.key).toBe("mid_autumn");
+    expect(getActiveHoliday(new Date(2033, 8, 8))?.key).toBe("mid_autumn");
+
     // Phụ nữ Việt Nam 20/10
     expect(getActiveHoliday(new Date(2026, 9, 20))?.key).toBe("women_vn");
+
+    // Halloween 31/10 (Oct 29 - Nov 1)
+    expect(getActiveHoliday(new Date(2026, 9, 31))?.key).toBe("halloween");
+    expect(getActiveHoliday(new Date(2026, 10, 1))?.key).toBe("halloween");
 
     // Nhà giáo Việt Nam 20/11
     expect(getActiveHoliday(new Date(2026, 10, 20))?.key).toBe("teachers_day");
 
     // Giáng sinh (Dec 20-26, including Dec 21)
-    expect(getActiveHoliday(new Date(2026, 11, 21))?.key).toBe("christmas");
+    const xmas = getActiveHoliday(new Date(2026, 11, 21));
+    expect(xmas?.key).toBe("christmas");
+    expect(xmas?.motif.length).toBeGreaterThanOrEqual(3);
     expect(getActiveHoliday(new Date(2026, 11, 25))?.key).toBe("christmas");
 
     // Normal day -> null
     expect(getActiveHoliday(new Date(2026, 6, 15))).toBeNull();
   });
 
-  it("supports overrideKey to preview any holiday or suppress it with none/off", () => {
+  it("supports overrideKey for every holiday and suppresses with none/off", () => {
     const normalDay = new Date(2026, 6, 15);
-    expect(getActiveHoliday(normalDay, "tet")?.key).toBe("tet");
-    expect(getActiveHoliday(normalDay, "valentine")?.key).toBe("valentine");
-    expect(getActiveHoliday(normalDay, "women_vn")?.key).toBe("women_vn");
-    expect(getActiveHoliday(normalDay, "christmas")?.key).toBe("christmas");
+    for (const key of [
+      "tet",
+      "new_year",
+      "student_day",
+      "valentine",
+      "women_int",
+      "youth_day",
+      "hung_kings",
+      "book_day",
+      "reunification",
+      "children_day",
+      "family_day",
+      "national_day",
+      "back_to_school",
+      "mid_autumn",
+      "women_vn",
+      "halloween",
+      "teachers_day",
+      "christmas",
+    ]) {
+      const theme = getActiveHoliday(normalDay, key);
+      expect(theme?.key).toBe(key);
+      expect(theme?.motif.length).toBeGreaterThanOrEqual(2);
+    }
 
     const xmasDay = new Date(2026, 11, 21);
     expect(getActiveHoliday(xmasDay, "none")).toBeNull();
