@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, GraduationCap } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { QuickAccessBox } from "@/components/ui/QuickAccessBox";
+import { GreetingBanner } from "@/components/ui/GreetingBanner";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export const dynamic = "force-dynamic";
@@ -61,7 +62,9 @@ export default async function HomePage() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center px-4 py-10 sm:py-16">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-8 px-4 py-8 sm:py-12">
+        <GreetingBanner userName={user?.fullName ?? null} />
+
         <div className="grid w-full items-center gap-8 lg:grid-cols-12 lg:gap-10">
           <div className="space-y-5 lg:col-span-6">
             <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-5xl">
