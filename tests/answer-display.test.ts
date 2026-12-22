@@ -11,7 +11,10 @@ import {
   renderShortAnswerLatexHtml,
 } from "@/lib/latex";
 import { AnswerResultDisplay } from "@/components/exam/AnswerResultDisplay";
-import { AttemptResultView } from "@/components/exam/AttemptResultView";
+import {
+  AttemptResultView,
+  partitionResultQuestions,
+} from "@/components/exam/AttemptResultView";
 import type { VisibleAttemptResult } from "@/lib/exam-visibility";
 
 describe("renderLatexHtml", () => {
@@ -343,5 +346,70 @@ describe("AttemptResultView", () => {
     expect(html).toContain("Đáp án đang được ẩn.");
     expect(html).not.toContain("8 / 10");
     expect(html).not.toContain("Lời giải:");
+    expect(html).not.toContain("Câu sai");
+    expect(html).not.toContain("Câu đúng");
+  });
+
+  it("renders filter pills with counts and partitions questions accurately", () => {
+    const multiResult: VisibleAttemptResult = {
+      ...baseResult,
+      hiddenWrongCount: 0,
+      questions: [
+        baseResult.questions[0],
+        {
+          id: "q2",
+          sectionId: null,
+          orderIndex: 2,
+          type: "MCQ",
+          promptHtml: "Câu 2 sai",
+          points: 2,
+          options: [{ key: "A", html: "1" }, { key: "B", html: "2" }],
+          explanationHtml: null,
+          studentAnswer: "B",
+          correctAnswer: "A",
+          isCorrect: false,
+          pointsEarned: 0,
+          teacherFeedback: null,
+        },
+        {
+          id: "q3",
+          sectionId: null,
+          orderIndex: 3,
+          type: "SHORT_ANSWER",
+          promptHtml: "Câu 3 bỏ trống",
+          points: 2,
+          options: null,
+          explanationHtml: null,
+          studentAnswer: null,
+          correctAnswer: "42",
+          isCorrect: null,
+          pointsEarned: 0,
+          teacherFeedback: null,
+        },
+      ],
+    };
+
+    const html = renderToStaticMarkup(
+      React.createElement(AttemptResultView, {
+        result: multiResult,
+        examTitle: "Đề luyện tập",
+      })
+    );
+
+    expect(html).toContain("Tất cả");
+    expect(html).toContain("Câu sai");
+    expect(html).toContain("Câu đúng");
+    expect(html).toContain(">3<");
+    expect(html).toContain(">2<");
+    expect(html).toContain(">1<");
+
+    const partitioned = partitionResultQuestions(multiResult.questions, true);
+    expect(partitioned.all.map((item) => item.index)).toEqual([0, 1, 2]);
+    expect(partitioned.correct.map((item) => item.question.id)).toEqual(["q1"]);
+    expect(partitioned.wrong.map((item) => item.question.id)).toEqual([
+      "q2",
+      "q3",
+    ]);
+    expect(partitioned.wrong.map((item) => item.index)).toEqual([1, 2]);
   });
 });

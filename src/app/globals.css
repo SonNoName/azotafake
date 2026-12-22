@@ -8,22 +8,22 @@
 
   @media not print {
     body {
-      background-color: #e8f0fe;
+      background-color: #e7effd;
       background-image:
-        radial-gradient(58rem 36rem at 8% -6%, rgba(56, 189, 248, 0.28), transparent 62%),
-        radial-gradient(52rem 34rem at 92% 4%, rgba(99, 102, 241, 0.24), transparent 62%),
-        radial-gradient(48rem 30rem at 52% 96%, rgba(45, 212, 191, 0.18), transparent 62%),
-        radial-gradient(40rem 26rem at 18% 58%, rgba(167, 139, 250, 0.14), transparent 65%);
+        radial-gradient(62rem 38rem at 8% -6%, rgba(56, 189, 248, 0.34), transparent 62%),
+        radial-gradient(54rem 36rem at 92% 4%, rgba(99, 102, 241, 0.26), transparent 62%),
+        radial-gradient(48rem 32rem at 52% 96%, rgba(45, 212, 191, 0.2), transparent 64%),
+        radial-gradient(42rem 28rem at 18% 58%, rgba(196, 181, 253, 0.22), transparent 65%);
       background-attachment: scroll;
     }
 
     html.dark body {
-      background-color: #050a18;
+      background-color: #091124;
       background-image:
-        radial-gradient(58rem 36rem at 8% -6%, rgba(14, 165, 233, 0.24), transparent 62%),
-        radial-gradient(52rem 34rem at 92% 4%, rgba(99, 102, 241, 0.24), transparent 62%),
-        radial-gradient(48rem 30rem at 52% 96%, rgba(20, 184, 166, 0.15), transparent 62%),
-        radial-gradient(40rem 26rem at 18% 58%, rgba(139, 92, 246, 0.14), transparent 65%);
+        radial-gradient(62rem 38rem at 8% -6%, rgba(14, 165, 233, 0.28), transparent 62%),
+        radial-gradient(54rem 36rem at 92% 4%, rgba(99, 102, 241, 0.28), transparent 62%),
+        radial-gradient(48rem 32rem at 52% 96%, rgba(20, 184, 166, 0.18), transparent 64%),
+        radial-gradient(42rem 28rem at 18% 58%, rgba(139, 92, 246, 0.18), transparent 65%);
       color: #f1f5f9;
     }
 
@@ -47,114 +47,129 @@
 
 @layer utilities {
   @media not print {
-    /* iOS-style Transparent Liquid Glass Ambient Backdrop (pure CSS gradients, 60fps) */
+    /* iOS 26 Liquid Glass Ambient Backdrop (pure CSS radial mesh, 60fps) */
     .bg-azota-ambient {
-      background-color: #e8f0fe;
+      background-color: #e7effd;
       background-image:
-        radial-gradient(58rem 36rem at 10% 2%, rgba(56, 189, 248, 0.3), transparent 62%),
-        radial-gradient(50rem 32rem at 90% 10%, rgba(99, 102, 241, 0.25), transparent 62%),
-        radial-gradient(46rem 28rem at 45% 96%, rgba(45, 212, 191, 0.2), transparent 64%),
-        radial-gradient(38rem 26rem at 22% 55%, rgba(167, 139, 250, 0.14), transparent 65%);
+        radial-gradient(62rem 38rem at 10% 2%, rgba(56, 189, 248, 0.34), transparent 62%),
+        radial-gradient(52rem 34rem at 90% 10%, rgba(99, 102, 241, 0.26), transparent 62%),
+        radial-gradient(48rem 30rem at 45% 96%, rgba(45, 212, 191, 0.22), transparent 64%),
+        radial-gradient(40rem 28rem at 22% 55%, rgba(196, 181, 253, 0.22), transparent 65%);
     }
 
     :where(html.dark) .bg-azota-ambient {
-      background-color: #050a18;
+      background-color: #091124;
       background-image:
-        radial-gradient(58rem 36rem at 10% 2%, rgba(14, 165, 233, 0.25), transparent 62%),
-        radial-gradient(50rem 32rem at 90% 10%, rgba(99, 102, 241, 0.25), transparent 62%),
-        radial-gradient(46rem 28rem at 45% 96%, rgba(20, 184, 166, 0.16), transparent 64%),
-        radial-gradient(38rem 26rem at 22% 55%, rgba(139, 92, 246, 0.14), transparent 65%);
+        radial-gradient(62rem 38rem at 10% 2%, rgba(14, 165, 233, 0.28), transparent 62%),
+        radial-gradient(52rem 34rem at 90% 10%, rgba(99, 102, 241, 0.28), transparent 62%),
+        radial-gradient(48rem 30rem at 45% 96%, rgba(20, 184, 166, 0.18), transparent 64%),
+        radial-gradient(40rem 28rem at 22% 55%, rgba(139, 92, 246, 0.18), transparent 65%);
     }
 
     .glass-card {
-      background-color: rgba(255, 255, 255, 0.46);
-      -webkit-backdrop-filter: blur(16px) saturate(160%);
-      backdrop-filter: blur(16px) saturate(160%);
-      border-color: rgba(255, 255, 255, 0.68);
+      background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.4) 100%);
+      -webkit-backdrop-filter: blur(14px) saturate(170%);
+      backdrop-filter: blur(14px) saturate(170%);
+      border-color: rgba(255, 255, 255, 0.72);
       box-shadow:
-        0 8px 28px rgba(15, 23, 42, 0.07),
-        inset 0 1px 0 rgba(255, 255, 255, 0.85),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+        0 10px 30px rgba(15, 23, 42, 0.07),
+        0 1px 2px rgba(15, 23, 42, 0.04),
+        inset 0 1px 0 rgba(255, 255, 255, 0.92),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.42),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.32);
+      transition: border-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .glass-card:hover {
+      border-color: rgba(255, 255, 255, 0.88);
     }
 
     :where(html.dark) .glass-card {
-      background-color: rgba(15, 23, 42, 0.48);
-      -webkit-backdrop-filter: blur(16px) saturate(160%);
-      backdrop-filter: blur(16px) saturate(160%);
-      border-color: rgba(255, 255, 255, 0.14);
+      background-image: linear-gradient(160deg, rgba(30, 41, 68, 0.54) 0%, rgba(15, 23, 42, 0.42) 100%);
+      -webkit-backdrop-filter: blur(14px) saturate(170%);
+      backdrop-filter: blur(14px) saturate(170%);
+      border-color: rgba(255, 255, 255, 0.13);
       box-shadow:
-        0 10px 32px rgba(0, 0, 0, 0.36),
-        inset 0 1px 0 rgba(255, 255, 255, 0.16),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+        0 12px 34px rgba(0, 0, 0, 0.38),
+        0 1px 2px rgba(0, 0, 0, 0.25),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    :where(html.dark) .glass-card:hover {
+      border-color: rgba(255, 255, 255, 0.22);
     }
 
     .glass-header {
       position: sticky;
       z-index: 30;
-      background-color: rgba(255, 255, 255, 0.5);
-      -webkit-backdrop-filter: blur(16px) saturate(180%);
-      backdrop-filter: blur(16px) saturate(180%);
-      border-color: rgba(255, 255, 255, 0.68);
+      background-color: rgba(255, 255, 255, 0.48);
+      -webkit-backdrop-filter: blur(18px) saturate(185%);
+      backdrop-filter: blur(18px) saturate(185%);
+      border-color: rgba(255, 255, 255, 0.72);
       box-shadow:
-        0 4px 20px rgba(15, 23, 42, 0.05),
-        inset 0 1px 0 rgba(255, 255, 255, 0.8),
-        inset 0 -1px 0 rgba(15, 23, 42, 0.06);
+        0 6px 24px rgba(15, 23, 42, 0.06),
+        inset 0 1px 0 rgba(255, 255, 255, 0.92),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.55);
     }
 
     :where(html.dark) .glass-header {
-      background-color: rgba(15, 23, 42, 0.5);
-      -webkit-backdrop-filter: blur(16px) saturate(180%);
-      backdrop-filter: blur(16px) saturate(180%);
-      border-color: rgba(255, 255, 255, 0.14);
+      background-color: rgba(17, 25, 48, 0.48);
+      -webkit-backdrop-filter: blur(18px) saturate(185%);
+      backdrop-filter: blur(18px) saturate(185%);
+      border-color: rgba(255, 255, 255, 0.13);
       box-shadow:
-        0 6px 24px rgba(0, 0, 0, 0.34),
-        inset 0 1px 0 rgba(255, 255, 255, 0.16),
-        inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+        0 8px 28px rgba(0, 0, 0, 0.36),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.08);
     }
 
-    /* Full-App iOS Transparent Liquid Glass Surfaces (Light Mode) */
+    /* Full-App iOS Transparent Liquid Glass Surfaces (Light Mode, smooth 60fps list cards) */
     :where(html:not(.dark)) .min-h-screen.bg-slate-50:where(:not(.grading-paper-surface):not(.grading-paper-surface *)) {
       background-color: transparent;
     }
 
     :where(html:not(.dark)) .bg-slate-50:where(:not(.min-h-screen):not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])),
     :where(html:not(.dark)) .bg-gray-50:where(:not(.min-h-screen):not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(255, 255, 255, 0.42);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.38);
+      background-color: rgba(255, 255, 255, 0.44);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.36);
     }
 
     :where(html:not(.dark)) .bg-slate-50\/60:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])),
     :where(html:not(.dark)) .bg-slate-50\/70:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(255, 255, 255, 0.44);
+      background-color: rgba(255, 255, 255, 0.46);
     }
 
     :where(html:not(.dark)) .bg-white:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not(input):not(select):not(textarea):not([class*="bg-white/"])) {
-      background-color: rgba(255, 255, 255, 0.56);
-      border-color: rgba(255, 255, 255, 0.68);
+      background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.66) 0%, rgba(255, 255, 255, 0.52) 100%);
+      border-color: rgba(255, 255, 255, 0.72);
       box-shadow:
-        0 6px 24px rgba(15, 23, 42, 0.06),
-        inset 0 1px 0 rgba(255, 255, 255, 0.85),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+        0 4px 18px rgba(15, 23, 42, 0.05),
+        0 1px 2px rgba(15, 23, 42, 0.03),
+        inset 0 1px 0 rgba(255, 255, 255, 0.92),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.38),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.28);
     }
 
     :where(html:not(.dark)) .bg-white\/80:where(:not(.grading-paper-surface):not(.grading-paper-surface *)) {
       background-color: rgba(255, 255, 255, 0.54);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.85),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+        inset 0 1px 0 rgba(255, 255, 255, 0.9),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.4);
     }
 
     :where(html:not(.dark)) .bg-white\/90:where(:not(.grading-paper-surface):not(.grading-paper-surface *)) {
       background-color: rgba(255, 255, 255, 0.58);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.85),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+        inset 0 1px 0 rgba(255, 255, 255, 0.9),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.42);
     }
 
     :where(html:not(.dark)) .bg-white\/95:where(:not(.grading-paper-surface):not(.grading-paper-surface *)) {
-      background-color: rgba(255, 255, 255, 0.62);
+      background-color: rgba(255, 255, 255, 0.64);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.85),
+        inset 0 1px 0 rgba(255, 255, 255, 0.92),
         inset 0 0 0 1px rgba(255, 255, 255, 0.45);
     }
 
@@ -162,49 +177,49 @@
     :where(html:not(.dark)) header.sticky,
     :where(html:not(.dark)) nav.sticky {
       z-index: 30;
-      background-color: rgba(255, 255, 255, 0.5);
-      -webkit-backdrop-filter: blur(16px) saturate(180%);
-      backdrop-filter: blur(16px) saturate(180%);
-      border-color: rgba(255, 255, 255, 0.68);
+      background-color: rgba(255, 255, 255, 0.48);
+      -webkit-backdrop-filter: blur(18px) saturate(185%);
+      backdrop-filter: blur(18px) saturate(185%);
+      border-color: rgba(255, 255, 255, 0.72);
       box-shadow:
-        0 4px 20px rgba(15, 23, 42, 0.05),
-        inset 0 1px 0 rgba(255, 255, 255, 0.82),
-        inset 0 -1px 0 rgba(15, 23, 42, 0.06);
+        0 6px 24px rgba(15, 23, 42, 0.06),
+        inset 0 1px 0 rgba(255, 255, 255, 0.92),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.55);
     }
 
     :where(html.dark) header.sticky,
     :where(html.dark) nav.sticky {
       z-index: 30;
-      background-color: rgba(15, 23, 42, 0.5);
-      -webkit-backdrop-filter: blur(16px) saturate(180%);
-      backdrop-filter: blur(16px) saturate(180%);
-      border-color: rgba(255, 255, 255, 0.14);
+      background-color: rgba(17, 25, 48, 0.48);
+      -webkit-backdrop-filter: blur(18px) saturate(185%);
+      backdrop-filter: blur(18px) saturate(185%);
+      border-color: rgba(255, 255, 255, 0.13);
       box-shadow:
-        0 6px 24px rgba(0, 0, 0, 0.34),
-        inset 0 1px 0 rgba(255, 255, 255, 0.16),
-        inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+        0 8px 28px rgba(0, 0, 0, 0.36),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.08);
     }
 
     /* Frosted Dropdowns & Modals */
     :where(html:not(.dark)) [role="menu"],
     :where(html:not(.dark)) [role="listbox"] {
-      background-color: rgba(255, 255, 255, 0.72);
-      -webkit-backdrop-filter: blur(16px) saturate(170%);
-      backdrop-filter: blur(16px) saturate(170%);
+      background-color: rgba(255, 255, 255, 0.74);
+      -webkit-backdrop-filter: blur(18px) saturate(185%);
+      backdrop-filter: blur(18px) saturate(185%);
       box-shadow:
-        0 12px 32px rgba(15, 23, 42, 0.12),
-        inset 0 1px 0 rgba(255, 255, 255, 0.85),
+        0 14px 36px rgba(15, 23, 42, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.92),
         inset 0 0 0 1px rgba(255, 255, 255, 0.45);
     }
 
     :where(html.dark) [role="menu"],
     :where(html.dark) [role="listbox"] {
-      background-color: rgba(15, 23, 42, 0.72);
-      -webkit-backdrop-filter: blur(16px) saturate(170%);
-      backdrop-filter: blur(16px) saturate(170%);
+      background-color: rgba(17, 25, 48, 0.74);
+      -webkit-backdrop-filter: blur(18px) saturate(185%);
+      backdrop-filter: blur(18px) saturate(185%);
       box-shadow:
-        0 14px 36px rgba(0, 0, 0, 0.45),
-        inset 0 1px 0 rgba(255, 255, 255, 0.16),
+        0 16px 40px rgba(0, 0, 0, 0.48),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
         inset 0 0 0 1px rgba(255, 255, 255, 0.08);
     }
 
@@ -216,24 +231,24 @@
     :where(html:not(.dark)) .fixed[class*="bg-slate-900/"] > .bg-slate-50,
     :where(html:not(.dark)) .fixed[class*="bg-slate-900/"] > .bg-white {
       background-color: rgba(255, 255, 255, 0.78);
-      -webkit-backdrop-filter: blur(16px) saturate(180%);
-      backdrop-filter: blur(16px) saturate(180%);
-      border-color: rgba(255, 255, 255, 0.75);
+      -webkit-backdrop-filter: blur(18px) saturate(185%);
+      backdrop-filter: blur(18px) saturate(185%);
+      border-color: rgba(255, 255, 255, 0.76);
       box-shadow:
-        0 24px 48px rgba(15, 23, 42, 0.18),
-        inset 0 1px 0 rgba(255, 255, 255, 0.9),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+        0 24px 52px rgba(15, 23, 42, 0.18),
+        inset 0 1px 0 rgba(255, 255, 255, 0.94),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.48);
     }
 
     :where(html.dark) .fixed[class*="bg-slate-900/"] > .bg-slate-50,
     :where(html.dark) .fixed[class*="bg-slate-900/"] > .bg-white {
-      background-color: rgba(15, 23, 42, 0.76);
-      -webkit-backdrop-filter: blur(16px) saturate(180%);
-      backdrop-filter: blur(16px) saturate(180%);
-      border-color: rgba(255, 255, 255, 0.16);
+      background-color: rgba(17, 25, 48, 0.76);
+      -webkit-backdrop-filter: blur(18px) saturate(185%);
+      backdrop-filter: blur(18px) saturate(185%);
+      border-color: rgba(255, 255, 255, 0.15);
       box-shadow:
-        0 24px 56px rgba(0, 0, 0, 0.55),
-        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        0 26px 58px rgba(0, 0, 0, 0.56),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
         inset 0 0 0 1px rgba(255, 255, 255, 0.08);
     }
 
@@ -241,8 +256,16 @@
     :where(html:not(.dark)) input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.grading-paper-surface *)),
     :where(html:not(.dark)) select:where(:not(.grading-paper-surface *)),
     :where(html:not(.dark)) textarea:where(:not(.grading-paper-surface *)) {
-      background-color: rgba(255, 255, 255, 0.68);
+      background-color: rgba(255, 255, 255, 0.72);
       box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    :where(html:not(.dark)) input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.grading-paper-surface *)):focus-visible,
+    :where(html:not(.dark)) select:where(:not(.grading-paper-surface *)):focus-visible,
+    :where(html:not(.dark)) textarea:where(:not(.grading-paper-surface *)):focus-visible {
+      outline: none;
+      border-color: rgba(37, 99, 235, 0.75);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
     }
 
     @media (prefers-reduced-transparency: reduce) {
@@ -300,33 +323,35 @@
     }
 
     :where(html.dark) .bg-white:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(15, 23, 42, 0.58);
-      border-color: rgba(255, 255, 255, 0.14);
+      background-image: linear-gradient(180deg, rgba(30, 41, 68, 0.62) 0%, rgba(17, 25, 48, 0.54) 100%);
+      border-color: rgba(255, 255, 255, 0.13);
       box-shadow:
-        0 10px 30px rgba(0, 0, 0, 0.32),
-        inset 0 1px 0 rgba(255, 255, 255, 0.16),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+        0 8px 26px rgba(0, 0, 0, 0.3),
+        0 1px 2px rgba(0, 0, 0, 0.2),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.05);
     }
 
     :where(html.dark) .bg-white\/80:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(15, 23, 42, 0.55);
+      background-color: rgba(20, 30, 56, 0.56);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.15),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2),
         inset 0 0 0 1px rgba(255, 255, 255, 0.06);
     }
 
     :where(html.dark) .bg-white\/90:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(15, 23, 42, 0.58);
+      background-color: rgba(20, 30, 56, 0.6);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.16),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.07);
     }
 
     :where(html.dark) .bg-white\/95:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(15, 23, 42, 0.62);
+      background-color: rgba(20, 30, 56, 0.66);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.16),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.08);
     }
 
     :where(html.dark) .bg-slate-100:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])),
@@ -571,9 +596,17 @@
     :where(html.dark) input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.grading-paper-surface *)),
     :where(html.dark) select:where(:not(.grading-paper-surface *)),
     :where(html.dark) textarea:where(:not(.grading-paper-surface *)) {
-      background-color: rgba(15, 23, 42, 0.62);
-      color: #f1f5f9;
+      background-color: rgba(15, 23, 42, 0.66);
+      color: #f8fafc;
       border-color: rgba(255, 255, 255, 0.18);
+    }
+
+    :where(html.dark) input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.grading-paper-surface *)):focus-visible,
+    :where(html.dark) select:where(:not(.grading-paper-surface *)):focus-visible,
+    :where(html.dark) textarea:where(:not(.grading-paper-surface *)):focus-visible {
+      outline: none;
+      border-color: rgba(56, 189, 248, 0.72);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
     }
 
     :where(html.dark) input::placeholder,

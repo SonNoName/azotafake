@@ -1,11 +1,56 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import "katex/dist/katex.min.css";
 import { CheckCircle2, RotateCcw } from "lucide-react";
 import { AnswerResultDisplay } from "@/components/exam/AnswerResultDisplay";
 import { ExamLeaderboard } from "@/components/exam/ExamLeaderboard";
-import type { VisibleAttemptResult } from "@/lib/exam-visibility";
+import type {
+  VisibleAttemptResult,
+  VisibleQuestionResult,
+} from "@/lib/exam-visibility";
 import { renderLatexHtml } from "@/lib/latex";
+
+export type AttemptResultFilter = "all" | "wrong" | "correct";
+
+export interface IndexedResultQuestion {
+  question: VisibleQuestionResult;
+  index: number;
+}
+
+export interface PartitionedResultQuestions {
+  all: IndexedResultQuestion[];
+  wrong: IndexedResultQuestion[];
+  correct: IndexedResultQuestion[];
+}
+
+export function partitionResultQuestions(
+  questions: VisibleQuestionResult[],
+  canViewScore: boolean
+): PartitionedResultQuestions {
+  const all: IndexedResultQuestion[] = [];
+  const wrong: IndexedResultQuestion[] = [];
+  const correct: IndexedResultQuestion[] = [];
+
+  for (let index = 0; index < questions.length; index++) {
+    const question = questions[index];
+    const item = { question, index };
+    all.push(item);
+
+    if (question.isCorrect === true) {
+      correct.push(item);
+    } else if (
+      question.isCorrect === false ||
+      (canViewScore &&
+        question.isCorrect === null &&
+        !(question.type === "ESSAY" && question.pointsEarned === null))
+    ) {
+      wrong.push(item);
+    }
+  }
+
+  return { all, wrong, correct };
+}
 
 export interface AttemptResultViewProps {
   result: VisibleAttemptResult;
@@ -39,6 +84,12 @@ export function AttemptResultView({
   retryLabel,
 }: AttemptResultViewProps) {
   const submittedLabel = formatSubmittedAt(result.submittedAt);
+  const [filter, setFilter] = useState<AttemptResultFilter>("all");
+  const partitioned = useMemo(
+    () => partitionResultQuestions(result.questions, result.canViewScore),
+    [result.questions, result.canViewScore]
+  );
+  const filteredQuestions = partitioned[filter];
 
   return (
     <div className="space-y-6">
@@ -126,12 +177,79 @@ export function AttemptResultView({
             </div>
           )}
 
+          {result.canViewAnswers && result.questions.length > 0 && (
+            <div
+              role="tablist"
+              aria-label="Lọc câu hỏi theo kết quả"
+              className="flex flex-wrap items-center gap-2"
+            >
+              {(
+                [
+                  {
+                    key: "all",
+                    label: "Tất cả",
+                    count: partitioned.all.length,
+                    activeClass:
+                      "border-blue-300/80 bg-blue-500/15 text-blue-700 shadow-sm dark:border-blue-500/50 dark:bg-blue-500/20 dark:text-blue-200",
+                  },
+                  {
+                    key: "wrong",
+                    label: "Câu sai",
+                    count: partitioned.wrong.length,
+                    activeClass:
+                      "border-rose-300/80 bg-rose-500/15 text-rose-700 shadow-sm dark:border-rose-500/50 dark:bg-rose-500/20 dark:text-rose-200",
+                  },
+                  {
+                    key: "correct",
+                    label: "Câu đúng",
+                    count: partitioned.correct.length,
+                    activeClass:
+                      "border-emerald-300/80 bg-emerald-500/15 text-emerald-700 shadow-sm dark:border-emerald-500/50 dark:bg-emerald-500/20 dark:text-emerald-200",
+                  },
+                ] as const
+              ).map((tab) => {
+                const isActive = filter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setFilter(tab.key)}
+                    className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium backdrop-blur-md transition ${
+                      isActive
+                        ? tab.activeClass
+                        : "border-slate-200/80 bg-white/70 text-slate-600 hover:bg-white dark:border-slate-700/80 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:bg-slate-800/80"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${
+                        isActive
+                          ? "bg-white/70 dark:bg-slate-950/40"
+                          : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {result.questions.length === 0 ? (
             <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
               Không có câu hỏi nào để hiển thị.
             </div>
+          ) : filteredQuestions.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+              {filter === "wrong"
+                ? "Không có câu sai — làm tốt lắm!"
+                : "Chưa có câu trả lời đúng."}
+            </div>
           ) : (
-            result.questions.map((q, idx) => (
+            filteredQuestions.map(({ question: q, index: idx }) => (
               <div
                 key={q.id}
                 className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900"
