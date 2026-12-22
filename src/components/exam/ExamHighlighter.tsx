@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Highlighter, Trash2, X } from "lucide-react";
 
 // shortcut: client-side highlight state only, no DB persistence across devices
@@ -10,6 +11,8 @@ export interface HighlightItem {
   color: HighlightColorKey;
   hex: string;
   text: string;
+  questionId?: string;
+  matchText?: string;
 }
 
 export const HIGHLIGHT_COLORS: Array<{
@@ -26,6 +29,47 @@ export const HIGHLIGHT_COLORS: Array<{
 
 export function getHighlightHex(color: HighlightColorKey): string {
   return HIGHLIGHT_COLORS.find((c) => c.key === color)?.hex ?? "#fde047";
+}
+
+export function loadSavedHighlights(storageKey: string): HighlightItem[] {
+  if (typeof window === "undefined" || !storageKey) return [];
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is HighlightItem =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as HighlightItem).id === "string" &&
+        typeof (item as HighlightItem).text === "string"
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveHighlights(storageKey: string, items: HighlightItem[]): void {
+  if (typeof window === "undefined" || !storageKey) return;
+  try {
+    if (items.length === 0) {
+      window.localStorage.removeItem(storageKey);
+    } else {
+      window.localStorage.setItem(storageKey, JSON.stringify(items));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearSavedHighlights(storageKey: string): void {
+  if (typeof window === "undefined" || !storageKey) return;
+  try {
+    window.localStorage.removeItem(storageKey);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function isInsideHighlightable(node: Node | null): boolean {
@@ -62,6 +106,75 @@ function shouldSkipTextNode(node: Text): boolean {
     cur = cur.parentNode;
   }
   return false;
+}
+
+function wrapRangeWithMark(
+  container: HTMLElement,
+  range: Range,
+  id: string,
+  hex: string
+): boolean {
+  const rootNode =
+    range.commonAncestorContainer.nodeType === Node.TEXT_NODE
+      ? range.commonAncestorContainer.parentNode ?? container
+      : range.commonAncestorContainer;
+
+  const walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_TEXT);
+  const slices: Array<{ node: Text; start: number; end: number }> = [];
+  let current = walker.nextNode();
+
+  while (current) {
+    const textNode = current as Text;
+    if (
+      textNode.data.length > 0 &&
+      !shouldSkipTextNode(textNode) &&
+      !isInsideKatex(textNode) &&
+      isInsideHighlightable(textNode) &&
+      range.intersectsNode(textNode)
+    ) {
+      const start = textNode === range.startContainer ? range.startOffset : 0;
+      const end =
+        textNode === range.endContainer ? range.endOffset : textNode.data.length;
+      if (end > start && textNode.data.slice(start, end).trim().length > 0) {
+        slices.push({ node: textNode, start, end });
+      }
+    }
+    current = walker.nextNode();
+  }
+
+  if (slices.length === 0) return false;
+
+  for (const slice of slices) {
+    let target = slice.node;
+    if (slice.end < target.data.length) {
+      target.splitText(slice.end);
+    }
+    if (slice.start > 0) {
+      target = target.splitText(slice.start);
+    }
+    const mark = document.createElement("mark");
+    mark.setAttribute("data-hl-id", id);
+    mark.style.backgroundColor = hex;
+    mark.style.borderRadius = "4px";
+    mark.style.padding = "0 2px";
+    mark.style.color = "#0f172a";
+    target.parentNode?.insertBefore(mark, target);
+    mark.appendChild(target);
+  }
+
+  return true;
+}
+
+function resolveQuestionIdFromNode(node: Node | null): string | undefined {
+  const el = node instanceof HTMLElement ? node : node?.parentElement;
+  const card = el?.closest('[id^="q-card-"], [data-question-id]');
+  if (!card) return undefined;
+  const dataId = card.getAttribute("data-question-id");
+  if (dataId) return dataId;
+  if (card.id.startsWith("q-card-")) {
+    return card.id.slice("q-card-".length) || undefined;
+  }
+  return undefined;
 }
 
 /**
@@ -123,61 +236,146 @@ export function applySelectionHighlight(
     return null;
   }
 
+  const questionId = resolveQuestionIdFromNode(range.startContainer);
   const hex = getHighlightHex(color);
-  const walker = document.createTreeWalker(
-    range.commonAncestorContainer.nodeType === Node.TEXT_NODE
-      ? range.commonAncestorContainer.parentNode ?? container
-      : range.commonAncestorContainer,
-    NodeFilter.SHOW_TEXT
-  );
+  if (!wrapRangeWithMark(container, range, id, hex)) return null;
 
-  const slices: Array<{ node: Text; start: number; end: number }> = [];
+  selection.removeAllRanges();
+  const displayText = rawText.length > 140 ? `${rawText.slice(0, 140)}…` : rawText;
+  return {
+    id,
+    color,
+    hex,
+    text: displayText,
+    ...(questionId ? { questionId } : {}),
+    ...(rawText.length > 140 ? { matchText: rawText } : {}),
+  };
+}
+
+interface TextPos {
+  node: Text;
+  offset: number;
+}
+
+function buildNormalizedTextIndex(el: HTMLElement): {
+  normStr: string;
+  startMap: TextPos[];
+  endMap: TextPos[];
+} {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const normChars: string[] = [];
+  const startMap: TextPos[] = [];
+  const endMap: TextPos[] = [];
+
   let current = walker.nextNode();
   while (current) {
     const textNode = current as Text;
     if (
       textNode.data.length > 0 &&
       !shouldSkipTextNode(textNode) &&
-      isInsideHighlightable(textNode) &&
-      range.intersectsNode(textNode)
+      !isInsideKatex(textNode)
     ) {
-      const start = textNode === range.startContainer ? range.startOffset : 0;
-      const end =
-        textNode === range.endContainer ? range.endOffset : textNode.data.length;
-      if (end > start && textNode.data.slice(start, end).trim().length > 0) {
-        slices.push({ node: textNode, start, end });
+      for (let i = 0; i < textNode.data.length; i++) {
+        const ch = textNode.data[i];
+        if (/\s/.test(ch)) {
+          if (normChars.length > 0 && normChars[normChars.length - 1] !== " ") {
+            normChars.push(" ");
+            startMap.push({ node: textNode, offset: i });
+            endMap.push({ node: textNode, offset: i + 1 });
+          } else if (
+            normChars.length > 0 &&
+            normChars[normChars.length - 1] === " " &&
+            endMap[endMap.length - 1].node === textNode
+          ) {
+            endMap[endMap.length - 1].offset = i + 1;
+          }
+        } else {
+          normChars.push(ch);
+          startMap.push({ node: textNode, offset: i });
+          endMap.push({ node: textNode, offset: i + 1 });
+        }
       }
     }
     current = walker.nextNode();
   }
 
-  if (slices.length === 0) return null;
-
-  for (const slice of slices) {
-    let target = slice.node;
-    if (slice.end < target.data.length) {
-      target.splitText(slice.end);
-    }
-    if (slice.start > 0) {
-      target = target.splitText(slice.start);
-    }
-    const mark = document.createElement("mark");
-    mark.setAttribute("data-hl-id", id);
-    mark.style.backgroundColor = hex;
-    mark.style.borderRadius = "4px";
-    mark.style.padding = "0 2px";
-    mark.style.color = "#0f172a";
-    target.parentNode?.insertBefore(mark, target);
-    mark.appendChild(target);
+  if (normChars.length > 0 && normChars[normChars.length - 1] === " ") {
+    normChars.pop();
+    startMap.pop();
+    endMap.pop();
   }
 
-  selection.removeAllRanges();
-  return {
-    id,
-    color,
-    hex,
-    text: rawText.length > 140 ? `${rawText.slice(0, 140)}…` : rawText,
-  };
+  return { normStr: normChars.join(""), startMap, endMap };
+}
+
+/**
+ * Re-applies saved highlights cleanly to matching `.exam-highlightable` DOM nodes
+ * (e.g. after F5 reload) without breaking KaTeX or double-wrapping existing marks.
+ */
+export function reapplySavedHighlights(
+  root: HTMLElement | Document,
+  highlights: HighlightItem[]
+): number {
+  if (typeof document === "undefined" || !root || highlights.length === 0) return 0;
+
+  let applied = 0;
+  for (const item of highlights) {
+    if (!item?.id || !item?.text) continue;
+    try {
+      if (root.querySelector(`mark[data-hl-id="${CSS.escape(item.id)}"]`)) {
+        continue;
+      }
+
+      const needle = (item.matchText ?? item.text.replace(/…$/, ""))
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!needle) continue;
+
+      let candidates: HTMLElement[] = [];
+      if (item.questionId) {
+        const card = root.querySelector(
+          `#${CSS.escape(`q-card-${item.questionId}`)}, [data-question-id="${CSS.escape(item.questionId)}"]`
+        );
+        if (card instanceof HTMLElement) {
+          if (card.classList.contains("exam-highlightable")) {
+            candidates = [card];
+          } else {
+            candidates = Array.from(
+              card.querySelectorAll<HTMLElement>(".exam-highlightable")
+            );
+          }
+        }
+      }
+      if (candidates.length === 0) {
+        candidates = Array.from(
+          root.querySelectorAll<HTMLElement>(".exam-highlightable")
+        );
+      }
+
+      const hex = item.hex || getHighlightHex(item.color);
+      for (const el of candidates) {
+        const { normStr, startMap, endMap } = buildNormalizedTextIndex(el);
+        const matchIdx = normStr.indexOf(needle);
+        if (matchIdx === -1) continue;
+
+        const startPos = startMap[matchIdx];
+        const endPos = endMap[matchIdx + needle.length - 1];
+        if (!startPos || !endPos) continue;
+
+        const range = document.createRange();
+        range.setStart(startPos.node, startPos.offset);
+        range.setEnd(endPos.node, endPos.offset);
+        if (wrapRangeWithMark(el, range, item.id, hex)) {
+          applied++;
+          break;
+        }
+      }
+    } catch {
+      // Skip any snippet whose DOM structure cannot match safely
+    }
+  }
+
+  return applied;
 }
 
 export function unwrapHighlightById(container: HTMLElement, id: string): void {
@@ -211,6 +409,9 @@ export interface ExamHighlighterProps {
   isCollapsed: boolean;
   activeColor: HighlightColorKey;
   highlights: HighlightItem[];
+  storageKey?: string;
+  containerRef?: RefObject<HTMLElement | null>;
+  onHighlightsRestore?: (items: HighlightItem[]) => void;
   onToggleCollapse: () => void;
   onClose: () => void;
   onSelectColor: (color: HighlightColorKey) => void;
@@ -224,6 +425,9 @@ export default function ExamHighlighter({
   isCollapsed,
   activeColor,
   highlights,
+  storageKey,
+  containerRef,
+  onHighlightsRestore,
   onToggleCollapse,
   onClose,
   onSelectColor,
@@ -231,6 +435,27 @@ export default function ExamHighlighter({
   onRemoveHighlight,
   onClearAll,
 }: ExamHighlighterProps) {
+  useEffect(() => {
+    if (!storageKey || !onHighlightsRestore || highlights.length > 0) return;
+    const saved = loadSavedHighlights(storageKey);
+    if (saved.length > 0) {
+      onHighlightsRestore(saved);
+    }
+    // Restore from localStorage once on mount if storageKey is provided
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (!storageKey) return;
+    saveHighlights(storageKey, highlights);
+  }, [storageKey, highlights]);
+
+  useEffect(() => {
+    if (typeof document === "undefined" || highlights.length === 0) return;
+    const root = containerRef?.current ?? document;
+    reapplySavedHighlights(root, highlights);
+  }, [containerRef, highlights]);
+
   if (!isOpen) return null;
 
   const countsByColor = HIGHLIGHT_COLORS.reduce<Record<HighlightColorKey, number>>(

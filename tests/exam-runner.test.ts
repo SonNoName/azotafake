@@ -909,5 +909,108 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
     expect(runnerSrc).toContain("Đánh dấu");
     expect(runnerSrc).toContain("exam-highlightable");
     expect(runnerSrc).toContain("if (highlightMode)");
+    expect(runnerSrc).toContain("Phím tắt: A–D chọn · ←/→ chuyển câu");
+  });
+
+  it("resolves keyboard shortcuts (A-D MCQ selection and Arrow navigation) and enforces input/mode guards", async () => {
+    const { resolveExamShortcut } = await import("@/components/exam/ExamRunner");
+
+    const questions = [
+      {
+        id: "q1",
+        sectionId: null,
+        orderIndex: 0,
+        type: "MCQ",
+        promptHtml: "Câu 1",
+        points: 1,
+        options: [
+          { key: "A", html: "1" },
+          { key: "B", html: "2" },
+          { key: "C", html: "3" },
+          { key: "D", html: "4" },
+        ],
+      },
+      {
+        id: "q2",
+        sectionId: null,
+        orderIndex: 1,
+        type: "SHORT_ANSWER",
+        promptHtml: "Câu 2",
+        points: 1,
+        options: {},
+      },
+      {
+        id: "q3",
+        sectionId: null,
+        orderIndex: 2,
+        type: "MCQ",
+        promptHtml: "Câu 3",
+        points: 1,
+        options: null,
+      },
+    ];
+    const optionOrder = { q1: ["C", "A", "D", "B"] };
+    const base = {
+      highlightMode: false,
+      submitModalOpen: false,
+      isSubmitted: false,
+      questions,
+      activeQuestionId: "q1",
+      optionOrder,
+    };
+
+    // Case-insensitive A-D maps to displayed/shuffled option order
+    expect(resolveExamShortcut({ ...base, key: "a" })).toEqual({
+      type: "select_option",
+      questionId: "q1",
+      optionKey: "C",
+    });
+    expect(resolveExamShortcut({ ...base, key: "D" })).toEqual({
+      type: "select_option",
+      questionId: "q1",
+      optionKey: "B",
+    });
+
+    // Arrow navigation and boundary clamps
+    expect(resolveExamShortcut({ ...base, key: "ArrowRight" })).toEqual({
+      type: "navigate",
+      questionId: "q2",
+    });
+    expect(resolveExamShortcut({ ...base, key: "ArrowDown" })).toEqual({
+      type: "navigate",
+      questionId: "q2",
+    });
+    expect(resolveExamShortcut({ ...base, key: "ArrowLeft" })).toBeNull();
+    expect(resolveExamShortcut({ ...base, activeQuestionId: "q2", key: "ArrowUp" })).toEqual({
+      type: "navigate",
+      questionId: "q1",
+    });
+    expect(resolveExamShortcut({ ...base, activeQuestionId: "q3", key: "ArrowRight" })).toBeNull();
+
+    // Non-MCQ ignores A-D, fallback MCQ options work when options=null
+    expect(resolveExamShortcut({ ...base, activeQuestionId: "q2", key: "b" })).toBeNull();
+    expect(resolveExamShortcut({ ...base, activeQuestionId: "q3", key: "b" })).toEqual({
+      type: "select_option",
+      questionId: "q3",
+      optionKey: "B",
+    });
+
+    // Guards: inputs, modifiers, highlightMode, submitModalOpen, isSubmitted
+    expect(resolveExamShortcut({ ...base, key: "a", targetTagName: "INPUT" })).toBeNull();
+    expect(
+      resolveExamShortcut({ ...base, key: "a", targetTagName: "INPUT", targetInputType: "text" })
+    ).toBeNull();
+    expect(
+      resolveExamShortcut({ ...base, key: "b", targetTagName: "INPUT", targetInputType: "radio" })
+    ).toEqual({ type: "select_option", questionId: "q1", optionKey: "A" });
+    expect(resolveExamShortcut({ ...base, key: "ArrowRight", targetTagName: "TEXTAREA" })).toBeNull();
+    expect(resolveExamShortcut({ ...base, key: "a", targetTagName: "SELECT" })).toBeNull();
+    expect(resolveExamShortcut({ ...base, key: "a", targetIsContentEditable: true })).toBeNull();
+    expect(resolveExamShortcut({ ...base, key: "a", ctrlKey: true })).toBeNull();
+    expect(resolveExamShortcut({ ...base, key: "a", metaKey: true })).toBeNull();
+    expect(resolveExamShortcut({ ...base, key: "a", altKey: true })).toBeNull();
+    expect(resolveExamShortcut({ ...base, key: "a", highlightMode: true })).toBeNull();
+    expect(resolveExamShortcut({ ...base, key: "ArrowRight", submitModalOpen: true })).toBeNull();
+    expect(resolveExamShortcut({ ...base, key: "a", isSubmitted: true })).toBeNull();
   });
 });

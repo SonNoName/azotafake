@@ -5,6 +5,45 @@ import ExcelJS from "exceljs";
 import { createSupervisionTracker, detectMobileClient, type ViolationEvent } from "@/lib/supervision";
 import { computeExamAnalytics, buildExamExportWorkbook, deduplicateLatestGuestAttempts } from "@/lib/analytics";
 
+const { mockCookiesMap, mockDb } = vi.hoisted(() => ({
+  mockCookiesMap: new Map<string, string>(),
+  mockDb: {
+    examAttempt: {
+      findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
+      update: vi.fn(),
+    },
+    examAnswer: {
+      upsert: vi.fn(),
+    },
+    $transaction: vi.fn(async (fnOrOps: unknown) => {
+      if (typeof fnOrOps === "function") {
+        return (fnOrOps as (tx: typeof mockDb) => Promise<unknown>)(mockDb);
+      }
+      if (Array.isArray(fnOrOps)) {
+        return Promise.all(fnOrOps);
+      }
+      return null;
+    }),
+  },
+}));
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => {
+      const value = mockCookiesMap.get(name);
+      return value ? { name, value } : undefined;
+    },
+  }),
+}));
+
+vi.mock("@/lib/db", () => ({
+  prisma: mockDb,
+}));
+
+import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import { POST as submitAttempt } from "@/app/api/attempts/[id]/submit/route";
+
 describe("Supervision Tracker (5-second grace window, OS file picker pause, mobile rules)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -491,48 +530,213 @@ describe("Exam Analytics (Phổ điểm & Item Analysis) and Multi-Sheet .xlsx E
     expect(wsLogs.getCell("E5").value).toBe(8);
   });
 
-  it("keeps only the latest completed attempt per duplicate guest name in analytics and export", () => {
-    const duplicateGuestAttempts = [
+  it("preserves distinct guests sharing the same name while deduplicating by studentId or guestToken", () => {
+    const attempts = [
+      // Two distinct guests sharing the exact same display name ("Nguyễn Văn A") -> BOTH kept
       {
-        id: "g-old",
+        id: "guest-a1",
         status: "GRADED",
         attemptNumber: 1,
         startedAt: new Date("2026-12-17T08:00:00Z"),
         submittedAt: new Date("2026-12-17T08:10:00Z"),
-        totalScore: 3,
+        totalScore: 4,
         guestName: "Nguyễn   Văn A ",
+        guestToken: "tok-guest-1",
         answers: [{ questionId: "q1", isCorrect: false, pointsEarned: 0 }],
       },
       {
-        id: "g-new",
+        id: "guest-a2",
+        status: "GRADED",
+        attemptNumber: 1,
+        startedAt: new Date("2026-12-17T08:05:00Z"),
+        submittedAt: new Date("2026-12-17T08:12:00Z"),
+        totalScore: 8,
+        guestName: "nguyễn văn a",
+        guestToken: "tok-guest-2",
+        answers: [{ questionId: "q1", isCorrect: true, pointsEarned: 4 }],
+      },
+      // Guest with no guestToken sharing the same display name -> ALSO kept
+      {
+        id: "guest-a3-notoken",
+        status: "GRADED",
+        attemptNumber: 1,
+        startedAt: new Date("2026-12-17T08:08:00Z"),
+        submittedAt: new Date("2026-12-17T08:15:00Z"),
+        totalScore: 6,
+        guestName: "Nguyễn Văn A",
+        answers: [{ questionId: "q1", isCorrect: true, pointsEarned: 4 }],
+      },
+      // Same guestToken session retrying -> keep only latest completed attempt (guest-b-new)
+      {
+        id: "guest-b-old",
+        status: "GRADED",
+        attemptNumber: 1,
+        startedAt: new Date("2026-12-17T08:00:00Z"),
+        submittedAt: new Date("2026-12-17T08:10:00Z"),
+        totalScore: 2,
+        guestName: "Trần Thị B",
+        guestToken: "tok-guest-b",
+        answers: [{ questionId: "q1", isCorrect: false, pointsEarned: 0 }],
+      },
+      {
+        id: "guest-b-new",
         status: "GRADED",
         attemptNumber: 2,
         startedAt: new Date("2026-12-17T09:00:00Z"),
         submittedAt: new Date("2026-12-17T09:15:00Z"),
-        totalScore: 9,
-        guestName: "nguyễn văn a",
+        totalScore: 10,
+        guestName: "Trần Thị B",
+        guestToken: "tok-guest-b",
         answers: [{ questionId: "q1", isCorrect: true, pointsEarned: 4 }],
       },
+      // Authenticated student with multiple attempts -> keep only latest completed attempt (stu-new)
       {
-        id: "g-other",
+        id: "stu-old",
         status: "GRADED",
         attemptNumber: 1,
-        startedAt: new Date("2026-12-17T08:30:00Z"),
-        submittedAt: new Date("2026-12-17T08:40:00Z"),
+        startedAt: new Date("2026-12-17T08:00:00Z"),
+        submittedAt: new Date("2026-12-17T08:20:00Z"),
         totalScore: 5,
-        guestName: "Trần Thị B",
+        studentId: "stu-1",
+        student: { fullName: "Lê Văn C" },
         answers: [{ questionId: "q1", isCorrect: false, pointsEarned: 0 }],
+      },
+      {
+        id: "stu-new",
+        status: "GRADED",
+        attemptNumber: 2,
+        startedAt: new Date("2026-12-17T09:00:00Z"),
+        submittedAt: new Date("2026-12-17T09:20:00Z"),
+        totalScore: 7,
+        studentId: "stu-1",
+        student: { fullName: "Lê Văn C" },
+        answers: [{ questionId: "q1", isCorrect: true, pointsEarned: 4 }],
       },
     ];
 
-    const deduped = deduplicateLatestGuestAttempts(duplicateGuestAttempts);
-    expect(deduped.map((a) => a.id)).toEqual(["g-new", "g-other"]);
+    const deduped = deduplicateLatestGuestAttempts(attempts);
+    expect(deduped.map((a) => a.id)).toEqual([
+      "guest-a1",
+      "guest-a2",
+      "guest-a3-notoken",
+      "guest-b-new",
+      "stu-new",
+    ]);
 
-    const summary = computeExamAnalytics(duplicateGuestAttempts, sampleQuestions);
-    expect(summary.totalAttempts).toBe(2);
-    expect(summary.completedAttempts).toBe(2);
-    expect(summary.minScore).toBe(5);
-    expect(summary.maxScore).toBe(9);
+    const summary = computeExamAnalytics(attempts, sampleQuestions);
+    expect(summary.totalAttempts).toBe(5);
+    expect(summary.completedAttempts).toBe(5);
+    expect(summary.minScore).toBe(4);
+    expect(summary.maxScore).toBe(10);
     expect(summary.avgScore).toBe(7);
+  });
+
+  it("guards against concurrent double-submit via atomic status check (P2025 returns alreadySubmitted cleanly)", async () => {
+    vi.clearAllMocks();
+    mockCookiesMap.clear();
+    process.env.AUTH_SECRET = "test-secret-at-least-32-bytes-long-123456";
+    mockCookiesMap.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({ userId: "stu-1", role: "STUDENT", fullName: "Học sinh A" })
+    );
+
+    const examObj = {
+      id: "ex1",
+      title: "Đề Toán",
+      mode: "PARSED",
+      totalPoints: 10,
+      closeAt: null,
+      trueFalseScoringMode: "GRADUATED",
+      scoringConfig: null,
+      showScoreMode: "AFTER_SUBMIT",
+      showAnswerMode: "AFTER_SUBMIT",
+      minScoreToViewAnswer: null,
+      hideWrongAnswers: false,
+      questions: [
+        {
+          id: "q1",
+          orderIndex: 1,
+          type: "MCQ",
+          promptHtml: "<p>1+1?</p>",
+          points: 10,
+          options: [
+            { key: "A", html: "1" },
+            { key: "B", html: "2" },
+          ],
+          correctAnswer: "B",
+          explanationHtml: null,
+        },
+      ],
+    };
+
+    mockDb.examAttempt.findUnique
+      .mockResolvedValueOnce({
+        id: "att-race",
+        examId: "ex1",
+        studentId: "stu-1",
+        guestToken: null,
+        examCode: "101",
+        attemptNumber: 1,
+        status: "IN_PROGRESS",
+        startedAt: new Date("2026-12-17T08:00:00Z"),
+        expiresAt: new Date("2026-12-17T08:45:00Z"),
+        submittedAt: null,
+        questionOrder: ["q1"],
+        optionOrder: {},
+        flaggedQuestionIds: [],
+        autoScore: null,
+        manualScore: null,
+        totalScore: null,
+        violationCount: 0,
+        exam: examObj,
+        answers: [{ questionId: "q1", answerData: "B" }],
+      })
+      .mockResolvedValueOnce({
+        id: "att-race",
+        examId: "ex1",
+        studentId: "stu-1",
+        guestToken: null,
+        examCode: "101",
+        attemptNumber: 1,
+        status: "GRADED",
+        startedAt: new Date("2026-12-17T08:00:00Z"),
+        expiresAt: new Date("2026-12-17T08:45:00Z"),
+        submittedAt: new Date("2026-12-17T08:10:00Z"),
+        questionOrder: ["q1"],
+        optionOrder: {},
+        flaggedQuestionIds: [],
+        autoScore: 10,
+        manualScore: 0,
+        totalScore: 10,
+        violationCount: 0,
+        exam: examObj,
+        answers: [{ questionId: "q1", answerData: "B", isCorrect: true, pointsEarned: 10 }],
+      });
+
+    // Simulate loser of concurrent race hitting P2025 on where: { id, status: "IN_PROGRESS" }
+    const p2025 = Object.assign(new Error("Record to update not found"), { code: "P2025" });
+    mockDb.examAttempt.update.mockRejectedValueOnce(p2025);
+
+    const res = await submitAttempt(
+      new Request("http://localhost/api/attempts/att-race/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers: { q1: "A" } }),
+      }),
+      { params: Promise.resolve({ id: "att-race" }) }
+    );
+
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      ok: boolean;
+      alreadySubmitted: boolean;
+      status: string;
+      result: { totalScore: number };
+    };
+    expect(json.ok).toBe(true);
+    expect(json.alreadySubmitted).toBe(true);
+    expect(json.status).toBe("GRADED");
+    expect(json.result.totalScore).toBe(10);
+    expect(mockDb.examAnswer.upsert).not.toHaveBeenCalled();
   });
 });

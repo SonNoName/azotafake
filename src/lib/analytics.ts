@@ -30,6 +30,7 @@ export interface AnalyticsAttemptInput {
   totalScore?: number | null;
   violationCount?: number;
   guestName?: string | null;
+  guestToken?: string | null;
   studentId?: string | null;
   rosterEntryId?: string | null;
   student?: { fullName: string; email?: string | null } | null;
@@ -139,12 +140,17 @@ export function resolveStudentDisplayName(attempt: AnalyticsAttemptInput): strin
   );
 }
 
-function getNormalizedFreeGuestName(att: AnalyticsAttemptInput): string | null {
-  const isGuestOnly =
-    !att.student && !att.rosterEntry && !att.studentId && !att.rosterEntryId;
-  if (!isGuestOnly) return null;
-  const norm = (att.guestName ?? "").trim().replace(/\s+/g, " ").toLowerCase();
-  return norm || null;
+function getAttemptDedupKey(att: AnalyticsAttemptInput): string | null {
+  if (att.studentId) {
+    return `student:${att.studentId}`;
+  }
+  if (att.guestToken) {
+    return `guest:${att.guestToken}`;
+  }
+  if (att.rosterEntryId) {
+    return `roster:${att.rosterEntryId}`;
+  }
+  return null;
 }
 
 export function deduplicateLatestGuestAttempts<T extends AnalyticsAttemptInput>(
@@ -160,7 +166,7 @@ export function deduplicateLatestGuestAttempts<T extends AnalyticsAttemptInput>(
     return Number.isFinite(ms) ? ms : 0;
   };
 
-  const isBetterGuestAttempt = (candidate: T, current: T): boolean => {
+  const isBetterAttempt = (candidate: T, current: T): boolean => {
     const candDone = isCompleted(candidate);
     const currDone = isCompleted(current);
     if (candDone !== currDone) return candDone;
@@ -170,21 +176,21 @@ export function deduplicateLatestGuestAttempts<T extends AnalyticsAttemptInput>(
     return (candidate.attemptNumber ?? 0) > (current.attemptNumber ?? 0);
   };
 
-  const bestByGuestName = new Map<string, T>();
+  const bestByIdentity = new Map<string, T>();
   for (const att of attempts) {
-    const normGuestName = getNormalizedFreeGuestName(att);
-    if (!normGuestName) continue;
+    const key = getAttemptDedupKey(att);
+    if (!key) continue;
 
-    const existing = bestByGuestName.get(normGuestName);
-    if (!existing || isBetterGuestAttempt(att, existing)) {
-      bestByGuestName.set(normGuestName, att);
+    const existing = bestByIdentity.get(key);
+    if (!existing || isBetterAttempt(att, existing)) {
+      bestByIdentity.set(key, att);
     }
   }
 
-  const bestGuestIds = new Set(Array.from(bestByGuestName.values(), (a) => a.id));
+  const bestAttemptIds = new Set(Array.from(bestByIdentity.values(), (a) => a.id));
   return attempts.filter((att) => {
-    const normGuestName = getNormalizedFreeGuestName(att);
-    return !normGuestName || bestGuestIds.has(att.id);
+    const key = getAttemptDedupKey(att);
+    return !key || bestAttemptIds.has(att.id);
   });
 }
 

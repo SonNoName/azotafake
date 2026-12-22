@@ -129,9 +129,7 @@
     }
 
     :where(html:not(.dark)) .bg-white:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not(input):not(select):not(textarea):not([class*="bg-white/"])) {
-      background-color: rgba(255, 255, 255, 0.48);
-      -webkit-backdrop-filter: blur(16px) saturate(160%);
-      backdrop-filter: blur(16px) saturate(160%);
+      background-color: rgba(255, 255, 255, 0.56);
       border-color: rgba(255, 255, 255, 0.68);
       box-shadow:
         0 6px 24px rgba(15, 23, 42, 0.06),
@@ -140,27 +138,21 @@
     }
 
     :where(html:not(.dark)) .bg-white\/80:where(:not(.grading-paper-surface):not(.grading-paper-surface *)) {
-      background-color: rgba(255, 255, 255, 0.48);
-      -webkit-backdrop-filter: blur(16px) saturate(160%);
-      backdrop-filter: blur(16px) saturate(160%);
+      background-color: rgba(255, 255, 255, 0.54);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.85),
         inset 0 0 0 1px rgba(255, 255, 255, 0.45);
     }
 
     :where(html:not(.dark)) .bg-white\/90:where(:not(.grading-paper-surface):not(.grading-paper-surface *)) {
-      background-color: rgba(255, 255, 255, 0.52);
-      -webkit-backdrop-filter: blur(16px) saturate(160%);
-      backdrop-filter: blur(16px) saturate(160%);
+      background-color: rgba(255, 255, 255, 0.58);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.85),
         inset 0 0 0 1px rgba(255, 255, 255, 0.45);
     }
 
     :where(html:not(.dark)) .bg-white\/95:where(:not(.grading-paper-surface):not(.grading-paper-surface *)) {
-      background-color: rgba(255, 255, 255, 0.56);
-      -webkit-backdrop-filter: blur(16px) saturate(160%);
-      backdrop-filter: blur(16px) saturate(160%);
+      background-color: rgba(255, 255, 255, 0.62);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.85),
         inset 0 0 0 1px rgba(255, 255, 255, 0.45);
@@ -308,9 +300,7 @@
     }
 
     :where(html.dark) .bg-white:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(15, 23, 42, 0.5);
-      -webkit-backdrop-filter: blur(16px) saturate(160%);
-      backdrop-filter: blur(16px) saturate(160%);
+      background-color: rgba(15, 23, 42, 0.58);
       border-color: rgba(255, 255, 255, 0.14);
       box-shadow:
         0 10px 30px rgba(0, 0, 0, 0.32),
@@ -319,27 +309,21 @@
     }
 
     :where(html.dark) .bg-white\/80:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(15, 23, 42, 0.48);
-      -webkit-backdrop-filter: blur(16px) saturate(160%);
-      backdrop-filter: blur(16px) saturate(160%);
+      background-color: rgba(15, 23, 42, 0.55);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.15),
         inset 0 0 0 1px rgba(255, 255, 255, 0.06);
     }
 
     :where(html.dark) .bg-white\/90:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(15, 23, 42, 0.52);
-      -webkit-backdrop-filter: blur(16px) saturate(160%);
-      backdrop-filter: blur(16px) saturate(160%);
+      background-color: rgba(15, 23, 42, 0.58);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.16),
         inset 0 0 0 1px rgba(255, 255, 255, 0.06);
     }
 
     :where(html.dark) .bg-white\/95:where(:not(.grading-paper-surface):not(.grading-paper-surface *):not([class*="dark:bg-"])) {
-      background-color: rgba(15, 23, 42, 0.56);
-      -webkit-backdrop-filter: blur(16px) saturate(160%);
-      backdrop-filter: blur(16px) saturate(160%);
+      background-color: rgba(15, 23, 42, 0.62);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.16),
         inset 0 0 0 1px rgba(255, 255, 255, 0.06);

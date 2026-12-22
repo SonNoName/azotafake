@@ -345,6 +345,7 @@ model ExamAttempt {
   logs        SupervisionLog[]
 
   @@index([guestToken])
+  @@index([examId, status, totalScore])
 }
 
 model ExamAnswer {

@@ -111,16 +111,13 @@ export async function POST(
   // Accept a final answers payload together with submit
   const body = (await req.json().catch(() => ({}))) as { answers?: Record<string, unknown> };
   const answerMap = new Map<string, unknown>(attempt.answers.map((a) => [a.questionId, a.answerData]));
-  if (body.answers) {
+  const updatedQuestionIds = new Set<string>();
+  if (body.answers && typeof body.answers === "object") {
     const qIds = new Set(exam.questions.map((q) => q.id));
     for (const [qid, data] of Object.entries(body.answers)) {
       if (!qIds.has(qid)) continue;
       answerMap.set(qid, data);
-      await prisma.examAnswer.upsert({
-        where: { attemptId_questionId: { attemptId: id, questionId: qid } },
-        create: { attemptId: id, questionId: qid, answerData: data as never },
-        update: { answerData: data as never },
-      });
+      updatedQuestionIds.add(qid);
     }
   }
 
@@ -142,31 +139,63 @@ export async function POST(
   const factor = scale && graded.maxAutoScore > 0 && !graded.hasPendingEssay ? scale / graded.maxAutoScore : 1;
   if (factor !== 1) autoScore = Math.round(autoScore * factor * 100) / 100;
 
-  await prisma.$transaction([
-    ...graded.questionResults.map((r) =>
-      prisma.examAnswer.upsert({
-        where: { attemptId_questionId: { attemptId: id, questionId: r.questionId } },
-        create: {
-          attemptId: id,
-          questionId: r.questionId,
-          answerData: (answerMap.get(r.questionId) ?? null) as never,
-          isCorrect: r.isCorrect,
-          pointsEarned: r.pointsEarned,
+  const submittedAt = new Date();
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Atomic status transition: only the first concurrent request wins the IN_PROGRESS lock
+      await tx.examAttempt.update({
+        where: { id, status: "IN_PROGRESS" },
+        data: {
+          status: graded.hasPendingEssay ? "SUBMITTED" : "GRADED",
+          submittedAt,
+          autoScore,
+          manualScore: graded.hasPendingEssay ? null : 0,
+          totalScore: graded.hasPendingEssay ? null : autoScore,
         },
-        update: { isCorrect: r.isCorrect, pointsEarned: r.pointsEarned },
-      })
-    ),
-    prisma.examAttempt.update({
-      where: { id },
-      data: {
-        status: graded.hasPendingEssay ? "SUBMITTED" : "GRADED",
-        submittedAt: new Date(),
-        autoScore,
-        manualScore: graded.hasPendingEssay ? null : 0,
-        totalScore: graded.hasPendingEssay ? null : autoScore,
-      },
-    }),
-  ]);
+      });
+
+      await Promise.all(
+        graded.questionResults.map((r) => {
+          const answerData = (answerMap.get(r.questionId) ?? null) as never;
+          return tx.examAnswer.upsert({
+            where: { attemptId_questionId: { attemptId: id, questionId: r.questionId } },
+            create: {
+              attemptId: id,
+              questionId: r.questionId,
+              answerData,
+              isCorrect: r.isCorrect,
+              pointsEarned: r.pointsEarned,
+            },
+            update: {
+              ...(updatedQuestionIds.has(r.questionId) ? { answerData } : {}),
+              isCorrect: r.isCorrect,
+              pointsEarned: r.pointsEarned,
+            },
+          });
+        })
+      );
+    });
+  } catch (err) {
+    const code = (err as { code?: string } | null)?.code;
+    if (code === "P2025") {
+      const existing = await prisma.examAttempt.findUnique({
+        where: { id },
+        include: {
+          exam: { include: { questions: { orderBy: { orderIndex: "asc" } } } },
+          answers: true,
+        },
+      });
+      if (existing && existing.status !== "IN_PROGRESS") {
+        return NextResponse.json({
+          ok: true,
+          alreadySubmitted: true,
+          status: existing.status,
+          result: buildResult(existing),
+        });
+      }
+    }
+    throw err;
+  }
 
   const fresh = await prisma.examAttempt.findUniqueOrThrow({
     where: { id },

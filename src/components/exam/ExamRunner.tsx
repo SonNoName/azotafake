@@ -12,15 +12,20 @@ import {
   Flag,
   Highlighter,
   Home,
+  LayoutGrid,
   Maximize2,
   Minimize2,
+  RefreshCw,
   Send,
   ShieldCheck,
   WifiOff,
+  X,
 } from "lucide-react";
 import { AttemptResultView } from "@/components/exam/AttemptResultView";
 import ExamHighlighter, {
   applySelectionHighlight,
+  clearSavedHighlights,
+  loadSavedHighlights,
   unwrapAllHighlights,
   unwrapHighlightById,
   type HighlightColorKey,
@@ -102,6 +107,93 @@ function formatCountdown(ms: number): string {
   return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
 }
 
+export type ExamShortcutAction =
+  | { type: "select_option"; questionId: string; optionKey: string }
+  | { type: "navigate"; questionId: string };
+
+export interface ResolveExamShortcutInput {
+  key: string;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
+  targetTagName?: string | null;
+  targetInputType?: string | null;
+  targetIsContentEditable?: boolean;
+  highlightMode: boolean;
+  submitModalOpen: boolean;
+  isSubmitted: boolean;
+  questions: RunnerQuestion[];
+  activeQuestionId: string | null;
+  optionOrder: Record<string, string[]>;
+}
+
+/** Resolves displayed MCQ options respecting shuffled optionOrder, with A-D fallback. */
+export function getOrderedMcqOptions(
+  q: RunnerQuestion,
+  optionOrder: Record<string, string[]>
+): McqOptionItem[] {
+  const rawOpts = Array.isArray(q.options) ? (q.options as McqOptionItem[]) : [];
+  const orderKeys = optionOrder[q.id] ?? rawOpts.map((o) => o.key);
+  const optMap = new Map(rawOpts.map((o) => [o.key, o]));
+  const orderedOpts = orderKeys
+    .map((k) => optMap.get(k))
+    .filter((o): o is McqOptionItem => Boolean(o));
+  return orderedOpts.length > 0
+    ? orderedOpts
+    : ["A", "B", "C", "D"].map((k) => ({ key: k, html: k }));
+}
+
+/** Maps a keyboard event to an exam shortcut action while guarding inputs and modal/highlight states. */
+export function resolveExamShortcut(
+  input: ResolveExamShortcutInput
+): ExamShortcutAction | null {
+  if (input.ctrlKey || input.metaKey || input.altKey) return null;
+  if (input.highlightMode || input.submitModalOpen || input.isSubmitted) return null;
+  if (input.questions.length === 0) return null;
+
+  const tag = (input.targetTagName ?? "").toUpperCase();
+  const inputType = (input.targetInputType ?? "").toLowerCase();
+  if (input.targetIsContentEditable || tag === "TEXTAREA" || tag === "SELECT") {
+    return null;
+  }
+  if (tag === "INPUT" && inputType !== "radio" && inputType !== "checkbox") {
+    return null;
+  }
+
+  const currentIdx = input.activeQuestionId
+    ? input.questions.findIndex((q) => q.id === input.activeQuestionId)
+    : 0;
+  const resolvedIdx = currentIdx >= 0 ? currentIdx : 0;
+  const activeQuestion = input.questions[resolvedIdx];
+  if (!activeQuestion) return null;
+
+  if (input.key === "ArrowRight" || input.key === "ArrowDown") {
+    const nextIdx = Math.min(input.questions.length - 1, resolvedIdx + 1);
+    if (nextIdx === resolvedIdx) return null;
+    return { type: "navigate", questionId: input.questions[nextIdx].id };
+  }
+
+  if (input.key === "ArrowLeft" || input.key === "ArrowUp") {
+    const prevIdx = Math.max(0, resolvedIdx - 1);
+    if (prevIdx === resolvedIdx) return null;
+    return { type: "navigate", questionId: input.questions[prevIdx].id };
+  }
+
+  const optionIdx = ["A", "B", "C", "D"].indexOf(input.key.toUpperCase());
+  if (optionIdx >= 0) {
+    if (activeQuestion.type !== "MCQ") return null;
+    const targetOpt = getOrderedMcqOptions(activeQuestion, input.optionOrder)[optionIdx];
+    if (!targetOpt) return null;
+    return {
+      type: "select_option",
+      questionId: activeQuestion.id,
+      optionKey: targetOpt.key,
+    };
+  }
+
+  return null;
+}
+
 export default function ExamRunner({
   initialData,
   examSlug,
@@ -152,60 +244,37 @@ export default function ExamRunner({
 
   const [violationCount, setViolationCount] = useState(0);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "offline">("idle");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isOffline, setIsOffline] = useState<boolean>(() =>
+    typeof navigator !== "undefined" ? !navigator.onLine : false
+  );
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<VisibleAttemptResult | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
+  const [activeQuestionId, setActiveQuestionId] = useState<string | null>(
+    () => initialData.questions[0]?.id ?? null
+  );
 
   // Highlighter state
   const [highlightMode, setHighlightMode] = useState(false);
   const [highlightCollapsed, setHighlightCollapsed] = useState(false);
   const [activeHighlightColor, setActiveHighlightColor] =
     useState<HighlightColorKey>("yellow");
-  const [highlights, setHighlights] = useState<HighlightItem[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const raw = window.localStorage.getItem(highlightStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as unknown;
-        if (Array.isArray(parsed)) {
-          return parsed.filter(
-            (item): item is HighlightItem =>
-              Boolean(item) &&
-              typeof item === "object" &&
-              typeof (item as HighlightItem).id === "string" &&
-              typeof (item as HighlightItem).text === "string"
-          );
-        }
-      }
-    } catch {
-      // ignore corrupted highlight storage
-    }
-    return [];
-  });
+  const [highlights, setHighlights] = useState<HighlightItem[]>(() =>
+    loadSavedHighlights(highlightStorageKey)
+  );
 
   const examContainerRef = useRef<HTMLDivElement | null>(null);
   const dirtyRef = useRef<boolean>(false);
+  const submittingRef = useRef<boolean>(false);
   const answersRef = useRef(answers);
   const flaggedRef = useRef(flaggedIds);
   answersRef.current = answers;
   flaggedRef.current = flaggedIds;
-
-  // Persist highlight list metadata to localStorage
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      if (highlights.length === 0) {
-        window.localStorage.removeItem(highlightStorageKey);
-      } else {
-        window.localStorage.setItem(highlightStorageKey, JSON.stringify(highlights));
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, [highlights, highlightStorageKey]);
 
   // Track fullscreen status for top-bar toggle button
   useEffect(() => {
@@ -276,6 +345,7 @@ export default function ExamRunner({
       const res = await fetch(`/api/attempts/${initialData.attemptId}/answers`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
+        keepalive: true,
         body: JSON.stringify({
           answers: answersRef.current,
           flaggedQuestionIds: flaggedRef.current,
@@ -284,6 +354,7 @@ export default function ExamRunner({
       if (!res.ok) {
         if (res.status === 403 || res.status === 409) {
           setSaveState("idle");
+          setSaveError("Không thể lưu: phiên làm bài đã khóa hoặc hết thời gian.");
           return false;
         }
         throw new Error("save failed");
@@ -293,11 +364,17 @@ export default function ExamRunner({
       if (typeof window !== "undefined") {
         window.localStorage.removeItem(storageKey);
       }
+      setIsOffline(false);
+      setSaveError(null);
       setSaveState("saved");
       setLastSavedAt(data.savedAt ?? new Date().toISOString());
       return true;
     } catch {
       persistQueueLocal(answersRef.current, flaggedRef.current);
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setIsOffline(true);
+      }
+      setSaveError("Không thể đồng bộ đáp án lên máy chủ. Đáp án đã tạm lưu trên thiết bị.");
       setSaveState("offline");
       return false;
     }
@@ -313,15 +390,27 @@ export default function ExamRunner({
     return () => clearTimeout(timer);
   }, [answers, flaggedIds, flushToServer, persistQueueLocal, result]);
 
-  // Online event flushes offline queue
+  // Track online/offline status & flush pending answers on reconnect
   useEffect(() => {
+    const onOffline = () => {
+      setIsOffline(true);
+      setSaveState("offline");
+    };
     const onOnline = () => {
-      if (typeof window !== "undefined" && window.localStorage.getItem(storageKey)) {
+      setIsOffline(false);
+      if (
+        dirtyRef.current ||
+        (typeof window !== "undefined" && window.localStorage.getItem(storageKey))
+      ) {
         void flushToServer();
       }
     };
+    window.addEventListener("offline", onOffline);
     window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
   }, [flushToServer, storageKey]);
 
   // Flush any restored localStorage queue immediately on mount
@@ -332,7 +421,8 @@ export default function ExamRunner({
   }, [flushToServer, storageKey]);
 
   const handleSubmit = useCallback(async () => {
-    if (isSubmitting || result) return;
+    if (submittingRef.current || isSubmitting || result) return;
+    submittingRef.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
     try {
@@ -347,19 +437,20 @@ export default function ExamRunner({
       };
       if (!res.ok || !data.result) {
         setSubmitError(data.error || "Không thể nộp bài. Vui lòng thử lại.");
-        setIsSubmitting(false);
         return;
       }
       if (typeof window !== "undefined") {
         window.localStorage.removeItem(storageKey);
-        window.localStorage.removeItem(highlightStorageKey);
       }
+      clearSavedHighlights(highlightStorageKey);
       setHighlightMode(false);
       setSubmitModalOpen(false);
+      setMobilePaletteOpen(false);
       setResult(data.result);
     } catch {
       setSubmitError("Mất kết nối mạng khi nộp bài. Vui lòng thử lại.");
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [highlightStorageKey, initialData.attemptId, isSubmitting, result, storageKey]);
@@ -379,10 +470,11 @@ export default function ExamRunner({
     return () => clearInterval(interval);
   }, [expiresAtMs, handleSubmit, result, serverOffsetMs]);
 
-  const updateAnswer = (questionId: string, value: unknown) => {
+  const updateAnswer = useCallback((questionId: string, value: unknown) => {
     dirtyRef.current = true;
+    setActiveQuestionId(questionId);
     setAnswers((prev) => ({ ...prev, [questionId]: value }));
-  };
+  }, []);
 
   const clearAnswer = (q: RunnerQuestion) => {
     if (highlightMode) return;
@@ -519,10 +611,52 @@ export default function ExamRunner({
 
   const answeredCount = initialData.questions.length - unansweredIndices.length;
 
-  const scrollToQuestion = (questionId: string) => {
+  const scrollToQuestion = useCallback((questionId: string) => {
+    setActiveQuestionId(questionId);
     const el = document.getElementById(`q-card-${questionId}`);
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      const action = resolveExamShortcut({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        targetTagName: target?.tagName ?? null,
+        targetInputType: target instanceof HTMLInputElement ? target.type : null,
+        targetIsContentEditable: Boolean(target?.isContentEditable),
+        highlightMode,
+        submitModalOpen,
+        isSubmitted: Boolean(result),
+        questions: initialData.questions,
+        activeQuestionId,
+        optionOrder: initialData.optionOrder,
+      });
+      if (!action) return;
+      e.preventDefault();
+      if (action.type === "navigate") {
+        scrollToQuestion(action.questionId);
+      } else if (action.type === "select_option") {
+        updateAnswer(action.questionId, action.optionKey);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    highlightMode,
+    submitModalOpen,
+    result,
+    initialData.questions,
+    initialData.optionOrder,
+    activeQuestionId,
+    scrollToQuestion,
+    updateAnswer,
+  ]);
 
   // Render Post-Submit Result View
   if (result) {
@@ -558,16 +692,7 @@ export default function ExamRunner({
     const val = answers[q.id];
 
     if (q.type === "MCQ") {
-      const rawOpts = Array.isArray(q.options) ? (q.options as McqOptionItem[]) : [];
-      const orderKeys = initialData.optionOrder[q.id] ?? rawOpts.map((o) => o.key);
-      const optMap = new Map(rawOpts.map((o) => [o.key, o]));
-      const orderedOpts = orderKeys
-        .map((k) => optMap.get(k))
-        .filter((o): o is McqOptionItem => Boolean(o));
-      const fallbackKeys =
-        orderedOpts.length > 0
-          ? orderedOpts
-          : ["A", "B", "C", "D"].map((k) => ({ key: k, html: k }));
+      const fallbackKeys = getOrderedMcqOptions(q, initialData.optionOrder);
 
       return (
         <div className={isPdfMode ? "flex flex-wrap gap-2" : "mt-3 space-y-2"}>
@@ -718,6 +843,80 @@ export default function ExamRunner({
 
   let lastRenderedSectionId: string | null = null;
 
+  const renderQuestionPalette = (options?: { onAfterSelect?: () => void; mobile?: boolean }) => (
+    <>
+      <p className="mb-3 text-[11px] text-slate-500 dark:text-slate-400">
+        Phím tắt: A–D chọn · ←/→ chuyển câu
+      </p>
+      <div className="space-y-3">
+        {sidebarGroups.map((group) => (
+          <div key={`${options?.mobile ? "m" : "d"}-${group.key}`}>
+            <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              {group.title}
+            </div>
+            <div
+              className={`grid grid-cols-5 gap-1.5 sm:grid-cols-6 ${
+                options?.mobile ? "" : "lg:grid-cols-5"
+              }`}
+            >
+              {group.items.map(({ q, idx }) => {
+                const answered = isQuestionAnswered(q, answers[q.id]);
+                const flagged = flaggedIds.includes(q.id);
+                const isActive = activeQuestionId === q.id;
+                return (
+                  <button
+                    key={`${options?.mobile ? "m" : "d"}-${q.id}`}
+                    type="button"
+                    onClick={() => {
+                      scrollToQuestion(q.id);
+                      options?.onAfterSelect?.();
+                    }}
+                    className={`relative flex ${
+                      options?.mobile ? "h-10" : "h-9"
+                    } items-center justify-center rounded-lg border text-xs font-semibold transition ${
+                      isActive
+                        ? "ring-2 ring-blue-500/50 ring-offset-1 dark:ring-offset-slate-900"
+                        : ""
+                    } ${
+                      flagged
+                        ? "border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-200"
+                        : answered
+                          ? "border-blue-600 bg-blue-600 text-white"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-500"
+                    }`}
+                  >
+                    {idx + 1}
+                    {flagged && (
+                      <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-500" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div
+        className={`mt-4 border-t border-slate-100 pt-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300 ${
+          options?.mobile ? "flex flex-wrap gap-4" : "space-y-1.5"
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <span className="h-3 w-3 rounded bg-blue-600" />
+          <span>Đã trả lời ({answeredCount})</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="h-3 w-3 rounded border border-slate-300 bg-slate-50 dark:border-slate-600 dark:bg-slate-800" />
+          <span>Chưa trả lời ({unansweredIndices.length})</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="h-3 w-3 rounded border border-amber-400 bg-amber-100 dark:border-amber-600 dark:bg-amber-900/40" />
+          <span>Đặt cờ ({flaggedIds.length})</span>
+        </div>
+      </div>
+    </>
+  );
+
   return (
     <SupervisionGuard
       attemptId={initialData.attemptId}
@@ -789,7 +988,7 @@ export default function ExamRunner({
                     Đã lưu tự động
                   </span>
                 )}
-                {saveState === "offline" && (
+                {(isOffline || saveState === "offline") && (
                   <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
                     <WifiOff className="h-3.5 w-3.5" />
                     Ngoại tuyến
@@ -883,6 +1082,9 @@ export default function ExamRunner({
           isCollapsed={highlightCollapsed}
           activeColor={activeHighlightColor}
           highlights={highlights}
+          storageKey={highlightStorageKey}
+          containerRef={examContainerRef}
+          onHighlightsRestore={setHighlights}
           onToggleCollapse={() => setHighlightCollapsed((c) => !c)}
           onClose={() => setHighlightMode(false)}
           onSelectColor={setActiveHighlightColor}
@@ -890,6 +1092,37 @@ export default function ExamRunner({
           onRemoveHighlight={handleRemoveHighlight}
           onClearAll={handleClearAllHighlights}
         />
+
+        {/* Offline / Auto-Save Recovery Banner */}
+        {(isOffline || saveState === "offline" || saveError) && (
+          <div
+            role="status"
+            className={`mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-2.5 text-xs sm:text-sm ${
+              saveError && !isOffline
+                ? "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
+                : "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2 font-medium">
+              <WifiOff className="h-4 w-4 shrink-0" />
+              <span>
+                {isOffline
+                  ? "Mất kết nối mạng. Đáp án đang được lưu tạm trên thiết bị và sẽ tự động gửi lại khi có mạng."
+                  : saveError ??
+                    "Không thể lưu đáp án lên máy chủ. Dữ liệu đã tạm lưu trên thiết bị."}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void flushToServer()}
+              disabled={saveState === "saving"}
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-current/25 bg-white/80 px-3 py-1.5 text-xs font-semibold transition hover:bg-white disabled:opacity-50 dark:bg-slate-900/70 dark:hover:bg-slate-900"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${saveState === "saving" ? "animate-spin" : ""}`} />
+              Thử lưu lại
+            </button>
+          </div>
+        )}
 
         {/* Main Content Layout */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -933,11 +1166,17 @@ export default function ExamRunner({
                 {initialData.questions.map((q, idx) => {
                   const isFlagged = flaggedIds.includes(q.id);
                   const answered = isQuestionAnswered(q, answers[q.id]);
+                  const isActive = activeQuestionId === q.id;
                   return (
                     <div
                       key={q.id}
                       id={`q-card-${q.id}`}
-                      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900"
+                      onClick={() => setActiveQuestionId(q.id)}
+                      className={`rounded-xl border bg-white p-4 shadow-sm transition dark:bg-slate-900 ${
+                        isActive
+                          ? "border-blue-400 ring-2 ring-blue-500/35 dark:border-blue-500/70 dark:ring-blue-400/30"
+                          : "border-slate-200 dark:border-slate-700"
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -985,6 +1224,7 @@ export default function ExamRunner({
                 if (sec) lastRenderedSectionId = sec.id;
                 const isFlagged = flaggedIds.includes(q.id);
                 const answered = isQuestionAnswered(q, answers[q.id]);
+                const isActive = activeQuestionId === q.id;
 
                 return (
                   <div key={q.id} className="space-y-3">
@@ -1008,7 +1248,12 @@ export default function ExamRunner({
 
                     <div
                       id={`q-card-${q.id}`}
-                      className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900"
+                      onClick={() => setActiveQuestionId(q.id)}
+                      className={`rounded-xl border bg-white p-5 shadow-sm transition dark:bg-slate-900 ${
+                        isActive
+                          ? "border-blue-400 ring-2 ring-blue-500/35 dark:border-blue-500/70 dark:ring-blue-400/30"
+                          : "border-slate-200 dark:border-slate-700"
+                      }`}
                     >
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
@@ -1063,63 +1308,62 @@ export default function ExamRunner({
             </div>
           )}
 
-          {/* Right-hand Question Palette Sidebar */}
-          <aside className={isPdfMode ? "lg:col-span-2" : "lg:col-span-3"}>
+          {/* Right-hand Question Palette Sidebar (desktop) */}
+          <aside className={`hidden lg:block ${isPdfMode ? "lg:col-span-2" : "lg:col-span-3"}`}>
             <div className="sticky top-24 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-              <h3 className="mb-3 text-sm font-bold text-slate-900 dark:text-slate-100">
+              <h3 className="mb-1 text-sm font-bold text-slate-900 dark:text-slate-100">
                 Danh sách câu hỏi
               </h3>
-              <div className="space-y-3">
-                {sidebarGroups.map((group) => (
-                  <div key={group.key}>
-                    <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      {group.title}
-                    </div>
-                    <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-6 lg:grid-cols-5">
-                      {group.items.map(({ q, idx }) => {
-                        const answered = isQuestionAnswered(q, answers[q.id]);
-                        const flagged = flaggedIds.includes(q.id);
-                        return (
-                          <button
-                            key={q.id}
-                            type="button"
-                            onClick={() => scrollToQuestion(q.id)}
-                            className={`relative flex h-9 items-center justify-center rounded-lg border text-xs font-semibold transition ${
-                              flagged
-                                ? "border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-200"
-                                : answered
-                                  ? "border-blue-600 bg-blue-600 text-white"
-                                  : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-500"
-                            }`}
-                          >
-                            {idx + 1}
-                            {flagged && (
-                              <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-500" />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300">
-                <div className="flex items-center gap-2">
-                  <span className="h-3 w-3 rounded bg-blue-600" />
-                  <span>Đã trả lời ({answeredCount})</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="h-3 w-3 rounded border border-slate-300 bg-slate-50 dark:border-slate-600 dark:bg-slate-800" />
-                  <span>Chưa trả lời ({unansweredIndices.length})</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="h-3 w-3 rounded border border-amber-400 bg-amber-100 dark:border-amber-600 dark:bg-amber-900/40" />
-                  <span>Đặt cờ ({flaggedIds.length})</span>
-                </div>
-              </div>
+              {renderQuestionPalette()}
             </div>
           </aside>
         </div>
+
+        {/* Mobile Floating Question Palette Button (< lg) */}
+        <button
+          type="button"
+          onClick={() => setMobilePaletteOpen(true)}
+          className="fixed bottom-4 left-4 z-30 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/60 bg-white/85 px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-lg backdrop-blur-md transition hover:bg-white lg:hidden dark:border-white/15 dark:bg-slate-900/85 dark:text-slate-100 dark:hover:bg-slate-900"
+        >
+          <LayoutGrid className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+          <span>
+            Câu hỏi ({answeredCount}/{initialData.questions.length})
+          </span>
+        </button>
+
+        {/* Mobile Question Palette Drawer (< lg) */}
+        {mobilePaletteOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Danh sách câu hỏi"
+            onClick={() => setMobilePaletteOpen(false)}
+            className="fixed inset-0 z-40 flex items-end bg-slate-900/45 backdrop-blur-xs lg:hidden"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[78vh] w-full overflow-y-auto rounded-t-2xl border-t border-white/60 bg-white/90 p-5 shadow-2xl backdrop-blur-xl dark:border-white/15 dark:bg-slate-900/90"
+            >
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Danh sách câu hỏi ({answeredCount}/{initialData.questions.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setMobilePaletteOpen(false)}
+                  aria-label="Đóng danh sách câu hỏi"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white/80 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              {renderQuestionPalette({
+                mobile: true,
+                onAfterSelect: () => setMobilePaletteOpen(false),
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Unanswered-questions confirmation modal */}
         {submitModalOpen && (
