@@ -194,6 +194,33 @@ export function resolveExamShortcut(
   return null;
 }
 
+export type TimeWarningLevel = "normal" | "warn5" | "warn1";
+
+/** Classifies remaining exam time into normal (>5m), warn5 (<=5m), or warn1 (<=1m). */
+export function getTimeWarningLevel(remainingSeconds: number): TimeWarningLevel {
+  if (remainingSeconds <= 60) return "warn1";
+  if (remainingSeconds <= 300) return "warn5";
+  return "normal";
+}
+
+export type ExamFontScale = "sm" | "base" | "lg" | "xl";
+export const EXAM_FONT_SCALES: readonly ExamFontScale[] = ["sm", "base", "lg", "xl"];
+export const EXAM_FONT_STORAGE_KEY = "azuta_exam_font_scale";
+
+const EXAM_TEXT_SIZE_CLASS: Record<ExamFontScale, string> = {
+  sm: "text-sm leading-relaxed",
+  base: "text-base leading-relaxed",
+  lg: "text-lg leading-relaxed",
+  xl: "text-xl leading-relaxed",
+};
+
+const EXAM_PROSE_SIZE_CLASS: Record<ExamFontScale, string> = {
+  sm: "prose-sm",
+  base: "prose-base",
+  lg: "prose-lg",
+  xl: "prose-xl",
+};
+
 export default function ExamRunner({
   initialData,
   examSlug,
@@ -255,6 +282,22 @@ export default function ExamRunner({
   const [result, setResult] = useState<VisibleAttemptResult | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
+  const [timeToast, setTimeToast] = useState<{
+    level: "warn5" | "warn1";
+    message: string;
+  } | null>(null);
+  const [fontScale, setFontScale] = useState<ExamFontScale>(() => {
+    if (typeof window === "undefined") return "base";
+    try {
+      const saved = window.localStorage.getItem(EXAM_FONT_STORAGE_KEY);
+      if (saved && EXAM_FONT_SCALES.includes(saved as ExamFontScale)) {
+        return saved as ExamFontScale;
+      }
+    } catch {
+      // ignore storage read errors
+    }
+    return "base";
+  });
   const [activeQuestionId, setActiveQuestionId] = useState<string | null>(
     () => initialData.questions[0]?.id ?? null
   );
@@ -275,6 +318,16 @@ export default function ExamRunner({
   const flaggedRef = useRef(flaggedIds);
   answersRef.current = answers;
   flaggedRef.current = flaggedIds;
+
+  // Persist chosen font scale in localStorage
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(EXAM_FONT_STORAGE_KEY, fontScale);
+    } catch {
+      // ignore storage write errors
+    }
+  }, [fontScale]);
 
   // Track fullscreen status for top-bar toggle button
   useEffect(() => {
@@ -457,6 +510,10 @@ export default function ExamRunner({
 
   // Countdown tick & auto-submit at 0
   const autoSubmittedRef = useRef(false);
+  const shownWarn5Ref = useRef(false);
+  const shownWarn1Ref = useRef(false);
+  const timeWarningLevel = getTimeWarningLevel(Math.ceil(remainingMs / 1000));
+
   useEffect(() => {
     if (result) return;
     const interval = setInterval(() => {
@@ -469,6 +526,26 @@ export default function ExamRunner({
     }, 1000);
     return () => clearInterval(interval);
   }, [expiresAtMs, handleSubmit, result, serverOffsetMs]);
+
+  useEffect(() => {
+    if (result || remainingMs <= 0) return;
+    if (timeWarningLevel === "warn1" && !shownWarn1Ref.current) {
+      shownWarn1Ref.current = true;
+      shownWarn5Ref.current = true;
+      setTimeToast({
+        level: "warn1",
+        message:
+          "Còn dưới 1 phút! Hãy rà soát nhanh các câu đặt cờ hoặc chưa trả lời trước khi hết giờ.",
+      });
+    } else if (timeWarningLevel === "warn5" && !shownWarn5Ref.current) {
+      shownWarn5Ref.current = true;
+      setTimeToast({
+        level: "warn5",
+        message:
+          "Còn dưới 5 phút làm bài. Hãy kiểm tra lại các câu đặt cờ và câu chưa trả lời.",
+      });
+    }
+  }, [remainingMs, result, timeWarningLevel]);
 
   const updateAnswer = useCallback((questionId: string, value: unknown) => {
     dirtyRef.current = true;
@@ -684,7 +761,9 @@ export default function ExamRunner({
   }
 
   const isPdfMode = initialData.exam.mode === "PDF_SHEET";
-  const isTimeLow = remainingMs <= 120_000;
+  const fontScaleIdx = EXAM_FONT_SCALES.indexOf(fontScale);
+  const textSizeClass = EXAM_TEXT_SIZE_CLASS[fontScale];
+  const proseSizeClass = EXAM_PROSE_SIZE_CLASS[fontScale];
   const displayCandidate =
     studentName || initialData.studentName || `Mã đề ${initialData.examCode}`;
 
@@ -726,7 +805,7 @@ export default function ExamRunner({
                     e.preventDefault();
                   }
                 }}
-                className={`flex items-start gap-3 rounded-lg border p-3 text-sm transition ${
+                className={`flex items-start gap-3 rounded-lg border p-3 transition ${textSizeClass} ${
                   highlightMode ? "cursor-text" : "cursor-pointer"
                 } ${
                   selected
@@ -774,7 +853,7 @@ export default function ExamRunner({
             return (
               <div
                 key={sub.key}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800/60"
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/60 ${textSizeClass}`}
               >
                 <div className="flex flex-1 items-start gap-2">
                   <span className="font-semibold text-slate-700 dark:text-slate-200">
@@ -1014,13 +1093,47 @@ export default function ExamRunner({
           <div className="flex flex-wrap items-center gap-2">
             <div
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-xs font-bold sm:text-sm ${
-                isTimeLow
-                  ? "border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300"
-                  : "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                timeWarningLevel === "warn1"
+                  ? "animate-pulse border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-300"
+                  : timeWarningLevel === "warn5"
+                    ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-300"
+                    : "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               }`}
             >
               <Clock className="h-4 w-4" />
               <span>{formatCountdown(remainingMs)}</span>
+            </div>
+
+            <div className="inline-flex items-center overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() =>
+                  setFontScale(EXAM_FONT_SCALES[Math.max(0, fontScaleIdx - 1)])
+                }
+                disabled={fontScaleIdx <= 0}
+                title="Giảm cỡ chữ"
+                aria-label="Giảm cỡ chữ"
+                className="inline-flex min-h-[42px] items-center justify-center px-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                A−
+              </button>
+              <span className="h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={() =>
+                  setFontScale(
+                    EXAM_FONT_SCALES[
+                      Math.min(EXAM_FONT_SCALES.length - 1, fontScaleIdx + 1)
+                    ]
+                  )
+                }
+                disabled={fontScaleIdx >= EXAM_FONT_SCALES.length - 1}
+                title="Tăng cỡ chữ"
+                aria-label="Tăng cỡ chữ"
+                className="inline-flex min-h-[42px] items-center justify-center px-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                A+
+              </button>
             </div>
 
             <button
@@ -1092,6 +1205,31 @@ export default function ExamRunner({
           onRemoveHighlight={handleRemoveHighlight}
           onClearAll={handleClearAllHighlights}
         />
+
+        {/* One-shot Low-Time Reminder Toast/Banner */}
+        {timeToast && (
+          <div
+            role="status"
+            className={`mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs sm:text-sm ${
+              timeToast.level === "warn1"
+                ? "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/40 dark:bg-rose-950/60 dark:text-rose-200"
+                : "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200"
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2 font-medium">
+              <Clock className="h-4 w-4 shrink-0" />
+              <span>{timeToast.message}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTimeToast(null)}
+              aria-label="Đóng nhắc nhở thời gian"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-current/70 hover:bg-black/5 hover:text-current dark:hover:bg-white/10"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
         {/* Offline / Auto-Save Recovery Banner */}
         {(isOffline || saveState === "offline" || saveError) && (
@@ -1237,7 +1375,7 @@ export default function ExamRunner({
                         </div>
                         {sec.passageHtml && (
                           <div
-                            className="exam-highlightable prose prose-sm mt-2 max-w-none text-slate-800 dark:prose-invert dark:text-slate-100"
+                            className={`exam-highlightable prose ${proseSizeClass} mt-2 max-w-none text-slate-800 dark:prose-invert dark:text-slate-100`}
                             dangerouslySetInnerHTML={{
                               __html: renderLatexHtml(sec.passageHtml),
                             }}
@@ -1272,7 +1410,7 @@ export default function ExamRunner({
                       </div>
 
                       <div
-                        className="exam-highlightable prose prose-sm max-w-none text-slate-800 dark:prose-invert dark:text-slate-100"
+                        className={`exam-highlightable prose ${proseSizeClass} max-w-none text-slate-800 dark:prose-invert dark:text-slate-100`}
                         dangerouslySetInnerHTML={{ __html: renderLatexHtml(q.promptHtml) }}
                       />
 

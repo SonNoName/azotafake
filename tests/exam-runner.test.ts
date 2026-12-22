@@ -1013,4 +1013,32 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
     expect(resolveExamShortcut({ ...base, key: "ArrowRight", submitModalOpen: true })).toBeNull();
     expect(resolveExamShortcut({ ...base, key: "a", isSubmitted: true })).toBeNull();
   });
+
+  it("computes low-time warning thresholds and exposes A−/A+ font size controls", async () => {
+    const {
+      getTimeWarningLevel,
+      EXAM_FONT_SCALES,
+      EXAM_FONT_STORAGE_KEY,
+    } = await import("@/components/exam/ExamRunner");
+
+    expect(getTimeWarningLevel(600)).toBe("normal");
+    expect(getTimeWarningLevel(301)).toBe("normal");
+    expect(getTimeWarningLevel(300)).toBe("warn5");
+    expect(getTimeWarningLevel(61)).toBe("warn5");
+    expect(getTimeWarningLevel(60)).toBe("warn1");
+    expect(getTimeWarningLevel(0)).toBe("warn1");
+
+    expect(EXAM_FONT_SCALES).toEqual(["sm", "base", "lg", "xl"]);
+    expect(EXAM_FONT_STORAGE_KEY).toBe("azuta_exam_font_scale");
+
+    const runnerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/ExamRunner.tsx"),
+      "utf8"
+    );
+    expect(runnerSrc).toContain("Giảm cỡ chữ");
+    expect(runnerSrc).toContain("Tăng cỡ chữ");
+    expect(runnerSrc).toContain("A−");
+    expect(runnerSrc).toContain("A+");
+    expect(runnerSrc).toContain("animate-pulse");
+  });
 });
