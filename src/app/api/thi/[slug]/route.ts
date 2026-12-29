@@ -18,10 +18,6 @@ export async function GET(
             select: {
               id: true,
               name: true,
-              rosterEntries: {
-                orderBy: { orderIndex: "asc" },
-                select: { id: true, classId: true, orderIndex: true, fullName: true, studentId: true },
-              },
             },
           },
         },
@@ -162,11 +158,56 @@ export async function GET(
     }
   }
 
+  const classIds = exam.classes.map((c) => c.classroom.id);
+  const rosterByClassId = new Map<
+    string,
+    Array<{ id: string; classId: string; orderIndex: number; fullName: string; studentId: string | null }>
+  >();
+
+  if (classIds.length > 0) {
+    let entriesToUse: Array<{
+      id: string;
+      classId: string;
+      orderIndex: number;
+      fullName: string;
+      studentId: string | null;
+    }> | null = null;
+
+    if (session) {
+      const boundEntries = await prisma.classRosterEntry.findMany({
+        where: { classId: { in: classIds }, studentId: session.userId },
+        orderBy: { orderIndex: "asc" },
+        select: { id: true, classId: true, orderIndex: true, fullName: true, studentId: true },
+      });
+      if (boundEntries.length > 0) {
+        entriesToUse = boundEntries;
+      }
+    }
+
+    if (!entriesToUse) {
+      entriesToUse = await prisma.classRosterEntry.findMany({
+        where: { classId: { in: classIds } },
+        orderBy: { orderIndex: "asc" },
+        select: { id: true, classId: true, orderIndex: true, fullName: true, studentId: true },
+      });
+    }
+
+    for (const entry of entriesToUse) {
+      const list = rosterByClassId.get(entry.classId);
+      if (list) list.push(entry);
+      else rosterByClassId.set(entry.classId, [entry]);
+    }
+  }
+
   return NextResponse.json({
     exam: info,
     requiresAuth: false,
     currentUser: session ? { userId: session.userId, role: session.role } : null,
-    classes: exam.classes.map((c) => c.classroom),
+    classes: exam.classes.map((c) => ({
+      id: c.classroom.id,
+      name: c.classroom.name,
+      rosterEntries: rosterByClassId.get(c.classroom.id) ?? [],
+    })),
     activeAttempt,
     attemptsUsed,
     finishedAttempts: finished,

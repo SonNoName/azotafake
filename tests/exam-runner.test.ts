@@ -1041,4 +1041,44 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
     expect(runnerSrc).toContain("A+");
     expect(runnerSrc).toContain("animate-pulse");
   });
+
+  it("supports delta auto-save, jittered auto-submit recovery, touch guard, and highlighter/supervision safety fixes", async () => {
+    const {
+      pickDirtyAnswers,
+      getAutoSubmitJitterMs,
+      AUTO_SAVE_DEBOUNCE_MS,
+    } = await import("@/components/exam/ExamRunner");
+
+    expect(AUTO_SAVE_DEBOUNCE_MS).toBe(1500);
+    expect(
+      pickDirtyAnswers({ q1: "A", q2: "B", q3: "C" }, ["q2", "missing"])
+    ).toEqual({ q2: "B" });
+    expect(getAutoSubmitJitterMs(() => 0)).toBe(0);
+    expect(getAutoSubmitJitterMs(() => 0.9999)).toBe(4500);
+
+    const runnerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/ExamRunner.tsx"),
+      "utf8"
+    );
+    expect(runnerSrc).toContain("Thử nộp lại");
+    expect(runnerSrc).toContain("Đang tự động nộp bài...");
+    expect(runnerSrc).toContain("saveSeqRef");
+    expect(runnerSrc).toContain("dirtyQuestionIdsRef");
+    expect(runnerSrc).toContain("lastTouchEndRef");
+    expect(runnerSrc).toContain("data-section-id");
+
+    const hlSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/ExamHighlighter.tsx"),
+      "utf8"
+    );
+    expect(hlSrc).toContain("extractHighlightMatchText");
+    expect(hlSrc).toContain("skipInitialEmptySaveRef");
+    expect(hlSrc).toContain("matchIndex");
+
+    const guardSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/SupervisionGuard.tsx"),
+      "utf8"
+    );
+    expect(guardSrc).toContain("clearTimeout(toastTimerRef.current)");
+  });
 });

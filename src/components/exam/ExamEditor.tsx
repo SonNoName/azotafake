@@ -37,7 +37,7 @@ function MathPreview({ html, className = "" }: { html: string; className?: strin
   if (!html) return null;
   return (
     <div
-      className={`text-sm leading-relaxed text-slate-800 [&_img]:my-2 [&_img]:max-h-56 [&_img]:rounded ${className}`}
+      className={`text-sm leading-relaxed text-slate-800 dark:text-slate-100 [&_img]:my-2 [&_img]:max-h-56 [&_img]:rounded ${className}`}
       dangerouslySetInnerHTML={{ __html: rendered }}
     />
   );
@@ -135,21 +135,21 @@ export function ExamEditor({
       <BulkQuestionGenerator questions={questions} onChange={onQuestionsChange} />
 
       {/* Section Manager */}
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-semibold">Phần / Nhóm câu hỏi ({sections.length})</h3>
+          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Phần / Nhóm câu hỏi ({sections.length})</h3>
           <div className="flex gap-2">
             <input
               type="text"
               placeholder="Tên phần mới (vd: Phần I. Đọc hiểu)"
-              className="rounded border px-2 py-1 text-sm"
+              className="rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               value={newSectionTitle}
               onChange={(e) => setNewSectionTitle(e.target.value)}
             />
             <button
               type="button"
               onClick={addSection}
-              className="rounded bg-slate-800 px-3 py-1 text-sm text-white hover:bg-slate-700"
+              className="rounded bg-slate-800 px-3 py-1 text-sm text-white hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600"
             >
               Thêm phần
             </button>
@@ -158,15 +158,15 @@ export function ExamEditor({
         {sections.length > 0 && (
           <div className="space-y-2">
             {sections.map((sec, idx) => (
-              <div key={sec.tempId} className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <div key={sec.tempId} className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
-                    className="flex-1 rounded border bg-white px-2 py-1 text-sm font-medium"
+                    className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-sm font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     value={sec.title}
                     onChange={(e) => updateSection(idx, { title: e.target.value })}
                   />
-                  <label className="flex items-center gap-1.5 text-xs text-slate-700">
+                  <label className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-300">
                     <input
                       type="checkbox"
                       checked={sec.keepTogether}
@@ -177,7 +177,7 @@ export function ExamEditor({
                   <button
                     type="button"
                     onClick={() => removeSection(idx)}
-                    className="text-xs text-red-600 hover:underline"
+                    className="text-xs text-red-600 hover:underline dark:text-red-400"
                   >
                     Xóa phần
                   </button>
@@ -185,7 +185,7 @@ export function ExamEditor({
                 <textarea
                   rows={2}
                   placeholder="Đoạn văn / ngữ liệu chung của phần (tùy chọn, hỗ trợ $LaTeX$)"
-                  className="w-full rounded border bg-white px-2 py-1 text-xs"
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   value={sec.passageHtml ?? ""}
                   onChange={(e) => updateSection(idx, { passageHtml: e.target.value || null })}
                 />
@@ -197,8 +197,8 @@ export function ExamEditor({
 
       {/* Questions List */}
       <div className="flex items-center justify-between">
-        <h3 className="text-base font-semibold">Danh sách câu hỏi ({questions.length} câu)</h3>
-        <label className="flex items-center gap-2 text-sm text-slate-700">
+        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Danh sách câu hỏi ({questions.length} câu)</h3>
+        <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
           <input
             type="checkbox"
             checked={showPreview}
@@ -209,23 +209,23 @@ export function ExamEditor({
       </div>
 
       {questions.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
           Chưa có câu hỏi nào. Dùng công cụ &ldquo;Thêm câu hỏi&rdquo; phía trên hoặc tải lên tệp Word/PDF.
         </div>
       ) : (
         <div className="space-y-4">
           {questions.map((q, idx) => (
-            <article key={q.tempId} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-              <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-2">
-                <span className="rounded bg-blue-50 px-2 py-0.5 text-sm font-semibold text-blue-700">
+            <article key={q.tempId} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-900">
+              <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-2 dark:border-slate-800">
+                <span className="rounded bg-blue-50 px-2 py-0.5 text-sm font-semibold text-blue-700 dark:bg-sky-950/60 dark:text-sky-300">
                   Câu {idx + 1}
                 </span>
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                   {TYPE_LABELS[q.type] ?? "Trả lời ngắn"}
                 </span>
                 {sections.length > 0 && (
                   <select
-                    className="rounded border px-2 py-0.5 text-xs"
+                    className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     value={q.sectionTempId ?? ""}
                     onChange={(e) =>
                       updateQuestion(idx, { sectionTempId: e.target.value || null })
@@ -239,13 +239,13 @@ export function ExamEditor({
                     ))}
                   </select>
                 )}
-                <label className="ml-auto flex items-center gap-1 text-xs font-medium text-slate-700">
+                <label className="ml-auto flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300">
                   Điểm:
                   <input
                     type="number"
                     min={0}
                     step="0.05"
-                    className="w-20 rounded border px-2 py-0.5 text-sm"
+                    className="w-20 rounded border border-slate-300 bg-white px-2 py-0.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     value={q.points}
                     onChange={(e) =>
                       updateQuestion(idx, { points: Math.max(0, Number(e.target.value) || 0) })
@@ -256,7 +256,7 @@ export function ExamEditor({
                   type="button"
                   disabled={idx === 0}
                   onClick={() => moveQuestion(idx, -1)}
-                  className="rounded border px-2 py-0.5 text-xs disabled:opacity-30"
+                  className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-700 disabled:opacity-30 dark:border-slate-700 dark:text-slate-200"
                   title="Lên"
                 >
                   ↑
@@ -265,7 +265,7 @@ export function ExamEditor({
                   type="button"
                   disabled={idx === questions.length - 1}
                   onClick={() => moveQuestion(idx, 1)}
-                  className="rounded border px-2 py-0.5 text-xs disabled:opacity-30"
+                  className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-700 disabled:opacity-30 dark:border-slate-700 dark:text-slate-200"
                   title="Xuống"
                 >
                   ↓
@@ -273,7 +273,7 @@ export function ExamEditor({
                 <button
                   type="button"
                   onClick={() => removeQuestion(idx)}
-                  className="rounded border border-red-200 px-2 py-0.5 text-xs text-red-600 hover:bg-red-50"
+                  className="rounded border border-red-200 px-2 py-0.5 text-xs text-red-600 hover:bg-red-50 dark:border-red-800/70 dark:text-red-400 dark:hover:bg-red-950/40"
                 >
                   Xóa
                 </button>
@@ -281,17 +281,17 @@ export function ExamEditor({
 
               {/* Prompt */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-slate-600">
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
                   Nội dung câu hỏi (hỗ trợ HTML &amp; $LaTeX$)
                 </label>
                 <textarea
                   rows={2}
-                  className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-sm"
+                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   value={q.promptHtml}
                   onChange={(e) => updateQuestion(idx, { promptHtml: e.target.value })}
                 />
                 {showPreview && (
-                  <div className="rounded bg-slate-50 px-3 py-2">
+                  <div className="rounded bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
                     <MathPreview html={q.promptHtml} />
                   </div>
                 )}
@@ -301,7 +301,7 @@ export function ExamEditor({
               {q.type === "MCQ" && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-slate-600">
+                    <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                       Đáp án trắc nghiệm (chọn đáp án đúng, bấm # để cố định vị trí khi đảo đáp án)
                     </span>
                     <div className="flex gap-2">
@@ -316,7 +316,7 @@ export function ExamEditor({
                               options: [...cur, { key: nextKey, html: "", locked: false }],
                             });
                           }}
-                          className="text-xs text-blue-600 hover:underline"
+                          className="text-xs text-blue-600 hover:underline dark:text-sky-300"
                         >
                           + Thêm lựa chọn
                         </button>
@@ -335,7 +335,7 @@ export function ExamEditor({
                                   : cur[0]?.key ?? "A",
                             });
                           }}
-                          className="text-xs text-slate-500 hover:underline"
+                          className="text-xs text-slate-500 hover:underline dark:text-slate-400"
                         >
                           − Bớt lựa chọn
                         </button>
@@ -359,14 +359,14 @@ export function ExamEditor({
                             />
                             <span
                               className={`w-6 text-center text-sm font-bold ${
-                                isCorrect ? "text-emerald-700" : "text-slate-700"
+                                isCorrect ? "text-emerald-700 dark:text-emerald-400" : "text-slate-700 dark:text-slate-300"
                               }`}
                             >
                               {opt.key}.
                             </span>
                             <input
                               type="text"
-                              className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+                              className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                               placeholder={`Nội dung đáp án ${opt.key}`}
                               value={opt.html}
                               onChange={(e) => {
@@ -384,8 +384,8 @@ export function ExamEditor({
                               }}
                               className={`rounded border px-2 py-1 text-xs font-semibold ${
                                 opt.locked
-                                  ? "border-amber-400 bg-amber-50 text-amber-800"
-                                  : "border-slate-200 text-slate-500 hover:bg-slate-50"
+                                  ? "border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-500/60 dark:bg-amber-950/50 dark:text-amber-200"
+                                  : "border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
                               }`}
                               title="Cố định vị trí đáp án (#)"
                             >
@@ -394,7 +394,7 @@ export function ExamEditor({
                           </div>
                           {showPreview && opt.html && (
                             <div className="ml-12">
-                              <MathPreview html={opt.html} className="text-xs text-slate-600" />
+                              <MathPreview html={opt.html} className="text-xs text-slate-600 dark:text-slate-300" />
                             </div>
                           )}
                         </div>
@@ -407,7 +407,7 @@ export function ExamEditor({
               {q.type === "TRUE_FALSE" && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-slate-600">Các mệnh đề Đúng/Sai</span>
+                    <span className="text-xs font-medium text-slate-600 dark:text-slate-300">Các mệnh đề Đúng/Sai</span>
                     <div className="flex gap-2">
                       {Array.isArray(q.options) && q.options.length < 8 && (
                         <button
@@ -423,7 +423,7 @@ export function ExamEditor({
                             };
                             updateQuestion(idx, { options: nextOpts, correctAnswer: nextAns });
                           }}
-                          className="text-xs text-blue-600 hover:underline"
+                          className="text-xs text-blue-600 hover:underline dark:text-sky-300"
                         >
                           + Thêm ý
                         </button>
@@ -439,7 +439,7 @@ export function ExamEditor({
                             if (removed) delete nextAns[removed.key];
                             updateQuestion(idx, { options: nextOpts, correctAnswer: nextAns });
                           }}
-                          className="text-xs text-slate-500 hover:underline"
+                          className="text-xs text-slate-500 hover:underline dark:text-slate-400"
                         >
                           − Bớt ý
                         </button>
@@ -464,10 +464,10 @@ export function ExamEditor({
                       return (
                         <div key={item.key} className="space-y-1">
                           <div className="flex items-center gap-2">
-                            <span className="w-6 text-center text-sm font-semibold">{item.key})</span>
+                            <span className="w-6 text-center text-sm font-semibold text-slate-700 dark:text-slate-300">{item.key})</span>
                             <input
                               type="text"
-                              className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+                              className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                               placeholder={`Nội dung ý ${item.key}`}
                               value={item.html}
                               onChange={(e) => {
@@ -476,12 +476,12 @@ export function ExamEditor({
                                 updateQuestion(idx, { options: nextOpts });
                               }}
                             />
-                            <div className="flex overflow-hidden rounded border text-xs font-medium">
+                            <div className="flex overflow-hidden rounded border border-slate-300 text-xs font-medium dark:border-slate-700">
                               <button
                                 type="button"
                                 onClick={() => setSubVal(true)}
                                 className={`px-2.5 py-1 ${
-                                  isTrue ? "bg-emerald-600 text-white" : "bg-white text-slate-600"
+                                  isTrue ? "bg-emerald-600 text-white" : "bg-white text-slate-600 dark:bg-slate-800 dark:text-slate-300"
                                 }`}
                               >
                                 Đúng
@@ -490,7 +490,7 @@ export function ExamEditor({
                                 type="button"
                                 onClick={() => setSubVal(false)}
                                 className={`px-2.5 py-1 ${
-                                  !isTrue ? "bg-rose-600 text-white" : "bg-white text-slate-600"
+                                  !isTrue ? "bg-rose-600 text-white" : "bg-white text-slate-600 dark:bg-slate-800 dark:text-slate-300"
                                 }`}
                               >
                                 Sai
@@ -499,7 +499,7 @@ export function ExamEditor({
                           </div>
                           {showPreview && item.html && (
                             <div className="ml-8">
-                              <MathPreview html={item.html} className="text-xs text-slate-600" />
+                              <MathPreview html={item.html} className="text-xs text-slate-600 dark:text-slate-300" />
                             </div>
                           )}
                         </div>
@@ -511,12 +511,12 @@ export function ExamEditor({
 
               {q.type === "SHORT_ANSWER" && (
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-600">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
                     Đáp án chấp nhận (ngăn cách bằng dấu | nếu có nhiều đáp án, vd: -1.25 | -5/4 — chỉ dùng dấu chấm . cho số thập phân)
                   </label>
                   <input
                     type="text"
-                    className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-sm"
+                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     value={
                       Array.isArray(q.correctAnswer)
                         ? q.correctAnswer.join(" | ")
@@ -537,12 +537,12 @@ export function ExamEditor({
 
               {/* Explanation */}
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-600">
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
                   Lời giải / Hướng dẫn chi tiết (tùy chọn)
                 </label>
                 <textarea
                   rows={2}
-                  className="w-full rounded border border-slate-200 px-2.5 py-1 text-xs"
+                  className="w-full rounded border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   placeholder="Nhập lời giải..."
                   value={q.explanationHtml ?? ""}
                   onChange={(e) =>
@@ -550,8 +550,8 @@ export function ExamEditor({
                   }
                 />
                 {showPreview && q.explanationHtml && (
-                  <div className="rounded bg-emerald-50/50 px-3 py-1.5">
-                    <MathPreview html={q.explanationHtml} className="text-xs text-emerald-900" />
+                  <div className="rounded bg-emerald-50/50 px-3 py-1.5 dark:bg-emerald-950/40">
+                    <MathPreview html={q.explanationHtml} className="text-xs text-emerald-900 dark:text-emerald-200" />
                   </div>
                 )}
               </div>

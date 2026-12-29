@@ -554,7 +554,7 @@ export default function MathSymbolPad({
             value={currentStr}
             onChange={(e) => onChange?.(e.target.value)}
             placeholder={placeholder}
-            className="w-full select-text resize-y rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15 focus:outline-none dark:border-white/12 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400 dark:focus:bg-slate-950"
+            className="w-full select-text resize-y rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15 focus:outline-none dark:border-white/12 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:border-sky-400 dark:focus:bg-slate-950"
           />
           {commaWarning && (
             <p className="mt-2 rounded-xl border border-rose-200/90 bg-rose-50/90 px-3 py-1.5 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-300">
@@ -587,7 +587,7 @@ export default function MathSymbolPad({
                 value={currentStr}
                 onChange={(e) => onChange!(e.target.value)}
                 placeholder={placeholder}
-                className="min-w-0 flex-1 select-text bg-transparent text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
+                className="min-w-0 flex-1 select-text bg-transparent text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-400"
               />
               <button
                 type="button"

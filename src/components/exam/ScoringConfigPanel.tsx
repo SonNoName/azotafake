@@ -53,19 +53,19 @@ export function ScoringConfigPanel<T extends Q>({
   };
 
   return (
-    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
-      <h3 className="text-base font-semibold">Cấu hình điểm</h3>
+    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+      <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Cấu hình điểm</h3>
 
       {TYPES.map(({ type, label }) => {
         const count = questions.filter((q) => q.type === type).length;
         const rule = config.byType?.[type] ?? { mode: "POINTS_PER_QUESTION" as const, value: 0 };
         return (
-          <div key={type} className="grid grid-cols-1 items-center gap-2 border-b pb-3 md:grid-cols-[130px_1fr_110px_auto]">
-            <div className="font-medium">
-              {label} <span className="text-xs text-slate-500">({count} câu)</span>
+          <div key={type} className="grid grid-cols-1 items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-700 md:grid-cols-[130px_1fr_110px_auto]">
+            <div className="font-medium text-slate-900 dark:text-slate-100">
+              {label} <span className="text-xs text-slate-500 dark:text-slate-400">({count} câu)</span>
             </div>
             <select
-              className="rounded border px-2 py-1"
+              className="rounded border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               value={rule.mode}
               onChange={(e) => setRule(type, { mode: e.target.value as "POINTS_PER_QUESTION" | "TOTAL_FOR_TYPE" })}
             >
@@ -76,7 +76,7 @@ export function ScoringConfigPanel<T extends Q>({
               type="number"
               min={0}
               step="0.05"
-              className="rounded border px-2 py-1"
+              className="rounded border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               value={rule.value}
               onChange={(e) => setRule(type, { value: Number(e.target.value) })}
             />
@@ -93,9 +93,9 @@ export function ScoringConfigPanel<T extends Q>({
       })}
 
       <div className="space-y-2">
-        <label className="block text-sm font-medium">Cách tính điểm câu Đúng/Sai</label>
+        <label className="block text-sm font-medium text-slate-800 dark:text-slate-200">Cách tính điểm câu Đúng/Sai</label>
         <select
-          className="w-full rounded border px-2 py-1"
+          className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           value={tfMode}
           onChange={(e) => onConfigChange({ ...config, trueFalseMode: e.target.value as TrueFalseScoringMode })}
         >
@@ -106,13 +106,13 @@ export function ScoringConfigPanel<T extends Q>({
         {tfMode === "CUSTOM" && (
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {Array.from({ length: tfSubItemCount }, (_, i) => i + 1).map((k) => (
-              <label key={k} className="text-sm">
+              <label key={k} className="text-sm text-slate-700 dark:text-slate-300">
                 {k} ý đúng
                 <input
                   type="number"
                   min={0}
                   step="0.05"
-                  className="mt-1 w-full rounded border px-2 py-1"
+                  className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   value={config.customTrueFalseSteps?.[k] ?? 0}
                   onChange={(e) =>
                     onConfigChange({
@@ -127,11 +127,11 @@ export function ScoringConfigPanel<T extends Q>({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 text-sm">
+      <div className="flex flex-wrap items-center gap-3 text-sm text-slate-800 dark:text-slate-200">
         <label className="flex items-center gap-2">
           Quy đổi thang điểm
           <select
-            className="rounded border px-2 py-1"
+            className="rounded border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             value={scale === null ? "raw" : String(scale)}
             onChange={(e) =>
               onConfigChange({ ...config, targetScale: e.target.value === "raw" ? null : Number(e.target.value) })

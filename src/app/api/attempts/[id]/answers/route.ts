@@ -9,7 +9,17 @@ export async function PUT(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const attempt = await prisma.examAttempt.findUnique({ where: { id } });
+  const attempt = await prisma.examAttempt.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      examId: true,
+      studentId: true,
+      guestToken: true,
+      status: true,
+      expiresAt: true,
+    },
+  });
   if (!attempt) return NextResponse.json({ error: "Không tìm thấy bài làm." }, { status: 404 });
 
   const session = await getSessionUser();
@@ -33,23 +43,31 @@ export async function PUT(
 
   const answers = body.answers ?? {};
   const ids = Object.keys(answers);
-  if (ids.length) {
+  if (ids.length > 0) {
     const valid = await prisma.examQuestion.findMany({
       where: { examId: attempt.examId, id: { in: ids } },
       select: { id: true },
     });
     const validIds = new Set(valid.map((q) => q.id));
-    await prisma.$transaction(
-      ids
-        .filter((qid) => validIds.has(qid))
-        .map((qid) =>
+    const filteredIds = ids.filter((qid) => validIds.has(qid));
+    if (filteredIds.length === 1) {
+      const qid = filteredIds[0];
+      await prisma.examAnswer.upsert({
+        where: { attemptId_questionId: { attemptId: id, questionId: qid } },
+        create: { attemptId: id, questionId: qid, answerData: answers[qid] as never },
+        update: { answerData: answers[qid] as never },
+      });
+    } else if (filteredIds.length > 1) {
+      await prisma.$transaction(
+        filteredIds.map((qid) =>
           prisma.examAnswer.upsert({
             where: { attemptId_questionId: { attemptId: id, questionId: qid } },
             create: { attemptId: id, questionId: qid, answerData: answers[qid] as never },
             update: { answerData: answers[qid] as never },
           })
         )
-    );
+      );
+    }
   }
   if (Array.isArray(body.flaggedQuestionIds)) {
     await prisma.examAttempt.update({

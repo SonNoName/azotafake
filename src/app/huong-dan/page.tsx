@@ -28,7 +28,7 @@ export default async function GuidePage() {
             <ThemeToggle />
             <Link
               href="/"
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-slate-600 transition hover:bg-white/70 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-blue-400"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-slate-600 transition hover:bg-white/70 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-sky-300"
             >
               <ArrowLeft className="h-4 w-4" />
               <span className="hidden sm:inline">Trang chủ</span>
@@ -83,7 +83,7 @@ export default async function GuidePage() {
               </h2>
               <Link
                 href="/teacher"
-                className="inline-flex min-h-[40px] items-center rounded-xl px-3 py-1.5 text-sm font-semibold text-blue-600 hover:bg-blue-50/70 hover:underline dark:text-blue-400 dark:hover:bg-white/10"
+                className="inline-flex min-h-[40px] items-center rounded-xl px-3 py-1.5 text-sm font-semibold text-blue-600 hover:bg-blue-50/70 hover:underline dark:text-sky-300 dark:hover:bg-white/10"
               >
                 Mở trang Giáo viên &rarr;
               </Link>
@@ -134,7 +134,7 @@ export default async function GuidePage() {
                 </h2>
                 <Link
                   href="/student"
-                  className="inline-flex min-h-[40px] items-center rounded-xl px-3 py-1.5 text-sm font-semibold text-blue-600 hover:bg-blue-50/70 hover:underline dark:text-blue-400 dark:hover:bg-white/10"
+                  className="inline-flex min-h-[40px] items-center rounded-xl px-3 py-1.5 text-sm font-semibold text-blue-600 hover:bg-blue-50/70 hover:underline dark:text-sky-300 dark:hover:bg-white/10"
                 >
                   Mở trang Học sinh &rarr;
                 </Link>

@@ -83,9 +83,9 @@ export interface ExamAnalyticsProps {
 }
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  IN_PROGRESS: { label: "Đang làm", cls: "bg-slate-100 text-slate-700" },
-  SUBMITTED: { label: "Đã nộp", cls: "bg-blue-100 text-blue-800" },
-  GRADED: { label: "Đã chấm", cls: "bg-emerald-100 text-emerald-700" },
+  IN_PROGRESS: { label: "Đang làm", cls: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
+  SUBMITTED: { label: "Đã nộp", cls: "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300" },
+  GRADED: { label: "Đã chấm", cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" },
 };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -229,7 +229,7 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
       {/* Attempt List */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-bold text-slate-900">
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
             Danh sách bài làm ({filteredAttempts.length})
           </h2>
           <div className="flex flex-wrap items-center gap-2">
@@ -240,13 +240,13 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Tìm học sinh, lớp, mã đề..."
-                className="rounded-lg border border-slate-300 py-1.5 pr-3 pl-9 text-sm focus:border-blue-500 focus:outline-none"
+                className="rounded-lg border border-slate-300 bg-white py-1.5 pr-3 pl-9 text-sm text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-400"
               />
             </div>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             >
               <option value="ALL">Tất cả trạng thái</option>
               <option value="GRADED">Đã chấm</option>
@@ -257,7 +257,7 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
               <tr>
                 <th className="px-3 py-2.5">Học sinh</th>
                 <th className="px-3 py-2.5">Lớp</th>
@@ -268,36 +268,36 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                 <th className="px-3 py-2.5 text-right">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredAttempts.map((att) => {
                 const badge = STATUS_BADGE[att.status] ?? {
                   label: att.status,
-                  cls: "bg-slate-100 text-slate-700",
+                  cls: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
                 };
                 const kicked = isAttemptKicked(att);
                 return (
-                  <tr key={att.id} className="hover:bg-slate-50/70">
-                    <td className="px-3 py-2.5 font-medium text-slate-900">
+                  <tr key={att.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
+                    <td className="px-3 py-2.5 font-medium text-slate-900 dark:text-slate-100">
                       {att.studentName}
-                      <div className="text-xs font-normal text-slate-500">
+                      <div className="text-xs font-normal text-slate-500 dark:text-slate-400">
                         Lần #{att.attemptNumber}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 text-slate-600">{att.className || "—"}</td>
-                    <td className="px-3 py-2.5 font-mono text-xs">{att.examCode}</td>
+                    <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">{att.className || "—"}</td>
+                    <td className="px-3 py-2.5 font-mono text-xs text-slate-700 dark:text-slate-300">{att.examCode}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex flex-wrap items-center gap-1">
                         <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badge.cls}`}>
                           {badge.label}
                         </span>
                         {kicked && (
-                          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+                          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-950/60 dark:text-red-300">
                             Bị kick do vi phạm
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 font-semibold text-blue-700">
+                    <td className="px-3 py-2.5 font-semibold text-blue-700 dark:text-sky-300">
                       {att.totalScore !== null
                         ? att.totalScore
                         : att.autoScore !== null
@@ -307,7 +307,7 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                     <td className="px-3 py-2.5">
                       <span
                         className={`inline-flex items-center gap-1 text-xs font-medium ${
-                          att.violationCount > 0 ? "text-amber-700" : "text-slate-500"
+                          att.violationCount > 0 ? "text-amber-700 dark:text-amber-300" : "text-slate-500 dark:text-slate-400"
                         }`}
                       >
                         {att.violationCount > 0 && <ShieldAlert className="h-3.5 w-3.5" />}
@@ -319,7 +319,7 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                         <button
                           type="button"
                           onClick={() => openDrawer(att, "details")}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                         >
                           <Eye className="h-4 w-4" />
                           Chi tiết
@@ -327,7 +327,7 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                         <button
                           type="button"
                           onClick={() => openDrawer(att, "supervision")}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                         >
                           <ShieldAlert className="h-4 w-4" />
                           Giám sát ({att.logs.length})
@@ -339,7 +339,7 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
               })}
               {filteredAttempts.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-3 py-8 text-center text-sm text-slate-500">
+                  <td colSpan={7} className="px-3 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                     Chưa có bài làm nào phù hợp.
                   </td>
                 </tr>
@@ -350,13 +350,13 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
       </section>
 
       {/* Item Accuracy Table */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="mb-4 text-base font-bold text-slate-900">
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <h2 className="mb-4 text-base font-bold text-slate-900 dark:text-slate-100">
           Thống kê tỉ lệ đúng theo câu hỏi
         </h2>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600">
+          <table className="w-full text-left text-sm text-slate-800 dark:text-slate-200">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
               <tr>
                 <th className="px-3 py-2">Câu</th>
                 <th className="px-3 py-2">Loại</th>
@@ -369,19 +369,19 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                 <th className="px-3 py-2">Điểm TB</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {data.analytics.questionStats.map((qs, idx) => (
-                <tr key={qs.questionId} className="hover:bg-slate-50">
+                <tr key={qs.questionId} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
                   <td className="px-3 py-2 font-semibold">Câu {idx + 1}</td>
-                  <td className="px-3 py-2 text-xs text-slate-600">
+                  <td className="px-3 py-2 text-xs text-slate-600 dark:text-slate-400">
                     {TYPE_LABEL[qs.type] ?? qs.type}
                   </td>
                   <td className="px-3 py-2">{qs.points}</td>
-                  <td className="px-3 py-2 text-emerald-700">{qs.correctCount}</td>
-                  <td className="px-3 py-2 text-amber-700">{qs.partialCount}</td>
-                  <td className="px-3 py-2 text-rose-700">{qs.wrongCount}</td>
-                  <td className="px-3 py-2 text-slate-500">{qs.unansweredCount}</td>
-                  <td className="px-3 py-2 font-semibold text-blue-700">
+                  <td className="px-3 py-2 text-emerald-700 dark:text-emerald-400">{qs.correctCount}</td>
+                  <td className="px-3 py-2 text-amber-700 dark:text-amber-300">{qs.partialCount}</td>
+                  <td className="px-3 py-2 text-rose-700 dark:text-rose-400">{qs.wrongCount}</td>
+                  <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{qs.unansweredCount}</td>
+                  <td className="px-3 py-2 font-semibold text-blue-700 dark:text-sky-300">
                     {qs.accuracyRate}%
                   </td>
                   <td className="px-3 py-2">{qs.avgPointsEarned}</td>
@@ -494,18 +494,18 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                           compact
                         />
                         {ans?.teacherFeedback && (
-                          <div className="mt-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                          <div className="mt-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-sky-500/30 dark:bg-sky-950/40 dark:text-sky-200">
                             <span className="font-semibold">Nhận xét giáo viên: </span>
                             {ans.teacherFeedback}
                           </div>
                         )}
                         {q.explanationHtml && (
-                          <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                            <div className="mb-1 font-semibold text-slate-800">
+                          <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+                            <div className="mb-1 font-semibold text-slate-800 dark:text-slate-100">
                               Lời giải:
                             </div>
                             <div
-                              className="prose prose-sm max-w-none text-slate-700 [&_img]:my-2 [&_img]:max-h-56 [&_img]:rounded"
+                              className="prose prose-sm max-w-none text-slate-700 dark:prose-invert dark:text-slate-200 [&_img]:my-2 [&_img]:max-h-56 [&_img]:rounded"
                               dangerouslySetInnerHTML={{
                                 __html: renderLatexHtml(q.explanationHtml),
                               }}
@@ -521,7 +521,7 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                   {/* Webcam snapshots gallery */}
                   {selectedAttempt.logs.some((l) => l.snapshotUrl) && (
                     <div>
-                      <h4 className="mb-2 text-xs font-bold uppercase text-slate-600">
+                      <h4 className="mb-2 text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
                         Ảnh chụp Webcam
                       </h4>
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -530,7 +530,7 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                           .map((l) => (
                             <div
                               key={l.id}
-                              className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50"
+                              className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
                             >
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
@@ -538,7 +538,7 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                                 alt="Webcam snapshot"
                                 className="h-28 w-full object-cover"
                               />
-                              <div className="px-2 py-1 text-[11px] text-slate-600">
+                              <div className="px-2 py-1 text-[11px] text-slate-600 dark:text-slate-300">
                                 {new Date(l.createdAt).toLocaleTimeString("vi-VN")}
                               </div>
                             </div>
@@ -549,11 +549,11 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
 
                   {/* Event Timeline */}
                   <div>
-                    <h4 className="mb-2 text-xs font-bold uppercase text-slate-600">
+                    <h4 className="mb-2 text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
                       Dòng thời gian sự kiện
                     </h4>
                     {selectedAttempt.logs.length === 0 ? (
-                      <p className="text-sm text-slate-500">
+                      <p className="text-sm text-slate-500 dark:text-slate-400">
                         Không ghi nhận vi phạm hay sự kiện giám sát nào.
                       </p>
                     ) : (
@@ -561,17 +561,17 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                         {selectedAttempt.logs.map((l) => (
                           <div
                             key={l.id}
-                            className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                            className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-700"
                           >
                             <div>
-                              <div className="font-semibold text-slate-800">
+                              <div className="font-semibold text-slate-800 dark:text-slate-100">
                                 {LOG_LABEL[l.eventType] ?? l.eventType}
                                 {typeof l.durationSeconds === "number" && l.durationSeconds > 0
                                   ? ` (${l.durationSeconds}s)`
                                   : ""}
                               </div>
                               {l.details && (
-                                <div className="mt-0.5 text-slate-600">{l.details}</div>
+                                <div className="mt-0.5 text-slate-600 dark:text-slate-300">{l.details}</div>
                               )}
                             </div>
                             <span className="shrink-0 text-slate-400">

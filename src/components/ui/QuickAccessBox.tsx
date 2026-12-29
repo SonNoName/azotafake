@@ -111,8 +111,8 @@ export function QuickAccessBox() {
               }}
               className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 transition ${
                 isActive
-                  ? "bg-white text-blue-600 shadow-sm dark:bg-white/14 dark:text-sky-300"
-                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                  ? "bg-white text-blue-600 shadow-sm dark:border dark:border-sky-400/30 dark:bg-sky-500/20 dark:text-sky-200"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -131,7 +131,7 @@ export function QuickAccessBox() {
             if (error) setError("");
           }}
           placeholder={activeMode.placeholder}
-          className="min-h-[44px] flex-1 rounded-2xl border border-slate-200/90 bg-white/85 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500/70 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-white/12 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400/70 dark:focus:bg-slate-950/90"
+          className="min-h-[44px] flex-1 rounded-2xl border border-slate-200/90 bg-white/85 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500/70 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-white/12 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:border-sky-400/70 dark:focus:bg-slate-950/90"
         />
         <button
           type="submit"

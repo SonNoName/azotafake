@@ -75,6 +75,15 @@ export default function SupervisionGuard({
     }, 10_000);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const reportViolation = useCallback(
     async (eventType: string, durationSeconds: number, rawDetails?: string) => {
       if (isSubmitted) return;

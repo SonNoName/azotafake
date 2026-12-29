@@ -221,6 +221,29 @@ const EXAM_PROSE_SIZE_CLASS: Record<ExamFontScale, string> = {
   xl: "prose-xl",
 };
 
+export const AUTO_SAVE_DEBOUNCE_MS = 1500;
+export const AUTO_SUBMIT_JITTER_MAX_MS = 4500;
+
+/** Extracts only dirty question answers for delta-only auto-save payloads. */
+export function pickDirtyAnswers(
+  allAnswers: Record<string, unknown>,
+  dirtyIds: Iterable<string>
+): Record<string, unknown> {
+  const delta: Record<string, unknown> = {};
+  for (const qid of dirtyIds) {
+    if (Object.prototype.hasOwnProperty.call(allAnswers, qid)) {
+      delta[qid] = allAnswers[qid];
+    }
+  }
+  return delta;
+}
+
+/** Computes 0–4500ms random jitter to stagger simultaneous timer-expiry submissions. */
+export function getAutoSubmitJitterMs(rng: () => number = Math.random): number {
+  const clamped = Math.min(1, Math.max(0, rng()));
+  return Math.floor(clamped * (AUTO_SUBMIT_JITTER_MAX_MS + 1));
+}
+
 export default function ExamRunner({
   initialData,
   examSlug,
@@ -277,6 +300,7 @@ export default function ExamRunner({
   );
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isAutoSubmitting, setIsAutoSubmitting] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<VisibleAttemptResult | null>(null);
@@ -313,7 +337,55 @@ export default function ExamRunner({
 
   const examContainerRef = useRef<HTMLDivElement | null>(null);
   const dirtyRef = useRef<boolean>(false);
+  const saveSeqRef = useRef<number>(0);
+  const dirtyQuestionIdsRef = useRef<Set<string>>(
+    (() => {
+      const ids = new Set<string>();
+      if (typeof window !== "undefined") {
+        try {
+          const raw = window.localStorage.getItem(storageKey);
+          if (raw) {
+            const parsed = JSON.parse(raw) as {
+              dirtyQuestionIds?: string[];
+              answers?: Record<string, unknown>;
+            };
+            if (Array.isArray(parsed.dirtyQuestionIds)) {
+              for (const id of parsed.dirtyQuestionIds) {
+                if (typeof id === "string") ids.add(id);
+              }
+            } else if (parsed.answers && typeof parsed.answers === "object") {
+              for (const id of Object.keys(parsed.answers)) ids.add(id);
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+      return ids;
+    })()
+  );
+  const flagsDirtyRef = useRef<boolean>(
+    (() => {
+      if (typeof window !== "undefined") {
+        try {
+          const raw = window.localStorage.getItem(storageKey);
+          if (raw) {
+            const parsed = JSON.parse(raw) as {
+              flagsDirty?: boolean;
+              flaggedQuestionIds?: string[];
+            };
+            return Boolean(parsed.flagsDirty || Array.isArray(parsed.flaggedQuestionIds));
+          }
+        } catch {
+          // ignore
+        }
+      }
+      return false;
+    })()
+  );
   const submittingRef = useRef<boolean>(false);
+  const autoSubmitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTouchEndRef = useRef<number>(0);
   const answersRef = useRef(answers);
   const flaggedRef = useRef(flaggedIds);
   answersRef.current = answers;
@@ -381,6 +453,8 @@ export default function ExamRunner({
           JSON.stringify({
             answers: nextAnswers,
             flaggedQuestionIds: nextFlags,
+            dirtyQuestionIds: Array.from(dirtyQuestionIdsRef.current),
+            flagsDirty: flagsDirtyRef.current,
             updatedAt: Date.now(),
           })
         );
@@ -393,16 +467,33 @@ export default function ExamRunner({
 
   const flushToServer = useCallback(async () => {
     if (result) return true;
+    const seqAtStart = saveSeqRef.current;
+    const sentIds = Array.from(dirtyQuestionIdsRef.current);
+    const sendFlags = flagsDirtyRef.current;
+    if (sentIds.length === 0 && !sendFlags) {
+      dirtyRef.current = false;
+      return true;
+    }
+
+    const deltaAnswers = pickDirtyAnswers(answersRef.current, sentIds);
     setSaveState("saving");
     try {
+      const payload: {
+        answers?: Record<string, unknown>;
+        flaggedQuestionIds?: string[];
+      } = {};
+      if (Object.keys(deltaAnswers).length > 0) {
+        payload.answers = deltaAnswers;
+      }
+      if (sendFlags) {
+        payload.flaggedQuestionIds = flaggedRef.current;
+      }
+
       const res = await fetch(`/api/attempts/${initialData.attemptId}/answers`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         keepalive: true,
-        body: JSON.stringify({
-          answers: answersRef.current,
-          flaggedQuestionIds: flaggedRef.current,
-        }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) {
         if (res.status === 403 || res.status === 409) {
@@ -413,9 +504,15 @@ export default function ExamRunner({
         throw new Error("save failed");
       }
       const data = (await res.json()) as { savedAt?: string };
-      dirtyRef.current = false;
-      if (typeof window !== "undefined") {
-        window.localStorage.removeItem(storageKey);
+      if (saveSeqRef.current === seqAtStart) {
+        dirtyQuestionIdsRef.current.clear();
+        flagsDirtyRef.current = false;
+        dirtyRef.current = false;
+        if (typeof window !== "undefined") {
+          window.localStorage.removeItem(storageKey);
+        }
+      } else {
+        dirtyRef.current = true;
       }
       setIsOffline(false);
       setSaveError(null);
@@ -433,13 +530,18 @@ export default function ExamRunner({
     }
   }, [initialData.attemptId, persistQueueLocal, result, storageKey]);
 
-  // Debounced auto-save
+  // Debounced delta auto-save (1500ms)
   useEffect(() => {
     if (!dirtyRef.current || result) return;
     persistQueueLocal(answers, flaggedIds);
     const timer = setTimeout(() => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setIsOffline(true);
+        setSaveState("offline");
+        return;
+      }
       void flushToServer();
-    }, 900);
+    }, AUTO_SAVE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [answers, flaggedIds, flushToServer, persistQueueLocal, result]);
 
@@ -473,43 +575,55 @@ export default function ExamRunner({
     }
   }, [flushToServer, storageKey]);
 
-  const handleSubmit = useCallback(async () => {
-    if (submittingRef.current || isSubmitting || result) return;
-    submittingRef.current = true;
-    setIsSubmitting(true);
-    setSubmitError(null);
-    try {
-      const res = await fetch(`/api/attempts/${initialData.attemptId}/submit`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers: answersRef.current }),
-      });
-      const data = (await res.json()) as {
-        error?: string;
-        result?: VisibleAttemptResult;
-      };
-      if (!res.ok || !data.result) {
-        setSubmitError(data.error || "Không thể nộp bài. Vui lòng thử lại.");
-        return;
-      }
-      if (typeof window !== "undefined") {
-        window.localStorage.removeItem(storageKey);
-      }
-      clearSavedHighlights(highlightStorageKey);
-      setHighlightMode(false);
-      setSubmitModalOpen(false);
-      setMobilePaletteOpen(false);
-      setResult(data.result);
-    } catch {
-      setSubmitError("Mất kết nối mạng khi nộp bài. Vui lòng thử lại.");
-    } finally {
-      submittingRef.current = false;
-      setIsSubmitting(false);
-    }
-  }, [highlightStorageKey, initialData.attemptId, isSubmitting, result, storageKey]);
-
-  // Countdown tick & auto-submit at 0
   const autoSubmittedRef = useRef(false);
+
+  const handleSubmit = useCallback(
+    async (isAutoSubmit = false) => {
+      if (submittingRef.current || result) return;
+      if (autoSubmitTimerRef.current) {
+        clearTimeout(autoSubmitTimerRef.current);
+        autoSubmitTimerRef.current = null;
+      }
+      submittingRef.current = true;
+      setIsSubmitting(true);
+      setIsAutoSubmitting(isAutoSubmit);
+      setSubmitError(null);
+      try {
+        const res = await fetch(`/api/attempts/${initialData.attemptId}/submit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ answers: answersRef.current }),
+        });
+        const data = (await res.json()) as {
+          error?: string;
+          result?: VisibleAttemptResult;
+        };
+        if (!res.ok || !data.result) {
+          if (isAutoSubmit) autoSubmittedRef.current = false;
+          setSubmitError(data.error || "Không thể nộp bài. Vui lòng thử lại.");
+          return;
+        }
+        if (typeof window !== "undefined") {
+          window.localStorage.removeItem(storageKey);
+        }
+        clearSavedHighlights(highlightStorageKey);
+        setHighlightMode(false);
+        setSubmitModalOpen(false);
+        setMobilePaletteOpen(false);
+        setResult(data.result);
+      } catch {
+        if (isAutoSubmit) autoSubmittedRef.current = false;
+        setSubmitError("Mất kết nối mạng khi nộp bài. Vui lòng thử lại.");
+      } finally {
+        submittingRef.current = false;
+        setIsSubmitting(false);
+        setIsAutoSubmitting(false);
+      }
+    },
+    [highlightStorageKey, initialData.attemptId, result, storageKey]
+  );
+
+  // Countdown tick & jittered auto-submit at 0
   const shownWarn5Ref = useRef(false);
   const shownWarn1Ref = useRef(false);
   const timeWarningLevel = getTimeWarningLevel(Math.ceil(remainingMs / 1000));
@@ -521,10 +635,22 @@ export default function ExamRunner({
       setRemainingMs(left);
       if (left <= 0 && !autoSubmittedRef.current) {
         autoSubmittedRef.current = true;
-        void handleSubmit();
+        clearInterval(interval);
+        setIsAutoSubmitting(true);
+        const jitterMs = getAutoSubmitJitterMs();
+        autoSubmitTimerRef.current = setTimeout(() => {
+          autoSubmitTimerRef.current = null;
+          void handleSubmit(true);
+        }, jitterMs);
       }
     }, 1000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      if (autoSubmitTimerRef.current) {
+        clearTimeout(autoSubmitTimerRef.current);
+        autoSubmitTimerRef.current = null;
+      }
+    };
   }, [expiresAtMs, handleSubmit, result, serverOffsetMs]);
 
   useEffect(() => {
@@ -548,6 +674,8 @@ export default function ExamRunner({
   }, [remainingMs, result, timeWarningLevel]);
 
   const updateAnswer = useCallback((questionId: string, value: unknown) => {
+    saveSeqRef.current += 1;
+    dirtyQuestionIdsRef.current.add(questionId);
     dirtyRef.current = true;
     setActiveQuestionId(questionId);
     setAnswers((prev) => ({ ...prev, [questionId]: value }));
@@ -560,6 +688,8 @@ export default function ExamRunner({
   };
 
   const toggleFlag = (questionId: string) => {
+    saveSeqRef.current += 1;
+    flagsDirtyRef.current = true;
     dirtyRef.current = true;
     setFlaggedIds((prev) =>
       prev.includes(questionId)
@@ -1010,8 +1140,14 @@ export default function ExamRunner({
 
       <div
         ref={examContainerRef}
-        onMouseUp={(e) => handleHighlightPointerEnd(e.target, true)}
-        onTouchEnd={(e) => handleHighlightPointerEnd(e.target, false)}
+        onMouseUp={(e) => {
+          if (Date.now() - lastTouchEndRef.current < 500) return;
+          handleHighlightPointerEnd(e.target, true);
+        }}
+        onTouchEnd={(e) => {
+          lastTouchEndRef.current = Date.now();
+          handleHighlightPointerEnd(e.target, false);
+        }}
         className={`${
           initialData.exam.enableSupervision
             ? "exam-protected-area select-none [&_input]:select-text [&_textarea]:select-text"
@@ -1206,6 +1342,36 @@ export default function ExamRunner({
           onClearAll={handleClearAllHighlights}
         />
 
+        {/* Auto-Submit / Submit Error Sticky Banner (outside modal) */}
+        {(isAutoSubmitting || submitError) && (
+          <div
+            role="alert"
+            className={`sticky top-20 z-20 mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-3 text-xs shadow-sm sm:text-sm ${
+              submitError
+                ? "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-700 dark:bg-rose-950/80 dark:text-rose-100"
+                : "border-blue-300 bg-blue-50 text-blue-900 dark:border-blue-700 dark:bg-blue-950/80 dark:text-blue-100"
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2 font-medium">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>
+                {submitError ?? "Hết giờ làm bài. Đang tự động nộp bài..."}
+              </span>
+            </div>
+            {submitError && (
+              <button
+                type="button"
+                onClick={() => void handleSubmit(false)}
+                disabled={isSubmitting}
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isSubmitting ? "animate-spin" : ""}`} />
+                Thử nộp lại
+              </button>
+            )}
+          </div>
+        )}
+
         {/* One-shot Low-Time Reminder Toast/Banner */}
         {timeToast && (
           <div
@@ -1367,7 +1533,10 @@ export default function ExamRunner({
                 return (
                   <div key={q.id} className="space-y-3">
                     {showSectionHeader && sec && (
-                      <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-900/60 dark:bg-blue-950/30">
+                      <div
+                        data-section-id={sec.id}
+                        className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-900/60 dark:bg-blue-950/30"
+                      >
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white">
                             {sec.title}

@@ -129,6 +129,7 @@ model ClassRosterEntry {
   examAttempts        ExamAttempt[]
 
   @@unique([classId, studentId])
+  @@index([studentId])
 }
 
 model Folder {
@@ -222,6 +223,8 @@ model HomeworkSubmission {
   files       SubmissionFile[]
 
   @@index([guestToken])
+  @@index([homeworkId])
+  @@index([studentId])
 }
 
 model SubmissionFile {
@@ -298,6 +301,8 @@ model ExamSection {
 
   exam      Exam           @relation(fields: [examId], references: [id], onDelete: Cascade)
   questions ExamQuestion[]
+
+  @@index([examId, orderIndex])
 }
 
 model ExamQuestion {
@@ -315,6 +320,8 @@ model ExamQuestion {
   exam    Exam         @relation(fields: [examId], references: [id], onDelete: Cascade)
   section ExamSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
   answers ExamAnswer[]
+
+  @@index([examId, orderIndex])
 }
 
 model ExamAttempt {
@@ -346,6 +353,9 @@ model ExamAttempt {
 
   @@index([guestToken])
   @@index([examId, status, totalScore])
+  @@index([examId, studentId])
+  @@index([examId, guestToken])
+  @@index([studentId, status])
 }
 
 model ExamAnswer {
@@ -373,4 +383,6 @@ model SupervisionLog {
   createdAt       DateTime             @default(now())
 
   attempt ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId, createdAt])
 }

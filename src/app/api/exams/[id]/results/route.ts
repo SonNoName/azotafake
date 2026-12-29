@@ -9,7 +9,7 @@ import {
 import type { ExamScoringConfig } from "@/lib/types/exam";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const session = await getSessionUser();
@@ -18,13 +18,50 @@ export async function GET(
   }
 
   const { id } = await context.params;
+  const summaryOnly = new URL(req.url).searchParams.get("summary") === "1";
+
   const exam = await prisma.exam.findFirst({
     where: { id, teacherId: session.userId },
-    include: {
-      questions: { orderBy: { orderIndex: "asc" } },
+    select: {
+      id: true,
+      slug: true,
+      title: true,
+      mode: true,
+      totalPoints: true,
+      scoringConfig: true,
+      enableSupervision: true,
+      requireWebcam: true,
+      questions: {
+        orderBy: { orderIndex: "asc" },
+        select: {
+          id: true,
+          orderIndex: true,
+          type: true,
+          promptHtml: true,
+          points: true,
+          options: true,
+          correctAnswer: true,
+          explanationHtml: true,
+        },
+      },
       attempts: {
         orderBy: [{ submittedAt: "desc" }, { startedAt: "desc" }],
-        include: {
+        select: {
+          id: true,
+          examCode: true,
+          attemptNumber: true,
+          status: true,
+          startedAt: true,
+          expiresAt: true,
+          submittedAt: true,
+          autoScore: true,
+          manualScore: true,
+          totalScore: true,
+          violationCount: true,
+          studentId: true,
+          rosterEntryId: true,
+          guestName: true,
+          guestToken: true,
           student: { select: { id: true, fullName: true, email: true } },
           rosterEntry: {
             select: {
@@ -34,8 +71,27 @@ export async function GET(
               classroom: { select: { id: true, name: true } },
             },
           },
-          answers: true,
-          logs: { orderBy: { createdAt: "desc" } },
+          answers: {
+            select: {
+              id: true,
+              questionId: true,
+              answerData: true,
+              isCorrect: true,
+              pointsEarned: true,
+              teacherFeedback: true,
+            },
+          },
+          logs: {
+            orderBy: { createdAt: "desc" },
+            select: {
+              id: true,
+              eventType: true,
+              durationSeconds: true,
+              details: true,
+              snapshotKey: true,
+              createdAt: true,
+            },
+          },
         },
       },
     },
@@ -69,13 +125,15 @@ export async function GET(
     studentName: resolveStudentDisplayName(att),
     studentEmail: att.student?.email ?? null,
     className: att.rosterEntry?.classroom?.name ?? null,
-    answers: att.answers,
-    logs: att.logs.map((l) => ({
-      ...l,
-      snapshotUrl: l.snapshotKey
-        ? `/api/files/${l.snapshotKey.split("/").map(encodeURIComponent).join("/")}`
-        : null,
-    })),
+    answers: summaryOnly ? [] : att.answers,
+    logs: summaryOnly
+      ? []
+      : att.logs.map((l) => ({
+          ...l,
+          snapshotUrl: l.snapshotKey
+            ? `/api/files/${l.snapshotKey.split("/").map(encodeURIComponent).join("/")}`
+            : null,
+        })),
   }));
 
   return NextResponse.json({

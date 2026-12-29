@@ -394,15 +394,15 @@ export function AnswerResultDisplay({
     const hasContent = Boolean(text.trim() || files.length > 0);
 
     return (
-      <div className={`mt-3 space-y-2.5 rounded-lg bg-slate-50 ${padClass}`}>
+      <div className={`mt-3 space-y-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 ${padClass}`}>
         <div>
-          <div className="mb-1 font-semibold text-slate-600">Bài làm tự luận:</div>
+          <div className="mb-1 font-semibold text-slate-600 dark:text-slate-300">Bài làm tự luận:</div>
           {!hasContent ? (
-            <span className="italic text-slate-400">Chưa trả lời</span>
+            <span className="italic text-slate-400 dark:text-slate-500">Chưa trả lời</span>
           ) : (
             <div className="space-y-2">
               {text.trim() && (
-                <div className="rounded-md border border-slate-200 bg-white px-3 py-2 leading-relaxed whitespace-pre-wrap text-slate-800">
+                <div className="rounded-md border border-slate-200 bg-white px-3 py-2 leading-relaxed whitespace-pre-wrap text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                   <LatexText text={text} />
                 </div>
               )}
@@ -414,7 +414,7 @@ export function AnswerResultDisplay({
                       href={file.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100 dark:border-sky-500/30 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-900/60"
                     >
                       <FileText className="h-3.5 w-3.5 shrink-0" />
                       <span className="max-w-[220px] truncate">{file.fileName}</span>
@@ -428,10 +428,10 @@ export function AnswerResultDisplay({
 
         {expectedVariants.length > 0 && (
           <div>
-            <div className="mb-1 font-semibold text-emerald-700">
+            <div className="mb-1 font-semibold text-emerald-700 dark:text-emerald-300">
               Gợi ý / Đáp án:
             </div>
-            <div className="rounded-md border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-emerald-900">
+            <div className="rounded-md border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/45 dark:text-emerald-100">
               {expectedVariants.map((v, i) => (
                 <div key={i}>
                   <LatexText text={v} />

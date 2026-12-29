@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Highlighter, Trash2, X } from "lucide-react";
 
 // shortcut: client-side highlight state only, no DB persistence across devices
@@ -12,7 +12,9 @@ export interface HighlightItem {
   hex: string;
   text: string;
   questionId?: string;
+  sectionId?: string;
   matchText?: string;
+  matchIndex?: number;
 }
 
 export const HIGHLIGHT_COLORS: Array<{
@@ -177,6 +179,126 @@ function resolveQuestionIdFromNode(node: Node | null): string | undefined {
   return undefined;
 }
 
+function resolveSectionIdFromNode(node: Node | null): string | undefined {
+  const el = node instanceof HTMLElement ? node : node?.parentElement;
+  const sec = el?.closest("[data-section-id]");
+  const id = sec?.getAttribute("data-section-id");
+  return id || undefined;
+}
+
+/**
+ * Extracts normalized non-KaTeX text inside `range` using the exact same rules
+ * as `buildNormalizedTextIndex` so F5 restore matches even across math formulas.
+ */
+function extractHighlightMatchText(range: Range): string {
+  const rootNode =
+    range.commonAncestorContainer.nodeType === Node.TEXT_NODE
+      ? range.commonAncestorContainer.parentNode
+      : range.commonAncestorContainer;
+  if (!rootNode) return "";
+
+  const walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_TEXT);
+  const chars: string[] = [];
+  let current = walker.nextNode();
+
+  while (current) {
+    const textNode = current as Text;
+    if (
+      textNode.data.length > 0 &&
+      !shouldSkipTextNode(textNode) &&
+      !isInsideKatex(textNode) &&
+      isInsideHighlightable(textNode) &&
+      range.intersectsNode(textNode)
+    ) {
+      const start = textNode === range.startContainer ? range.startOffset : 0;
+      const end =
+        textNode === range.endContainer ? range.endOffset : textNode.data.length;
+      for (let i = start; i < end; i++) {
+        const ch = textNode.data[i];
+        if (/\s/.test(ch)) {
+          if (chars.length > 0 && chars[chars.length - 1] !== " ") {
+            chars.push(" ");
+          }
+        } else {
+          chars.push(ch);
+        }
+      }
+    }
+    current = walker.nextNode();
+  }
+
+  if (chars.length > 0 && chars[chars.length - 1] === " ") {
+    chars.pop();
+  }
+  return chars.join("");
+}
+
+function getHighlightScopeCandidates(
+  root: HTMLElement | Document,
+  questionId?: string,
+  sectionId?: string
+): HTMLElement[] {
+  if (questionId) {
+    const card = root.querySelector(
+      `#${CSS.escape(`q-card-${questionId}`)}, [data-question-id="${CSS.escape(questionId)}"]`
+    );
+    if (card instanceof HTMLElement) {
+      return card.classList.contains("exam-highlightable")
+        ? [card]
+        : Array.from(card.querySelectorAll<HTMLElement>(".exam-highlightable"));
+    }
+  }
+  if (sectionId) {
+    const secEl = root.querySelector(`[data-section-id="${CSS.escape(sectionId)}"]`);
+    if (secEl instanceof HTMLElement) {
+      return secEl.classList.contains("exam-highlightable")
+        ? [secEl]
+        : Array.from(secEl.querySelectorAll<HTMLElement>(".exam-highlightable"));
+    }
+  }
+  return Array.from(root.querySelectorAll<HTMLElement>(".exam-highlightable"));
+}
+
+function countPrecedingMatchOccurrences(
+  container: HTMLElement,
+  range: Range,
+  needle: string,
+  questionId?: string,
+  sectionId?: string
+): number | undefined {
+  if (!needle) return undefined;
+  const candidates = getHighlightScopeCandidates(container, questionId, sectionId);
+  let count = 0;
+
+  for (const el of candidates) {
+    const { normStr, startMap } = buildNormalizedTextIndex(el, true);
+    let searchFrom = 0;
+    while (searchFrom <= normStr.length) {
+      const idx = normStr.indexOf(needle, searchFrom);
+      if (idx === -1) break;
+      const pos = startMap[idx];
+      if (!pos) break;
+
+      if (el.contains(range.startContainer)) {
+        const candRange = document.createRange();
+        candRange.setStart(pos.node, pos.offset);
+        candRange.collapse(true);
+        const cmp = candRange.compareBoundaryPoints(Range.START_TO_START, range);
+        if (cmp >= 0) {
+          return count;
+        }
+      }
+      count++;
+      searchFrom = idx + Math.max(1, needle.length);
+    }
+    if (el.contains(range.startContainer)) {
+      return count;
+    }
+  }
+
+  return undefined;
+}
+
 /**
  * Safely wraps a DOM Selection range inside `.exam-highlightable` elements using
  * per-text-node `<mark data-hl-id="...">` wrappers so crossing inline/KaTeX nodes never throws.
@@ -237,18 +359,35 @@ export function applySelectionHighlight(
   }
 
   const questionId = resolveQuestionIdFromNode(range.startContainer);
+  const sectionId = questionId ? undefined : resolveSectionIdFromNode(range.startContainer);
+  const normalizedMatchText = extractHighlightMatchText(range);
+  const matchIndex = normalizedMatchText
+    ? countPrecedingMatchOccurrences(
+        container,
+        range,
+        normalizedMatchText,
+        questionId,
+        sectionId
+      )
+    : undefined;
   const hex = getHighlightHex(color);
   if (!wrapRangeWithMark(container, range, id, hex)) return null;
 
   selection.removeAllRanges();
-  const displayText = rawText.length > 140 ? `${rawText.slice(0, 140)}…` : rawText;
+  const displaySource = rawText || normalizedMatchText;
+  const displayText =
+    displaySource.length > 140 ? `${displaySource.slice(0, 140)}…` : displaySource;
   return {
     id,
     color,
     hex,
     text: displayText,
     ...(questionId ? { questionId } : {}),
-    ...(rawText.length > 140 ? { matchText: rawText } : {}),
+    ...(sectionId ? { sectionId } : {}),
+    ...(normalizedMatchText && normalizedMatchText !== displayText
+      ? { matchText: normalizedMatchText }
+      : {}),
+    ...(typeof matchIndex === "number" ? { matchIndex } : {}),
   };
 }
 
@@ -257,7 +396,25 @@ interface TextPos {
   offset: number;
 }
 
-function buildNormalizedTextIndex(el: HTMLElement): {
+function shouldSkipTextNodeForIndex(node: Text, includeMarked: boolean): boolean {
+  let cur: Node | null = node.parentNode;
+  while (cur) {
+    if (cur instanceof HTMLElement) {
+      if (!includeMarked && cur.hasAttribute("data-hl-id")) return true;
+      if (cur.classList.contains("katex-mathml")) return true;
+      if (cur.tagName === "INPUT" || cur.tagName === "TEXTAREA" || cur.tagName === "SCRIPT") {
+        return true;
+      }
+    }
+    cur = cur.parentNode;
+  }
+  return false;
+}
+
+function buildNormalizedTextIndex(
+  el: HTMLElement,
+  includeMarked = false
+): {
   normStr: string;
   startMap: TextPos[];
   endMap: TextPos[];
@@ -272,7 +429,7 @@ function buildNormalizedTextIndex(el: HTMLElement): {
     const textNode = current as Text;
     if (
       textNode.data.length > 0 &&
-      !shouldSkipTextNode(textNode) &&
+      !shouldSkipTextNodeForIndex(textNode, includeMarked) &&
       !isInsideKatex(textNode)
     ) {
       for (let i = 0; i < textNode.data.length; i++) {
@@ -331,44 +488,50 @@ export function reapplySavedHighlights(
         .trim();
       if (!needle) continue;
 
-      let candidates: HTMLElement[] = [];
-      if (item.questionId) {
-        const card = root.querySelector(
-          `#${CSS.escape(`q-card-${item.questionId}`)}, [data-question-id="${CSS.escape(item.questionId)}"]`
-        );
-        if (card instanceof HTMLElement) {
-          if (card.classList.contains("exam-highlightable")) {
-            candidates = [card];
-          } else {
-            candidates = Array.from(
-              card.querySelectorAll<HTMLElement>(".exam-highlightable")
-            );
-          }
-        }
-      }
-      if (candidates.length === 0) {
-        candidates = Array.from(
-          root.querySelectorAll<HTMLElement>(".exam-highlightable")
-        );
-      }
+      const candidates = getHighlightScopeCandidates(
+        root,
+        item.questionId,
+        item.sectionId
+      );
+      const targetOccurrence =
+        typeof item.matchIndex === "number" && item.matchIndex >= 0
+          ? item.matchIndex
+          : 0;
+      const useIndexedScan = typeof item.matchIndex === "number";
 
       const hex = item.hex || getHighlightHex(item.color);
+      let seenMatches = 0;
+      let matched = false;
       for (const el of candidates) {
-        const { normStr, startMap, endMap } = buildNormalizedTextIndex(el);
-        const matchIdx = normStr.indexOf(needle);
-        if (matchIdx === -1) continue;
+        const { normStr, startMap, endMap } = buildNormalizedTextIndex(
+          el,
+          useIndexedScan
+        );
+        let searchFrom = 0;
+        while (searchFrom <= normStr.length) {
+          const matchIdx = normStr.indexOf(needle, searchFrom);
+          if (matchIdx === -1) break;
 
-        const startPos = startMap[matchIdx];
-        const endPos = endMap[matchIdx + needle.length - 1];
-        if (!startPos || !endPos) continue;
+          if (seenMatches < targetOccurrence) {
+            seenMatches++;
+            searchFrom = matchIdx + Math.max(1, needle.length);
+            continue;
+          }
 
-        const range = document.createRange();
-        range.setStart(startPos.node, startPos.offset);
-        range.setEnd(endPos.node, endPos.offset);
-        if (wrapRangeWithMark(el, range, item.id, hex)) {
-          applied++;
+          const startPos = startMap[matchIdx];
+          const endPos = endMap[matchIdx + needle.length - 1];
+          if (startPos && endPos) {
+            const range = document.createRange();
+            range.setStart(startPos.node, startPos.offset);
+            range.setEnd(endPos.node, endPos.offset);
+            if (wrapRangeWithMark(el, range, item.id, hex)) {
+              applied++;
+            }
+          }
+          matched = true;
           break;
         }
+        if (matched) break;
       }
     } catch {
       // Skip any snippet whose DOM structure cannot match safely
@@ -435,10 +598,13 @@ export default function ExamHighlighter({
   onRemoveHighlight,
   onClearAll,
 }: ExamHighlighterProps) {
+  const skipInitialEmptySaveRef = useRef(false);
+
   useEffect(() => {
     if (!storageKey || !onHighlightsRestore || highlights.length > 0) return;
     const saved = loadSavedHighlights(storageKey);
     if (saved.length > 0) {
+      skipInitialEmptySaveRef.current = true;
       onHighlightsRestore(saved);
     }
     // Restore from localStorage once on mount if storageKey is provided
@@ -447,6 +613,11 @@ export default function ExamHighlighter({
 
   useEffect(() => {
     if (!storageKey) return;
+    if (skipInitialEmptySaveRef.current && highlights.length === 0) {
+      skipInitialEmptySaveRef.current = false;
+      return;
+    }
+    skipInitialEmptySaveRef.current = false;
     saveHighlights(storageKey, highlights);
   }, [storageKey, highlights]);
 

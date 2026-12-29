@@ -67,11 +67,11 @@ export function PdfSheetEditor({
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       {/* Left pane: Original PDF preview */}
-      <div className="flex flex-col rounded-xl border border-slate-200 bg-white p-3 lg:sticky lg:top-4 lg:h-[85vh]">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-          <h3 className="text-sm font-semibold text-slate-800">Đề PDF nguyên bản</h3>
+      <div className="flex flex-col rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900 lg:sticky lg:top-4 lg:h-[85vh]">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2 dark:border-slate-700">
+          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Đề PDF nguyên bản</h3>
           {onReplacePdf && (
-            <label className="cursor-pointer rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+            <label className="cursor-pointer rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
               {uploadingPdf ? "Đang tải lên..." : "Đổi tệp PDF"}
               <input
                 type="file"
@@ -93,7 +93,7 @@ export function PdfSheetEditor({
             className="min-h-[60vh] w-full flex-1 rounded border"
           />
         ) : (
-          <div className="flex flex-1 items-center justify-center rounded border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
+          <div className="flex flex-1 items-center justify-center rounded border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
             Chưa có tệp PDF. Vui lòng tải lên đề PDF nguyên bản để xem song song với phiếu trả lời.
           </div>
         )}
@@ -111,26 +111,26 @@ export function PdfSheetEditor({
           tfSubItemCount={maxTfItems}
         />
 
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-semibold">
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               Bảng đáp án nhanh &amp; Điểm từng câu ({questions.length} câu)
             </h3>
           </div>
 
           {questions.length === 0 ? (
-            <p className="rounded border border-dashed p-6 text-center text-sm text-slate-500">
+            <p className="rounded border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
               Thêm câu hỏi ở khung trên để nhập đáp án nhanh.
             </p>
           ) : (
-            <div className="max-h-[65vh] divide-y overflow-auto rounded-lg border border-slate-200">
+            <div className="max-h-[65vh] divide-y divide-slate-200 overflow-auto rounded-lg border border-slate-200 dark:divide-slate-700 dark:border-slate-700">
               {questions.map((q, idx) => (
                 <div
                   key={q.tempId}
-                  className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50"
+                  className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800/60"
                 >
-                  <span className="w-16 font-semibold text-slate-800">Câu {idx + 1}</span>
-                  <span className="w-10 rounded bg-slate-100 px-1.5 py-0.5 text-center text-xs font-medium text-slate-700">
+                  <span className="w-16 font-semibold text-slate-800 dark:text-slate-100">Câu {idx + 1}</span>
+                  <span className="w-10 rounded bg-slate-100 px-1.5 py-0.5 text-center text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                     {TYPE_SHORT[q.type] ?? "TLN"}
                   </span>
 
@@ -154,7 +154,7 @@ export function PdfSheetEditor({
                             className={`h-7 min-w-7 rounded border px-2 text-xs font-semibold ${
                               active
                                 ? "border-blue-600 bg-blue-600 text-white"
-                                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                             }`}
                           >
                             {opt.key}
@@ -186,8 +186,8 @@ export function PdfSheetEditor({
                             }}
                             className={`rounded border px-2 py-1 text-xs font-semibold ${
                               isTrue
-                                ? "border-emerald-600 bg-emerald-50 text-emerald-700"
-                                : "border-rose-600 bg-rose-50 text-rose-700"
+                                ? "border-emerald-600 bg-emerald-50 text-emerald-700 dark:border-emerald-500/60 dark:bg-emerald-950/50 dark:text-emerald-300"
+                                : "border-rose-600 bg-rose-50 text-rose-700 dark:border-rose-500/60 dark:bg-rose-950/50 dark:text-rose-300"
                             }`}
                             title={`Bấm để đổi ${item.key} giữa Đúng / Sai`}
                           >
@@ -200,7 +200,7 @@ export function PdfSheetEditor({
                       <input
                         type="text"
                         placeholder="Đáp án (vd: -1.25 | -5/4)"
-                        className="w-full min-w-[140px] max-w-xs rounded border border-slate-300 px-2 py-1 text-xs"
+                        className="w-full min-w-[140px] max-w-xs rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                         value={
                           Array.isArray(q.correctAnswer)
                             ? q.correctAnswer.join(" | ")
@@ -220,13 +220,13 @@ export function PdfSheetEditor({
                   </div>
 
                   {/* Per-question points */}
-                  <label className="flex items-center gap-1 text-xs text-slate-600">
+                  <label className="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300">
                     Điểm
                     <input
                       type="number"
                       min={0}
                       step="0.05"
-                      className="w-16 rounded border border-slate-300 px-1.5 py-1 text-xs"
+                      className="w-16 rounded border border-slate-300 bg-white px-1.5 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       value={q.points}
                       onChange={(e) =>
                         updateQuestion(idx, {
@@ -238,7 +238,7 @@ export function PdfSheetEditor({
                   <button
                     type="button"
                     onClick={() => removeQuestion(idx)}
-                    className="text-xs text-red-600 hover:underline"
+                    className="text-xs text-red-600 hover:underline dark:text-red-400"
                   >
                     Xóa
                   </button>
