@@ -1081,4 +1081,47 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
     );
     expect(guardSrc).toContain("clearTimeout(toastTimerRef.current)");
   });
+
+  it("wires Casio calculator button next to Đánh dấu and ignores shortcuts when IFRAME is active", async () => {
+    const { resolveExamShortcut } = await import("@/components/exam/ExamRunner");
+
+    const questions = [
+      {
+        id: "q1",
+        sectionId: null,
+        orderIndex: 0,
+        type: "MCQ",
+        promptHtml: "Câu 1",
+        points: 1,
+        options: [
+          { key: "A", html: "1" },
+          { key: "B", html: "2" },
+        ],
+      },
+    ];
+    expect(
+      resolveExamShortcut({
+        key: "a",
+        targetTagName: "IFRAME",
+        highlightMode: false,
+        submitModalOpen: false,
+        isSubmitted: false,
+        questions,
+        activeQuestionId: "q1",
+        optionOrder: {},
+      })
+    ).toBeNull();
+
+    const runnerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/ExamRunner.tsx"),
+      "utf8"
+    );
+    const hlIdx = runnerSrc.indexOf("<span>Đánh dấu</span>");
+    const casioIdx = runnerSrc.indexOf("<span>Casio</span>");
+    expect(hlIdx).toBeGreaterThan(-1);
+    expect(casioIdx).toBeGreaterThan(hlIdx);
+    expect(runnerSrc).toContain("Mở máy tính Casio fx-880BTG");
+    expect(runnerSrc).toContain("<CasioDrawer");
+    expect(runnerSrc).toContain('activeTag === "IFRAME"');
+  });
 });

@@ -40,6 +40,27 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable;
 }
 
+export function isCasioIframeElement(el: unknown): boolean {
+  if (!el || typeof el !== "object") return false;
+  const rec = el as {
+    tagName?: string;
+    dataset?: { casioIframe?: string };
+    getAttribute?: (name: string) => string | null;
+  };
+  if ((rec.tagName ?? "").toUpperCase() !== "IFRAME") return false;
+  return (
+    rec.dataset?.casioIframe === "true" ||
+    rec.getAttribute?.("data-casio-iframe") === "true"
+  );
+}
+
+export function shouldIgnoreCasioBlur(
+  doc?: { hidden?: boolean; activeElement?: unknown } | null
+): boolean {
+  if (!doc || doc.hidden) return false;
+  return isCasioIframeElement(doc.activeElement);
+}
+
 export default function SupervisionGuard({
   attemptId,
   enableSupervision,
@@ -62,6 +83,7 @@ export default function SupervisionGuard({
 
   const trackerRef = useRef<SupervisionTracker | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const casioBlurTimerRef = useRef<number | null>(null);
   const lastEventAtRef = useRef<Map<string, number>>(new Map());
   const localCountRef = useRef<number>(initialViolationCount);
   const pendingUnloadRef = useRef<{ eventType: string; startedAt: number } | null>(null);
@@ -80,6 +102,10 @@ export default function SupervisionGuard({
       if (toastTimerRef.current) {
         clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;
+      }
+      if (casioBlurTimerRef.current !== null) {
+        window.clearTimeout(casioBlurTimerRef.current);
+        casioBlurTimerRef.current = null;
       }
     };
   }, []);
@@ -177,6 +203,10 @@ export default function SupervisionGuard({
       clearTimeout(toastTimerRef.current);
       toastTimerRef.current = null;
     }
+    if (casioBlurTimerRef.current !== null) {
+      window.clearTimeout(casioBlurTimerRef.current);
+      casioBlurTimerRef.current = null;
+    }
     if (trackerRef.current) {
       trackerRef.current.setArmed(false);
       trackerRef.current.destroy();
@@ -207,6 +237,13 @@ export default function SupervisionGuard({
       strictKick: false,
       supportsFullscreen: canFs,
       onViolation: (ev: ViolationEvent) => {
+        if (
+          ev.eventType === "WINDOW_BLUR" &&
+          typeof document !== "undefined" &&
+          shouldIgnoreCasioBlur(document)
+        ) {
+          return;
+        }
         void reportViolation(ev.eventType, ev.durationSeconds, ev.details);
       },
     });
@@ -279,16 +316,34 @@ export default function SupervisionGuard({
       }
     };
 
+    const onWindowBlurCheck = () => {
+      if (casioBlurTimerRef.current !== null) {
+        window.clearTimeout(casioBlurTimerRef.current);
+      }
+      casioBlurTimerRef.current = window.setTimeout(() => {
+        casioBlurTimerRef.current = null;
+        if (typeof document !== "undefined" && shouldIgnoreCasioBlur(document)) {
+          tracker.onWindowFocus();
+        }
+      }, 0);
+    };
+
     document.addEventListener("fullscreenchange", onFsChange);
     document.addEventListener("visibilitychange", onVisibilityTrack);
+    window.addEventListener("blur", onWindowBlurCheck);
     window.addEventListener("keydown", onKeyDownExtra);
     document.addEventListener("dragstart", onDragStart);
     window.addEventListener("pagehide", flushUnloadBeacon);
     window.addEventListener("beforeunload", flushUnloadBeacon);
 
     return () => {
+      if (casioBlurTimerRef.current !== null) {
+        window.clearTimeout(casioBlurTimerRef.current);
+        casioBlurTimerRef.current = null;
+      }
       document.removeEventListener("fullscreenchange", onFsChange);
       document.removeEventListener("visibilitychange", onVisibilityTrack);
+      window.removeEventListener("blur", onWindowBlurCheck);
       window.removeEventListener("keydown", onKeyDownExtra);
       document.removeEventListener("dragstart", onDragStart);
       window.removeEventListener("pagehide", flushUnloadBeacon);

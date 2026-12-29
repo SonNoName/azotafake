@@ -344,6 +344,40 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     );
     expect(resultsPageSrc).toContain("Báo về nhà trường");
   });
+
+  it("ignores window blur when focus moves into the Casio iframe while still catching hidden tabs and other windows", async () => {
+    const { isCasioIframeElement, shouldIgnoreCasioBlur } = await import(
+      "@/components/exam/SupervisionGuard"
+    );
+
+    const casioIframe = {
+      tagName: "IFRAME",
+      dataset: { casioIframe: "true" },
+      getAttribute: (name: string) => (name === "data-casio-iframe" ? "true" : null),
+    };
+    const otherIframe = {
+      tagName: "IFRAME",
+      dataset: {},
+      getAttribute: () => null,
+    };
+
+    expect(isCasioIframeElement(casioIframe)).toBe(true);
+    expect(isCasioIframeElement(otherIframe)).toBe(false);
+    expect(isCasioIframeElement({ tagName: "DIV", dataset: { casioIframe: "true" } })).toBe(
+      false
+    );
+
+    expect(shouldIgnoreCasioBlur({ hidden: false, activeElement: casioIframe })).toBe(true);
+    expect(shouldIgnoreCasioBlur({ hidden: true, activeElement: casioIframe })).toBe(false);
+    expect(shouldIgnoreCasioBlur({ hidden: false, activeElement: otherIframe })).toBe(false);
+
+    const guardSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/SupervisionGuard.tsx"),
+      "utf8"
+    );
+    expect(guardSrc).toContain("shouldIgnoreCasioBlur");
+    expect(guardSrc).toContain("tracker.onWindowFocus()");
+  });
 });
 
 describe("Exam Analytics (Phổ điểm & Item Analysis) and Multi-Sheet .xlsx Export", () => {

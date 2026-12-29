@@ -5,6 +5,7 @@ import Link from "next/link";
 import "katex/dist/katex.min.css";
 import {
   AlertCircle,
+  Calculator,
   ChevronLeft,
   Clock,
   Eraser,
@@ -22,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { AttemptResultView } from "@/components/exam/AttemptResultView";
+import { CasioDrawer } from "@/components/exam/CasioDrawer";
 import ExamHighlighter, {
   applySelectionHighlight,
   clearSavedHighlights,
@@ -153,7 +155,12 @@ export function resolveExamShortcut(
 
   const tag = (input.targetTagName ?? "").toUpperCase();
   const inputType = (input.targetInputType ?? "").toLowerCase();
-  if (input.targetIsContentEditable || tag === "TEXTAREA" || tag === "SELECT") {
+  if (
+    input.targetIsContentEditable ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    tag === "IFRAME"
+  ) {
     return null;
   }
   if (tag === "INPUT" && inputType !== "radio" && inputType !== "checkbox") {
@@ -305,6 +312,7 @@ export default function ExamRunner({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<VisibleAttemptResult | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [casioOpen, setCasioOpen] = useState(false);
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
   const [timeToast, setTimeToast] = useState<{
     level: "warn5" | "warn1";
@@ -608,6 +616,7 @@ export default function ExamRunner({
         }
         clearSavedHighlights(highlightStorageKey);
         setHighlightMode(false);
+        setCasioOpen(false);
         setSubmitModalOpen(false);
         setMobilePaletteOpen(false);
         setResult(data.result);
@@ -827,6 +836,11 @@ export default function ExamRunner({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return;
+      const activeTag =
+        typeof document !== "undefined"
+          ? (document.activeElement?.tagName ?? "").toUpperCase()
+          : "";
+      if (activeTag === "IFRAME") return;
       const target = e.target as HTMLElement | null;
       const action = resolveExamShortcut({
         key: e.key,
@@ -1302,6 +1316,21 @@ export default function ExamRunner({
 
             <button
               type="button"
+              onClick={() => setCasioOpen((prev) => !prev)}
+              aria-pressed={casioOpen}
+              title="Mở máy tính Casio fx-880BTG"
+              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
+                casioOpen
+                  ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              }`}
+            >
+              <Calculator className="h-4 w-4" />
+              <span>Casio</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => void toggleFullscreen()}
               className="hidden min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:inline-flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
@@ -1341,6 +1370,8 @@ export default function ExamRunner({
           onRemoveHighlight={handleRemoveHighlight}
           onClearAll={handleClearAllHighlights}
         />
+
+        <CasioDrawer open={casioOpen} onClose={() => setCasioOpen(false)} />
 
         {/* Auto-Submit / Submit Error Sticky Banner (outside modal) */}
         {(isAutoSubmitting || submitError) && (
