@@ -50,7 +50,6 @@ export async function GET(
       { autoScore: "desc" },
       { submittedAt: "asc" },
     ],
-    take: 250,
     select: {
       id: true,
       studentId: true,

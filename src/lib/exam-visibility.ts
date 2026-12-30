@@ -73,6 +73,8 @@ export interface VisibleQuestionResult {
   id: string;
   sectionId: string | null;
   orderIndex: number;
+  displayIndex?: number;
+  optionOrder?: string[] | null;
   type: QuestionType | string;
   promptHtml: string;
   points: number;
@@ -101,7 +103,45 @@ export interface VisibleAttemptResult {
   maxPoints: number;
   violationCount: number;
   hiddenWrongCount: number;
+  optionOrder?: Record<string, string[]>;
   questions: VisibleQuestionResult[];
+}
+
+/**
+ * Unified rule deciding whether a student/guest may view a completed score.
+ * In `AFTER_CLOSE` mode, missing/invalid `closeAt` stays hidden (`false`).
+ */
+export function canStudentViewScore(
+  exam: {
+    showScoreMode: ShowScoreModeValue | string;
+    closeAt?: Date | string | null;
+  },
+  now: Date = new Date()
+): { canViewScore: boolean; scoreHiddenReason: string | null } {
+  switch (exam.showScoreMode) {
+    case "AFTER_SUBMIT":
+      return { canViewScore: true, scoreHiddenReason: null };
+    case "AFTER_CLOSE": {
+      const closeAtDate = exam.closeAt ? new Date(exam.closeAt) : null;
+      const isClosed =
+        closeAtDate !== null &&
+        !Number.isNaN(closeAtDate.getTime()) &&
+        closeAtDate.getTime() <= now.getTime();
+      if (isClosed) {
+        return { canViewScore: true, scoreHiddenReason: null };
+      }
+      return {
+        canViewScore: false,
+        scoreHiddenReason: "Điểm sẽ được công bố sau khi đề thi kết thúc.",
+      };
+    }
+    case "NEVER":
+    default:
+      return {
+        canViewScore: false,
+        scoreHiddenReason: "Giáo viên đã ẩn điểm bài thi này.",
+      };
+  }
 }
 
 function stripOptionSecrets(options: unknown): unknown {
@@ -119,6 +159,42 @@ function stripOptionSecrets(options: unknown): unknown {
     }
     return item;
   });
+}
+
+function extractOptionOrderMap(
+  rawOptionOrder: unknown
+): Record<string, string[]> {
+  if (!rawOptionOrder || typeof rawOptionOrder !== "object" || Array.isArray(rawOptionOrder)) {
+    return {};
+  }
+  const out: Record<string, string[]> = {};
+  for (const [qId, val] of Object.entries(rawOptionOrder as Record<string, unknown>)) {
+    if (Array.isArray(val) && val.length > 0) {
+      out[qId] = val.map((k) => String(k));
+    }
+  }
+  return out;
+}
+
+function resolveQuestionOptionKeys(
+  q: VisibilityQuestionInput,
+  optionOrderMap: Record<string, string[]>
+): string[] | null {
+  if (q.type !== "MCQ") return null;
+  if (Array.isArray(optionOrderMap[q.id]) && optionOrderMap[q.id].length > 0) {
+    return optionOrderMap[q.id];
+  }
+  if (Array.isArray(q.options)) {
+    const keys = q.options
+      .map((item) =>
+        item && typeof item === "object" && "key" in item
+          ? String((item as { key: unknown }).key)
+          : ""
+      )
+      .filter(Boolean);
+    return keys.length > 0 ? keys : null;
+  }
+  return null;
 }
 
 /**
@@ -152,6 +228,7 @@ export function filterAttemptResultForViewer(
   const questions = exam.questions ?? [];
   const maxPoints =
     exam.totalPoints ?? questions.reduce((sum, q) => sum + (q.points || 0), 0);
+  const optionOrderMap = extractOptionOrderMap(attempt.optionOrder);
 
   const submittedAtStr = attempt.submittedAt
     ? attempt.submittedAt instanceof Date
@@ -180,8 +257,11 @@ export function filterAttemptResultForViewer(
       maxPoints,
       violationCount: attempt.violationCount ?? 0,
       hiddenWrongCount: 0,
-      questions: safeQs.map((q) => ({
+      optionOrder: optionOrderMap,
+      questions: safeQs.map((q, idx) => ({
         ...q,
+        displayIndex: idx + 1,
+        optionOrder: resolveQuestionOptionKeys(q, optionOrderMap),
         studentAnswer: answerMap.get(q.id)?.answerData ?? null,
         isCorrect: null,
         pointsEarned: null,
@@ -202,26 +282,8 @@ export function filterAttemptResultForViewer(
       ? attempt.autoScore + (attempt.manualScore ?? 0)
       : 0);
 
-  // 1. Score visibility
-  let canViewScore = false;
-  let scoreHiddenReason: string | null = null;
-
-  switch (exam.showScoreMode) {
-    case "AFTER_SUBMIT":
-      canViewScore = true;
-      break;
-    case "AFTER_CLOSE":
-      canViewScore = isExamClosed;
-      if (!canViewScore) {
-        scoreHiddenReason = "Điểm sẽ được công bố sau khi đề thi kết thúc.";
-      }
-      break;
-    case "NEVER":
-    default:
-      canViewScore = false;
-      scoreHiddenReason = "Giáo viên đã ẩn điểm bài thi này.";
-      break;
-  }
+  // 1. Score visibility (shared helper)
+  const { canViewScore, scoreHiddenReason } = canStudentViewScore(exam, now);
 
   // 2. Answer & explanation visibility
   let canViewAnswers = false;
@@ -277,7 +339,9 @@ export function filterAttemptResultForViewer(
   let hiddenWrongCount = 0;
   const visibleQuestions: VisibleQuestionResult[] = [];
 
-  for (const q of orderedQuestions) {
+  for (let i = 0; i < orderedQuestions.length; i++) {
+    const q = orderedQuestions[i];
+    const displayIndex = i + 1;
     const ans = answerMap.get(q.id);
     const isQuestionCorrect =
       ans?.isCorrect === true ||
@@ -300,6 +364,8 @@ export function filterAttemptResultForViewer(
       id: q.id,
       sectionId: q.sectionId ?? null,
       orderIndex: q.orderIndex,
+      displayIndex,
+      optionOrder: resolveQuestionOptionKeys(q, optionOrderMap),
       type: q.type,
       promptHtml: q.promptHtml,
       points: q.points,
@@ -334,6 +400,7 @@ export function filterAttemptResultForViewer(
     maxPoints,
     violationCount: attempt.violationCount ?? 0,
     hiddenWrongCount,
+    optionOrder: optionOrderMap,
     questions: visibleQuestions,
   };
 }

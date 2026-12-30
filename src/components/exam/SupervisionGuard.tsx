@@ -33,6 +33,7 @@ const VIOLATION_LABEL_VI: Record<string, string> = {
 };
 
 const DEDUPE_COOLDOWN_MS = 1500;
+export const DEFAULT_SUPERVISION_GRACE_MS = 3000;
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -96,6 +97,11 @@ export default function SupervisionGuard({
       setWarningBanner(null);
     }, 10_000);
   }, []);
+
+  useEffect(() => {
+    localCountRef.current = initialViolationCount;
+    setViolationCount(initialViolationCount);
+  }, [initialViolationCount]);
 
   useEffect(() => {
     return () => {
@@ -233,7 +239,7 @@ export default function SupervisionGuard({
 
     const tracker = createSupervisionTracker({
       isMobile: mobile,
-      graceMs: 3000,
+      graceMs: DEFAULT_SUPERVISION_GRACE_MS,
       strictKick: false,
       supportsFullscreen: canFs,
       onViolation: (ev: ViolationEvent) => {

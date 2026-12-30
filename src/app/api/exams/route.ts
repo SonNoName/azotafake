@@ -2,7 +2,11 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser, hashPassword } from "@/lib/auth";
-import { applyTypeScoringConfig } from "@/lib/grading";
+import {
+  applyTypeScoringConfig,
+  normalizeQuestionsShortAnswers,
+  validateExamForPublish,
+} from "@/lib/grading";
 import type { ExamScoringConfig } from "@/lib/types/exam";
 
 export async function GET() {
@@ -48,7 +52,9 @@ export async function POST(req: Request) {
     }
     const mode = b.mode === "PDF_SHEET" ? "PDF_SHEET" : "PARSED";
     const scoringConfig: ExamScoringConfig | null = b.scoringConfig ?? null;
-    let questions: any[] = Array.isArray(b.questions) ? b.questions : [];
+    let questions: any[] = normalizeQuestionsShortAnswers(
+      Array.isArray(b.questions) ? b.questions : []
+    );
     const ALLOWED_TYPES = new Set(["MCQ", "TRUE_FALSE", "SHORT_ANSWER"]);
     if (questions.some((q) => !ALLOWED_TYPES.has(q?.type))) {
       return NextResponse.json(
@@ -59,7 +65,34 @@ export async function POST(req: Request) {
     if (scoringConfig?.byType && b.applyScoring) {
       questions = applyTypeScoringConfig(questions, scoringConfig);
     }
-    const sections: any[] = Array.isArray(b.sections) ? b.sections : [];
+    const rawDuration =
+      b.durationMinutes === undefined || b.durationMinutes === null || b.durationMinutes === ""
+        ? 45
+        : Number(b.durationMinutes);
+    const trueFalseScoringMode = b.trueFalseScoringMode ?? scoringConfig?.trueFalseMode ?? "GRADUATED";
+    const isPublished = !!b.isPublished;
+    const validation = validateExamForPublish({
+      title: b.title,
+      mode,
+      sourceFileKey: b.sourceFileKey ?? null,
+      durationMinutes: rawDuration,
+      openAt: b.openAt ?? null,
+      closeAt: b.closeAt ?? null,
+      isPublished,
+      scoringConfig,
+      trueFalseScoringMode,
+      questions,
+    });
+    if (!validation.ok) {
+      return NextResponse.json(
+        { error: validation.error, details: validation.fieldErrors },
+        { status: 400 }
+      );
+    }
+
+    const shuffleQuestions = mode === "PDF_SHEET" ? false : !!b.shuffleQuestions;
+    const shuffleOptions = mode === "PDF_SHEET" ? false : !!b.shuffleOptions;
+    const sections: any[] = mode === "PDF_SHEET" ? [] : Array.isArray(b.sections) ? b.sections : [];
     const passwordHash = b.password ? await hashPassword(String(b.password)) : null;
     const slug = crypto.randomBytes(5).toString("hex");
 
@@ -67,7 +100,7 @@ export async function POST(req: Request) {
       const created = await tx.exam.create({
         data: {
           slug,
-          title: b.title,
+          title: b.title.trim(),
           description: b.description ?? null,
           teacherId: user.userId,
           folderId,
@@ -77,14 +110,14 @@ export async function POST(req: Request) {
           passwordHash,
           openAt: b.openAt ? new Date(b.openAt) : null,
           closeAt: b.closeAt ? new Date(b.closeAt) : null,
-          durationMinutes: Number(b.durationMinutes) || 45,
+          durationMinutes: Math.max(1, Math.floor(rawDuration)),
           maxAttempts:
             b.maxAttempts !== undefined && b.maxAttempts !== null && Number.isFinite(Number(b.maxAttempts))
               ? Math.max(0, Math.floor(Number(b.maxAttempts)))
               : 1,
-          shuffleQuestions: !!b.shuffleQuestions,
-          shuffleOptions: !!b.shuffleOptions,
-          trueFalseScoringMode: b.trueFalseScoringMode ?? scoringConfig?.trueFalseMode ?? "GRADUATED",
+          shuffleQuestions,
+          shuffleOptions,
+          trueFalseScoringMode,
           scoringConfig: (scoringConfig as any) ?? undefined,
           showScoreMode: b.showScoreMode ?? "AFTER_SUBMIT",
           showAnswerMode: b.showAnswerMode ?? "AFTER_SUBMIT",
@@ -94,7 +127,7 @@ export async function POST(req: Request) {
           blockCopyPaste: b.blockCopyPaste ?? true,
           requireWebcam: false,
           totalPoints: Number(b.totalPoints) || 10,
-          isPublished: !!b.isPublished,
+          isPublished,
         },
       });
       const idMap = new Map<string, string>();

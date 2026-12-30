@@ -1,10 +1,18 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Menu } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { LogoutButton } from "@/components/ui/LogoutButton";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export const dynamic = "force-dynamic";
+
+const STUDENT_TABS = [
+  { href: "/student", label: "Tổng quan" },
+  { href: "/student/history", label: "Lịch sử làm bài" },
+  { href: "/student/classes/join", label: "Tham gia lớp" },
+  { href: "/huong-dan", label: "Hướng dẫn" },
+];
 
 export default async function StudentLayout({
   children,
@@ -22,18 +30,16 @@ export default async function StudentLayout({
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-6">
-            <Link href="/student" className="text-lg font-bold text-blue-600">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
+          <div className="flex min-w-0 items-center gap-5">
+            <Link
+              href="/student"
+              className="truncate text-base font-bold text-blue-600 sm:text-lg dark:text-sky-400"
+            >
               Azuta Học sinh
             </Link>
-            <nav className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-slate-600">
-              {[
-                { href: "/student", label: "Tổng quan" },
-                { href: "/student/history", label: "Lịch sử làm bài" },
-                { href: "/student/classes/join", label: "Tham gia lớp" },
-                { href: "/huong-dan", label: "Hướng dẫn" },
-              ].map((tab) => (
+            <nav className="hidden items-center gap-1 text-sm font-medium text-slate-600 md:flex">
+              {STUDENT_TABS.map((tab) => (
                 <Link
                   key={tab.href}
                   href={tab.href}
@@ -44,12 +50,44 @@ export default async function StudentLayout({
               ))}
             </nav>
           </div>
-          <div className="flex items-center gap-3">
+
+          <div className="hidden shrink-0 items-center gap-3 md:flex">
             <ThemeToggle />
-            <span className="text-sm font-medium text-slate-700">
+            <span className="max-w-44 truncate text-sm font-medium text-slate-700">
               {user.fullName || "Học sinh"}
             </span>
             <LogoutButton />
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5 md:hidden">
+            <ThemeToggle />
+            <details className="relative">
+              <summary
+                aria-label="Mở menu điều hướng"
+                className="inline-flex min-h-[42px] min-w-[42px] cursor-pointer list-none items-center justify-center rounded-xl border border-slate-300 bg-white px-2.5 text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-slate-900/70 dark:text-slate-100 [&::-webkit-details-marker]:hidden"
+              >
+                <Menu className="h-5 w-5" />
+              </summary>
+              <div className="absolute right-0 top-full z-40 mt-2 w-60 rounded-2xl border border-slate-200/90 bg-white/95 p-2 shadow-xl backdrop-blur-xl dark:border-white/15 dark:bg-slate-900/95">
+                <p className="truncate border-b border-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 dark:border-white/10 dark:text-slate-200">
+                  {user.fullName || "Học sinh"}
+                </p>
+                <nav className="mt-1 flex flex-col gap-0.5 text-sm font-medium text-slate-700 dark:text-slate-200">
+                  {STUDENT_TABS.map((tab) => (
+                    <Link
+                      key={tab.href}
+                      href={tab.href}
+                      className="flex min-h-[40px] items-center rounded-xl px-3 py-2 hover:bg-slate-100/80 hover:text-blue-600"
+                    >
+                      {tab.label}
+                    </Link>
+                  ))}
+                </nav>
+                <div className="mt-2 border-t border-slate-100 pt-2 dark:border-white/10">
+                  <LogoutButton className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-100" />
+                </div>
+              </div>
+            </details>
           </div>
         </div>
       </header>

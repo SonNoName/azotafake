@@ -1,12 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
+function resolveSafePostAuthPath(nextParam: string | null, role: string): string {
+  const fallback = role === "TEACHER" ? "/teacher" : "/student";
+  if (!nextParam) return fallback;
+  const trimmed = nextParam.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return fallback;
+  }
+  if (trimmed.startsWith("/api/") || trimmed.startsWith("/login") || trimmed.startsWith("/register")) {
+    return fallback;
+  }
+  if (role === "STUDENT" && trimmed.startsWith("/teacher")) return fallback;
+  if (role === "TEACHER" && trimmed.startsWith("/student")) return fallback;
+  return trimmed;
+}
+
 export default function RegisterPage() {
   const router = useRouter();
+  const [nextParam, setNextParam] = useState<string | null>(null);
   const [role, setRole] = useState<"STUDENT" | "TEACHER">("STUDENT");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -15,6 +31,14 @@ export default function RegisterPage() {
   const [inviteCode, setInviteCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    try {
+      setNextParam(new URLSearchParams(window.location.search).get("next"));
+    } catch {
+      setNextParam(null);
+    }
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -38,7 +62,7 @@ export default function RegisterPage() {
         setError(data.error || "Đăng ký thất bại.");
         return;
       }
-      router.push(data.user.role === "TEACHER" ? "/teacher" : "/student");
+      router.push(resolveSafePostAuthPath(nextParam, data.user.role));
       router.refresh();
     } catch {
       setError("Không thể kết nối máy chủ.");
@@ -85,9 +109,17 @@ export default function RegisterPage() {
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Họ và tên</label>
+            <label
+              htmlFor="register-fullname"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-200"
+            >
+              Họ và tên
+            </label>
             <input
+              id="register-fullname"
+              name="fullName"
               type="text"
+              autoComplete="name"
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
@@ -97,9 +129,17 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Email</label>
+            <label
+              htmlFor="register-email"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-200"
+            >
+              Email
+            </label>
             <input
+              id="register-email"
+              name="email"
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="email@example.com"
@@ -108,11 +148,17 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+            <label
+              htmlFor="register-phone"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-200"
+            >
               Số điện thoại (tùy chọn nếu đã nhập email)
             </label>
             <input
+              id="register-phone"
+              name="phone"
               type="tel"
+              autoComplete="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="0912345678"
@@ -121,11 +167,17 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+            <label
+              htmlFor="register-password"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-200"
+            >
               Mật khẩu (tối thiểu 6 ký tự)
             </label>
             <input
+              id="register-password"
+              name="password"
               type="password"
+              autoComplete="new-password"
               required
               minLength={6}
               value={password}
@@ -136,11 +188,17 @@ export default function RegisterPage() {
 
           {role === "TEACHER" && (
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+              <label
+                htmlFor="register-invite"
+                className="block text-sm font-medium text-slate-700 dark:text-slate-200"
+              >
                 Mã mời giáo viên
               </label>
               <input
+                id="register-invite"
+                name="inviteCode"
                 type="password"
+                autoComplete="off"
                 required
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value)}
@@ -151,7 +209,10 @@ export default function RegisterPage() {
           )}
 
           {error && (
-            <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:border dark:border-red-500/30 dark:bg-red-950/50 dark:text-red-300">
+            <div
+              role="alert"
+              className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:border dark:border-red-500/30 dark:bg-red-950/50 dark:text-red-300"
+            >
               {error}
             </div>
           )}
@@ -167,7 +228,10 @@ export default function RegisterPage() {
 
         <p className="mt-6 text-center text-sm text-slate-600 dark:text-slate-300">
           Đã có tài khoản?{" "}
-          <Link href="/login" className="font-medium text-blue-600 hover:underline dark:text-sky-400">
+          <Link
+            href={nextParam ? `/login?next=${encodeURIComponent(nextParam)}` : "/login"}
+            className="font-medium text-blue-600 hover:underline dark:text-sky-400"
+          >
             Đăng nhập
           </Link>
         </p>

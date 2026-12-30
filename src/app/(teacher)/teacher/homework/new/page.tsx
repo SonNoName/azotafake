@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -23,6 +23,16 @@ interface UploadedAttachment {
   storageKey: string;
 }
 
+interface AttachmentQueueItem {
+  localId: string;
+  file: File;
+  fileName: string;
+  sizeBytes: number;
+  status: "uploading" | "success" | "error";
+  error?: string;
+  uploaded?: UploadedAttachment;
+}
+
 export default function NewHomeworkPage() {
   const router = useRouter();
   const [title, setTitle] = useState("");
@@ -33,27 +43,49 @@ export default function NewHomeworkPage() {
   const [allowLateSubmission, setAllowLateSubmission] = useState(false);
   const [requireLogin, setRequireLogin] = useState(true);
   const [maxScore, setMaxScore] = useState("10");
-  const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
+  const [uploadQueue, setUploadQueue] = useState<AttachmentQueueItem[]>([]);
 
   const [classrooms, setClassrooms] = useState<ClassroomOption[]>([]);
+  const [classesStatus, setClassesStatus] = useState<"loading" | "error" | "ready">(
+    "loading"
+  );
+  const [classesError, setClassesError] = useState("");
   const [folders, setFolders] = useState<FolderOption[]>([]);
-  const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    Promise.all([
-      fetch("/api/classes").then((r) => (r.ok ? r.json() : { classrooms: [] })),
-      fetch("/api/folders?type=HOMEWORK").then((r) =>
-        r.ok ? r.json() : { folders: [] }
-      ),
-    ])
-      .then(([clsData, fldData]) => {
-        setClassrooms(clsData.classrooms ?? []);
-        setFolders(fldData.folders ?? []);
-      })
-      .catch(() => {});
+  const loadClasses = useCallback(async () => {
+    setClassesStatus("loading");
+    setClassesError("");
+    try {
+      const r = await fetch("/api/classes", { cache: "no-store" });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setClassesStatus("error");
+        setClassesError(data.error || "Không tải được danh sách lớp học.");
+        return;
+      }
+      setClassrooms(data.classrooms ?? []);
+      setClassesStatus("ready");
+    } catch {
+      setClassesStatus("error");
+      setClassesError("Không thể kết nối để tải danh sách lớp học.");
+    }
   }, []);
+
+  useEffect(() => {
+    void loadClasses();
+    fetch("/api/folders?type=HOMEWORK")
+      .then((r) => (r.ok ? r.json() : { folders: [] }))
+      .then((fldData) => setFolders(fldData.folders ?? []))
+      .catch(() => {});
+  }, [loadClasses]);
+
+  const attachments = uploadQueue
+    .filter((item) => item.status === "success" && item.uploaded)
+    .map((item) => item.uploaded!);
+  const uploading = uploadQueue.some((item) => item.status === "uploading");
+  const failedUploads = uploadQueue.filter((item) => item.status === "error");
 
   function toggleClass(id: string) {
     setSelectedClassIds((prev) =>
@@ -61,36 +93,79 @@ export default function NewHomeworkPage() {
     );
   }
 
+  async function uploadQueueItem(localId: string, f: File) {
+    try {
+      const fd = new FormData();
+      fd.append("file", f);
+      fd.append("folder", "homework");
+      const res = await fetch("/api/files/upload", { method: "POST", body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.storageKey) {
+        throw new Error(data.error || `Lỗi tải tệp ${f.name}`);
+      }
+      const uploaded: UploadedAttachment = {
+        fileName: data.fileName || f.name,
+        mimeType: data.mimeType || f.type || "application/octet-stream",
+        sizeBytes: Number(data.sizeBytes || f.size),
+        storageKey: data.storageKey,
+      };
+      setUploadQueue((prev) =>
+        prev.map((item) =>
+          item.localId === localId
+            ? { ...item, status: "success", error: undefined, uploaded }
+            : item
+        )
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `Lỗi tải tệp ${f.name}`;
+      setUploadQueue((prev) =>
+        prev.map((item) =>
+          item.localId === localId
+            ? { ...item, status: "error", error: msg }
+            : item
+        )
+      );
+    }
+  }
+
   async function handleUploadFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
     setError("");
-    setUploading(true);
-    try {
-      const uploaded: UploadedAttachment[] = [];
-      for (const f of Array.from(fileList)) {
-        const fd = new FormData();
-        fd.append("file", f);
-        fd.append("folder", "homework");
-        const res = await fetch("/api/files/upload", { method: "POST", body: fd });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || `Lỗi tải tệp ${f.name}`);
-        uploaded.push({
-          fileName: data.fileName || f.name,
-          mimeType: data.mimeType || f.type || "application/octet-stream",
-          sizeBytes: Number(data.sizeBytes || f.size),
-          storageKey: data.storageKey,
-        });
-      }
-      setAttachments((prev) => [...prev, ...uploaded]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Lỗi tải tệp đính kèm.");
-    } finally {
-      setUploading(false);
+    const newItems: AttachmentQueueItem[] = Array.from(fileList).map((f, idx) => ({
+      localId: `hw-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      file: f,
+      fileName: f.name,
+      sizeBytes: f.size,
+      status: "uploading",
+    }));
+    setUploadQueue((prev) => [...prev, ...newItems]);
+    for (const item of newItems) {
+      await uploadQueueItem(item.localId, item.file);
     }
+  }
+
+  function retryUploadItem(localId: string) {
+    const target = uploadQueue.find((item) => item.localId === localId);
+    if (!target || target.status === "uploading") return;
+    setUploadQueue((prev) =>
+      prev.map((item) =>
+        item.localId === localId
+          ? { ...item, status: "uploading", error: undefined }
+          : item
+      )
+    );
+    void uploadQueueItem(localId, target.file);
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (uploading) return;
+    if (failedUploads.length > 0) {
+      const ok = window.confirm(
+        `Còn ${failedUploads.length} tệp tải lỗi sẽ không được đính kèm. Tiếp tục giao bài tập với ${attachments.length} tệp đã tải thành công?`
+      );
+      if (!ok) return;
+    }
     setError("");
     setSubmitting(true);
     try {
@@ -230,10 +305,30 @@ export default function NewHomeworkPage() {
           </div>
 
           <div>
-            <p className="mb-2 text-sm font-medium text-slate-700">
-              Giao cho lớp học
-            </p>
-            {classrooms.length === 0 ? (
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium text-slate-700">
+                Giao cho lớp học
+              </p>
+              <span className="text-xs text-slate-500">
+                {selectedClassIds.length > 0
+                  ? `Đã chọn ${selectedClassIds.length} lớp`
+                  : "Chỉ chia sẻ qua liên kết"}
+              </span>
+            </div>
+            {classesStatus === "loading" ? (
+              <p className="text-xs text-slate-500">Đang tải danh sách lớp...</p>
+            ) : classesStatus === "error" ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                <span>{classesError}</span>
+                <button
+                  type="button"
+                  onClick={() => void loadClasses()}
+                  className="font-semibold underline"
+                >
+                  Thử lại
+                </button>
+              </div>
+            ) : classrooms.length === 0 ? (
               <p className="text-xs text-slate-500">
                 Chưa có lớp học nào. Bạn vẫn có thể tạo bài tập và chia sẻ link trực tiếp.
               </p>
@@ -276,31 +371,58 @@ export default function NewHomeworkPage() {
                 multiple
                 className="hidden"
                 onChange={(e) => {
-                  handleUploadFiles(e.target.files);
+                  void handleUploadFiles(e.target.files);
                   e.target.value = "";
                 }}
               />
             </label>
 
-            {attachments.length > 0 && (
+            {uploadQueue.length > 0 && (
               <ul className="mt-3 space-y-2">
-                {attachments.map((att, idx) => (
+                {uploadQueue.map((item) => (
                   <li
-                    key={`${att.storageKey}-${idx}`}
-                    className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                    key={item.localId}
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm ${
+                      item.status === "error"
+                        ? "border-red-200 bg-red-50/70"
+                        : "border-slate-200"
+                    }`}
                   >
-                    <span className="truncate text-slate-800">
-                      {att.fileName} ({Math.max(1, Math.round(att.sizeBytes / 1024))} KB)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setAttachments((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                      className="text-xs text-red-600 hover:underline"
-                    >
-                      Xóa
-                    </button>
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate text-slate-800">
+                        {item.fileName} ({Math.max(1, Math.round(item.sizeBytes / 1024))} KB)
+                      </span>
+                      {item.status === "uploading" && (
+                        <span className="text-xs text-blue-600">Đang tải lên...</span>
+                      )}
+                      {item.status === "error" && (
+                        <span className="text-xs text-red-700">
+                          {item.error || "Tải tệp thất bại"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {item.status === "error" && (
+                        <button
+                          type="button"
+                          onClick={() => retryUploadItem(item.localId)}
+                          className="text-xs font-semibold text-blue-600 hover:underline"
+                        >
+                          Thử lại
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setUploadQueue((prev) =>
+                            prev.filter((q) => q.localId !== item.localId)
+                          )
+                        }
+                        className="text-xs text-red-600 hover:underline"
+                      >
+                        Xóa
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>

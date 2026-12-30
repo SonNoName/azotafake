@@ -1,3 +1,5 @@
+import { canStudentViewScore } from "@/lib/exam-visibility";
+
 export interface LeaderboardAttemptInput {
   id: string;
   studentId?: string | null;
@@ -54,10 +56,8 @@ function round2(n: number): number {
 
 function getParticipantKey(att: LeaderboardAttemptInput): string {
   if (att.studentId) return `stu:${att.studentId}`;
-  if (att.rosterEntryId) return `ros:${att.rosterEntryId}`;
   if (att.guestToken) return `gst:${att.guestToken}`;
-  const trimmedName = att.guestName?.trim().toLowerCase();
-  if (trimmedName) return `name:${trimmedName}`;
+  if (att.rosterEntryId) return `ros:${att.rosterEntryId}`;
   return `att:${att.id}`;
 }
 
@@ -77,7 +77,10 @@ function compareCandidates(a: RankedCandidate, b: RankedCandidate): number {
   if (a.durationSeconds !== b.durationSeconds) {
     return a.durationSeconds - b.durationSeconds;
   }
-  return a.submittedAtMs - b.submittedAtMs;
+  if (a.submittedAtMs !== b.submittedAtMs) {
+    return a.submittedAtMs - b.submittedAtMs;
+  }
+  return a.attempt.id.localeCompare(b.attempt.id);
 }
 
 export function buildExamLeaderboard(opts: {
@@ -99,32 +102,19 @@ export function buildExamLeaderboard(opts: {
   );
 
   if (!isOwner) {
-    if (exam.showScoreMode === "NEVER") {
+    const scoreVis = canStudentViewScore(exam, now);
+    if (!scoreVis.canViewScore) {
       return {
         visible: false,
-        hiddenReason: "Bảng xếp hạng đang được ẩn theo cài đặt của giáo viên.",
+        hiddenReason:
+          exam.showScoreMode === "AFTER_CLOSE"
+            ? "Bảng xếp hạng sẽ hiển thị sau khi đề thi kết thúc."
+            : "Bảng xếp hạng đang được ẩn theo cài đặt của giáo viên.",
         maxPoints,
         totalParticipants: 0,
         entries: [],
         currentUserEntry: null,
       };
-    }
-    if (exam.showScoreMode === "AFTER_CLOSE") {
-      const closeAtDate = exam.closeAt ? new Date(exam.closeAt) : null;
-      const isClosed =
-        closeAtDate !== null &&
-        !Number.isNaN(closeAtDate.getTime()) &&
-        closeAtDate.getTime() <= now.getTime();
-      if (!isClosed) {
-        return {
-          visible: false,
-          hiddenReason: "Bảng xếp hạng sẽ hiển thị sau khi đề thi kết thúc.",
-          maxPoints,
-          totalParticipants: 0,
-          entries: [],
-          currentUserEntry: null,
-        };
-      }
     }
   }
 

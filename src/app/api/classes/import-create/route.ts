@@ -79,28 +79,37 @@ export async function POST(req: Request) {
       classCode = generateClassCode(8);
     }
 
-    const classroom = await prisma.classroom.create({
-      data: {
-        name: resolvedName,
-        grade: formGrade || parsed.grade || null,
-        academicYear: formAcademicYear || parsed.academicYear || null,
-        classCode,
-        teacherId: user.userId,
-      },
-    });
-
-    if (parsed.rows.length > 0) {
-      await prisma.classRosterEntry.createMany({
-        data: parsed.rows.map((row, index) => ({
-          classId: classroom.id,
-          orderIndex: index + 1,
-          fullName: row.fullName,
-          phone: row.phone,
-          dateOfBirth: row.dateOfBirth,
-          note: row.note,
-        })),
+    const runCreate = async (tx: typeof prisma) => {
+      const created = await tx.classroom.create({
+        data: {
+          name: resolvedName,
+          grade: formGrade || parsed.grade || null,
+          academicYear: formAcademicYear || parsed.academicYear || null,
+          classCode,
+          teacherId: user.userId,
+        },
       });
-    }
+
+      if (parsed.rows.length > 0) {
+        await tx.classRosterEntry.createMany({
+          data: parsed.rows.map((row, index) => ({
+            classId: created.id,
+            orderIndex: index + 1,
+            fullName: row.fullName,
+            phone: row.phone,
+            dateOfBirth: row.dateOfBirth,
+            note: row.note,
+          })),
+        });
+      }
+
+      return created;
+    };
+
+    const classroom =
+      typeof prisma.$transaction === "function"
+        ? await prisma.$transaction((tx) => runCreate(tx as typeof prisma))
+        : await runCreate(prisma);
 
     return NextResponse.json(
       {

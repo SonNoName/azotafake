@@ -5,12 +5,19 @@ const { mockCookieStore, mockPrisma } = vi.hoisted(() => {
   const prismaObj = {
     exam: {
       findUnique: vi.fn(),
+      findMany: vi.fn(),
     },
     examAttempt: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
     },
     homeworkSubmission: {
+      findMany: vi.fn(),
+    },
+    classRosterEntry: {
+      findMany: vi.fn(),
+    },
+    homework: {
       findMany: vi.fn(),
     },
   };
@@ -45,9 +52,12 @@ import {
   signGuestToken,
   signSessionToken,
 } from "@/lib/auth";
+import { canStudentViewScore, filterAttemptResultForViewer } from "@/lib/exam-visibility";
 import { GET as getAttemptDetail } from "@/app/api/attempts/[id]/route";
+import { GET as getStudentDashboard } from "@/app/api/student/dashboard/route";
 import { GET as getStudentHistory } from "@/app/api/student/history/route";
 import { GET as getExamLobby } from "@/app/api/thi/[slug]/route";
+import { GET as getLeaderboard } from "@/app/api/thi/[slug]/leaderboard/route";
 
 const sampleQuestions = [
   {
@@ -654,5 +664,174 @@ describe("GET /api/thi/[slug] finishedAttempts enrichment", () => {
     expect(json.finishedAttempts[0].totalScore).toBeNull();
     expect(json.finishedAttempts[0].maxPoints).toBe(10);
     expect(json.finishedAttempts[0].scoreHiddenReason).toBeTruthy();
+  });
+});
+
+describe("Planfix 06, 08, 32 regression tests", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCookieStore.clear();
+  });
+
+  it("06: AFTER_CLOSE with closeAt=null stays hidden across canStudentViewScore, dashboard, and detail", async () => {
+    const now = new Date("2026-12-30T10:00:00Z");
+    expect(canStudentViewScore({ showScoreMode: "AFTER_CLOSE", closeAt: null }, now).canViewScore).toBe(false);
+
+    const detail = filterAttemptResultForViewer(
+      {
+        showScoreMode: "AFTER_CLOSE",
+        showAnswerMode: "AFTER_CLOSE",
+        closeAt: null,
+        totalPoints: 10,
+        questions: sampleQuestions,
+      },
+      {
+        id: "att-null-close",
+        status: "GRADED",
+        totalScore: 8,
+        submittedAt: now,
+        answers: [{ questionId: "q1", answerData: "B", isCorrect: true, pointsEarned: 4 }],
+      },
+      now
+    );
+    expect(detail.canViewScore).toBe(false);
+    expect(detail.totalScore).toBeNull();
+
+    mockCookieStore.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({ userId: "stu-1", role: "STUDENT", fullName: "HS A" })
+    );
+    mockPrisma.classRosterEntry.findMany.mockResolvedValueOnce([
+      {
+        id: "re-1",
+        classId: "cls-1",
+        fullName: "HS A",
+        classroom: { id: "cls-1", name: "12A1", grade: "12", academicYear: "2026", classCode: "ABC123", teacher: { id: "t1", fullName: "Cô Lan" } },
+      },
+    ]);
+    mockPrisma.homework.findMany.mockResolvedValueOnce([]);
+    mockPrisma.exam.findMany.mockResolvedValueOnce([
+      {
+        id: "ex-null-close",
+        slug: "de-no-close",
+        title: "Đề chưa đặt giờ đóng",
+        durationMinutes: 45,
+        totalPoints: 10,
+        openAt: null,
+        closeAt: null,
+        showScoreMode: "AFTER_CLOSE",
+        classes: [{ classroom: { id: "cls-1", name: "12A1" } }],
+        attempts: [
+          {
+            id: "att-null-close",
+            status: "GRADED",
+            attemptNumber: 1,
+            totalScore: 8,
+            startedAt: now,
+            submittedAt: now,
+          },
+        ],
+      },
+    ]);
+
+    const dashRes = await getStudentDashboard();
+    expect(dashRes.status).toBe(200);
+    const dashJson = (await dashRes.json()) as { exams: Array<{ totalScore: number | null }> };
+    expect(dashJson.exams[0].totalScore).toBeNull();
+  });
+
+  it("08: leaderboard ranks all 251 participants before slicing top 50, returning rank 251 for last participant", async () => {
+    mockCookieStore.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({ userId: "stu-251", role: "STUDENT", fullName: "Thí sinh 251" })
+    );
+
+    mockPrisma.exam.findUnique.mockResolvedValueOnce({
+      id: "ex-251",
+      isPublished: true,
+      requireLogin: false,
+      showScoreMode: "AFTER_SUBMIT",
+      closeAt: null,
+      totalPoints: 10,
+      teacherId: "tea-1",
+    });
+
+    const baseMs = new Date("2026-12-30T08:00:00Z").getTime();
+    const all251 = Array.from({ length: 251 }, (_, i) => ({
+      id: `att-${i + 1}`,
+      studentId: `stu-${i + 1}`,
+      rosterEntryId: null,
+      guestToken: null,
+      guestName: null,
+      examCode: "101",
+      attemptNumber: 1,
+      status: "GRADED",
+      startedAt: new Date(baseMs),
+      submittedAt: new Date(baseMs + (i + 10) * 1000),
+      autoScore: i === 250 ? 1 : 9 - i * 0.01,
+      totalScore: i === 250 ? 1 : Math.round((9 - i * 0.01) * 100) / 100,
+      student: { fullName: `Thí sinh ${i + 1}` },
+      rosterEntry: null,
+    }));
+
+    mockPrisma.examAttempt.findMany.mockResolvedValueOnce(all251);
+
+    const res = await getLeaderboard(new Request("http://localhost/api/thi/de-251/leaderboard"), {
+      params: Promise.resolve({ slug: "de-251" }),
+    });
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      totalParticipants: number;
+      entries: Array<{ rank: number }>;
+      currentUserEntry: { rank: number; score: number } | null;
+    };
+    expect(json.totalParticipants).toBe(251);
+    expect(json.entries).toHaveLength(50);
+    expect(json.currentUserEntry?.rank).toBe(251);
+    expect(json.currentUserEntry?.score).toBe(1);
+    expect(mockPrisma.examAttempt.findMany).toHaveBeenCalledWith(
+      expect.not.objectContaining({ take: 250 })
+    );
+  });
+
+  it("32: preserves original 1-based attempt displayIndex on VisibleQuestionResult when hideWrongAnswers is enabled", () => {
+    const questions10 = Array.from({ length: 10 }, (_, idx) => ({
+      id: `q${idx + 1}`,
+      sectionId: null,
+      orderIndex: idx,
+      type: "MCQ",
+      promptHtml: `<p>Câu gốc ${idx + 1}</p>`,
+      points: 1,
+      options: [
+        { key: "A", html: "1" },
+        { key: "B", html: "2" },
+      ],
+      correctAnswer: "B",
+      explanationHtml: null,
+    }));
+
+    const result = filterAttemptResultForViewer(
+      {
+        showScoreMode: "AFTER_SUBMIT",
+        showAnswerMode: "AFTER_SUBMIT",
+        hideWrongAnswers: true,
+        totalPoints: 10,
+        questions: questions10,
+      },
+      {
+        id: "att-hide-wrong",
+        status: "GRADED",
+        totalScore: 1,
+        submittedAt: new Date(),
+        // Reverse order in student's attempt: q10 is 1st, q5 is 6th!
+        questionOrder: ["q10", "q9", "q8", "q7", "q6", "q5", "q4", "q3", "q2", "q1"],
+        answers: [{ questionId: "q5", answerData: "B", isCorrect: true, pointsEarned: 1 }],
+      }
+    );
+
+    expect(result.hiddenWrongCount).toBe(9);
+    expect(result.questions).toHaveLength(1);
+    expect(result.questions[0].id).toBe("q5");
+    expect(result.questions[0].displayIndex).toBe(6);
   });
 });

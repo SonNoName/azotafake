@@ -39,6 +39,37 @@ export function ScoringConfigPanel<T extends Q>({
   );
   const scale = config.targetScale ?? null;
   const tfMode = config.trueFalseMode ?? "GRADUATED";
+  const tfMaxPoints = useMemo(() => {
+    const tfQs = questions.filter((q) => q.type === "TRUE_FALSE");
+    if (tfQs.length === 0) return null;
+    return Math.min(...tfQs.map((q) => Number(q.points) || 0));
+  }, [questions]);
+
+  const customStepWarning = useMemo(() => {
+    if (tfMode !== "CUSTOM") return null;
+    const steps = config.customTrueFalseSteps;
+    let prev = -Infinity;
+    for (let k = 1; k <= tfSubItemCount; k++) {
+      const raw =
+        steps?.[k] ??
+        (steps as unknown as Record<string, unknown> | undefined)?.[String(k)];
+      if (raw === undefined || raw === null || raw === "") {
+        return `Chưa nhập điểm cho mức ${k} ý đúng.`;
+      }
+      const val = Number(raw);
+      if (!Number.isFinite(val) || val < 0) {
+        return `Mức ${k} ý đúng không được âm.`;
+      }
+      if (tfMaxPoints !== null && val > tfMaxPoints + 1e-6) {
+        return `Mức ${k} ý đúng (${val}) vượt quá điểm câu Đúng/Sai (${tfMaxPoints}).`;
+      }
+      if (k > 1 && val < prev - 1e-6) {
+        return `Điểm mức ${k} ý đúng (${val}) không được nhỏ hơn mức ${k - 1} ý đúng (${prev}).`;
+      }
+      prev = val;
+    }
+    return null;
+  }, [tfMode, config.customTrueFalseSteps, tfSubItemCount, tfMaxPoints]);
 
   const setRule = (type: QuestionType, patch: Partial<{ mode: "POINTS_PER_QUESTION" | "TOTAL_FOR_TYPE"; value: number }>) => {
     const cur = config.byType?.[type] ?? { mode: "POINTS_PER_QUESTION" as const, value: 0 };
@@ -104,25 +135,40 @@ export function ScoringConfigPanel<T extends Q>({
           ))}
         </select>
         {tfMode === "CUSTOM" && (
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            {Array.from({ length: tfSubItemCount }, (_, i) => i + 1).map((k) => (
-              <label key={k} className="text-sm text-slate-700 dark:text-slate-300">
-                {k} ý đúng
-                <input
-                  type="number"
-                  min={0}
-                  step="0.05"
-                  className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                  value={config.customTrueFalseSteps?.[k] ?? 0}
-                  onChange={(e) =>
-                    onConfigChange({
-                      ...config,
-                      customTrueFalseSteps: { ...config.customTrueFalseSteps, [k]: Number(e.target.value) },
-                    })
-                  }
-                />
-              </label>
-            ))}
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+              {Array.from({ length: tfSubItemCount }, (_, i) => i + 1).map((k) => (
+                <label key={k} className="text-sm text-slate-700 dark:text-slate-300">
+                  {k} ý đúng
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.05"
+                    className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    value={config.customTrueFalseSteps?.[k] ?? ""}
+                    onChange={(e) => {
+                      const nextSteps: Record<number, number> = {
+                        ...config.customTrueFalseSteps,
+                      };
+                      if (e.target.value === "") {
+                        delete nextSteps[k];
+                      } else {
+                        nextSteps[k] = Number(e.target.value);
+                      }
+                      onConfigChange({
+                        ...config,
+                        customTrueFalseSteps: nextSteps,
+                      });
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+            {customStepWarning && (
+              <p className="rounded border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+                {customStepWarning}
+              </p>
+            )}
           </div>
         )}
       </div>

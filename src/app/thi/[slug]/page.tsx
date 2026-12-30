@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -75,12 +75,24 @@ interface FinishedAttemptItem {
 
 interface LobbyResponse {
   exam: ExamLobbyInfo;
+  serverNow?: string;
   requiresAuth: boolean;
   currentUser?: { userId: string; role: string } | null;
   classes: ClassroomItem[];
   activeAttempt: { id: string; expiresAt: string } | null;
   attemptsUsed: number;
   finishedAttempts?: FinishedAttemptItem[];
+}
+
+function formatWaitCountdown(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (days > 0) return `${days} ngày ${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+  return `${pad(hours)}:${pad(mins)}:${pad(secs)}`;
 }
 
 function getAttemptStatusMeta(status: string): { label: string; className: string } {
@@ -113,7 +125,10 @@ export default function StudentExamPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [lobby, setLobby] = useState<LobbyResponse | null>(null);
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [selectedClassId, setSelectedClassId] = useState<string>("");
   const [rosterEntryId, setRosterEntryId] = useState<string>("");
@@ -122,6 +137,9 @@ export default function StudentExamPage() {
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [runnerData, setRunnerData] = useState<RunnerStartPayload | null>(null);
+  const lobbyRef = useRef<LobbyResponse | null>(null);
+  const lastFetchAtRef = useRef(0);
+  const firedBoundaryRef = useRef<string | null>(null);
 
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewLoading, setReviewLoading] = useState(false);
@@ -131,43 +149,143 @@ export default function StudentExamPage() {
     result: VisibleAttemptResult;
   } | null>(null);
 
-  const loadLobby = useCallback(async () => {
-    if (!slug) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/thi/${slug}`, { cache: "no-store" });
-      const data = (await res.json()) as LobbyResponse & { error?: string };
-      if (!res.ok) {
-        setError(data.error || "Không thể tải thông tin đề thi.");
-        return;
+  const loadLobby = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!slug) return;
+      const silent = Boolean(opts?.silent && lobbyRef.current);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
       }
-      setLobby(data);
-      if (data.classes?.length > 0) {
-        setSelectedClassId(data.classes[0].id);
-        if (data.currentUser) {
-          for (const cls of data.classes) {
-            const bound = cls.rosterEntries.find(
-              (r) => r.studentId === data.currentUser?.userId
-            );
-            if (bound) {
-              setSelectedClassId(cls.id);
-              setRosterEntryId(bound.id);
-              break;
-            }
-          }
+      setRefreshError(null);
+      lastFetchAtRef.current = Date.now();
+      try {
+        const res = await fetch(`/api/thi/${slug}`, { cache: "no-store" });
+        const dateHeader = res.headers.get("date");
+        const data = (await res.json()) as LobbyResponse & { error?: string };
+        const parsedServerMs = data.serverNow
+          ? Date.parse(data.serverNow)
+          : dateHeader
+            ? Date.parse(dateHeader)
+            : Number.NaN;
+        if (Number.isFinite(parsedServerMs)) {
+          setServerOffsetMs(parsedServerMs - Date.now());
+          setNowMs(Date.now());
         }
+        if (!res.ok) {
+          const msg = data.error || "Không thể tải thông tin đề thi.";
+          if (silent) setRefreshError(msg);
+          else setError(msg);
+          return;
+        }
+        lobbyRef.current = data;
+        setLobby(data);
+        if (data.classes?.length > 0) {
+          setSelectedClassId((prevClassId) => {
+            const validPrev = data.classes.some((c) => c.id === prevClassId);
+            if (validPrev) return prevClassId;
+            if (data.currentUser) {
+              const boundClass = data.classes.find((cls) =>
+                cls.rosterEntries.some((r) => r.studentId === data.currentUser?.userId)
+              );
+              if (boundClass) return boundClass.id;
+            }
+            return data.classes[0].id;
+          });
+          setRosterEntryId((prevRosterId) => {
+            const stillValid = data.classes.some((cls) =>
+              cls.rosterEntries.some((r) => r.id === prevRosterId)
+            );
+            if (stillValid) return prevRosterId;
+            if (data.currentUser) {
+              for (const cls of data.classes) {
+                const bound = cls.rosterEntries.find(
+                  (r) => r.studentId === data.currentUser?.userId
+                );
+                if (bound) return bound.id;
+              }
+            }
+            return "";
+          });
+        } else {
+          setSelectedClassId("");
+          setRosterEntryId("");
+        }
+      } catch {
+        const msg = "Lỗi kết nối khi tải đề thi.";
+        if (silent) setRefreshError(msg);
+        else setError(msg);
+      } finally {
+        if (!silent) setLoading(false);
       }
-    } catch {
-      setError("Lỗi kết nối khi tải đề thi.");
-    } finally {
-      setLoading(false);
-    }
-  }, [slug]);
+    },
+    [slug]
+  );
 
   useEffect(() => {
     void loadLobby();
   }, [loadLobby]);
+
+  useEffect(() => {
+    if (!lobby || runnerData) return;
+    const hasSchedule = Boolean(lobby.exam.openAt || lobby.exam.closeAt);
+    if (!hasSchedule) return;
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [lobby, runnerData]);
+
+  useEffect(() => {
+    if (!lobby || runnerData) return;
+    const effectiveNow = nowMs + serverOffsetMs;
+    const targetIso =
+      lobby.exam.status === "NOT_OPEN"
+        ? lobby.exam.openAt
+        : lobby.exam.status === "OPEN"
+          ? lobby.exam.closeAt
+          : null;
+    if (!targetIso) return;
+    const targetMs = Date.parse(targetIso);
+    if (!Number.isFinite(targetMs)) return;
+
+    const boundaryKey = `${lobby.exam.status}:${targetIso}`;
+    const remainingMs = targetMs - effectiveNow;
+    if (remainingMs <= 0) {
+      if (firedBoundaryRef.current !== boundaryKey) {
+        firedBoundaryRef.current = boundaryKey;
+        void loadLobby({ silent: true });
+      }
+      return;
+    }
+
+    const delayMs = Math.min(remainingMs + 250, 2_147_483_000);
+    const t = window.setTimeout(() => {
+      firedBoundaryRef.current = boundaryKey;
+      void loadLobby({ silent: true });
+    }, delayMs);
+    return () => window.clearTimeout(t);
+  }, [lobby, runnerData, nowMs, serverOffsetMs, loadLobby]);
+
+  useEffect(() => {
+    if (runnerData) return;
+    const refreshIfStale = () => {
+      if (Date.now() - lastFetchAtRef.current < 1500) return;
+      void loadLobby({ silent: true });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshIfStale();
+    };
+    const onOnline = () => {
+      refreshIfStale();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [runnerData, loadLobby]);
 
   useEffect(() => {
     if (!reviewOpen) return;
@@ -267,13 +385,23 @@ export default function StudentExamPage() {
           <h1 className="text-lg font-bold text-red-700 dark:text-red-300">
             {error || "Không tìm thấy bài thi."}
           </h1>
-          <Link
-            href="/"
-            className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white/80 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15"
-          >
-            <Home className="h-4 w-4" />
-            Về trang chủ
-          </Link>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void loadLobby()}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+            >
+              <RotateCcw className="h-4 w-4" />
+              Kiểm tra lại
+            </button>
+            <Link
+              href="/"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white/80 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15"
+            >
+              <Home className="h-4 w-4" />
+              Về trang chủ
+            </Link>
+          </div>
         </div>
       </main>
     );
@@ -407,6 +535,18 @@ export default function StudentExamPage() {
         <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center px-4 py-8 sm:py-10">
           {/* Centered crisp Liquid Glass exam card */}
           <div className="w-full rounded-2xl border border-white/75 bg-white/80 p-6 shadow-md ring-1 ring-inset ring-white/60 backdrop-blur-md sm:p-8 dark:border-white/12 dark:bg-slate-900/70 dark:shadow-black/35 dark:ring-white/10">
+            {refreshError && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-400/25 dark:bg-amber-950/40 dark:text-amber-200">
+                <span>{refreshError}</span>
+                <button
+                  type="button"
+                  onClick={() => void loadLobby({ silent: true })}
+                  className="font-semibold underline"
+                >
+                  Kiểm tra lại
+                </button>
+              </div>
+            )}
             <div className="text-center">
               <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
                 <span
@@ -503,6 +643,15 @@ export default function StudentExamPage() {
                   <span>Đăng nhập để làm bài</span>
                   <ChevronRight className="h-4 w-4" />
                 </Link>
+                <p className="mt-2.5 text-xs text-blue-800">
+                  Chưa có tài khoản?{" "}
+                  <Link
+                    href={`/register?next=${encodeURIComponent(`/thi/${exam.slug}`)}`}
+                    className="font-semibold underline"
+                  >
+                    Đăng ký ngay
+                  </Link>
+                </p>
               </div>
             ) : lobby.activeAttempt ? (
               <div className="mt-6 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
@@ -617,18 +766,43 @@ export default function StudentExamPage() {
               </div>
             ) : (
               <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-sm text-slate-600">
-                <p>
-                  {exam.status !== "OPEN"
-                    ? "Bài thi hiện không trong thời gian mở."
-                    : "Bạn đã sử dụng hết số lần làm bài cho phép."}
-                </p>
-                <Link
-                  href="/"
-                  className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
-                >
-                  <Home className="h-4 w-4" />
-                  Về trang chủ
-                </Link>
+                {exam.status === "NOT_OPEN" && exam.openAt ? (
+                  <div className="space-y-1.5">
+                    <p className="font-medium text-slate-800 dark:text-slate-100">
+                      Bài thi sẽ mở lúc{" "}
+                      <strong>{new Date(exam.openAt).toLocaleString("vi-VN")}</strong>.
+                    </p>
+                    <p className="font-mono text-base font-bold text-blue-700 dark:text-sky-300">
+                      Còn {formatWaitCountdown(Date.parse(exam.openAt) - (nowMs + serverOffsetMs))}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Trang sẽ tự động cập nhật khi đến giờ mở thi.
+                    </p>
+                  </div>
+                ) : (
+                  <p>
+                    {exam.status !== "OPEN"
+                      ? "Bài thi hiện không trong thời gian mở."
+                      : "Bạn đã sử dụng hết số lần làm bài cho phép."}
+                  </p>
+                )}
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void loadLobby({ silent: true })}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    Kiểm tra lại
+                  </button>
+                  <Link
+                    href="/"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+                  >
+                    <Home className="h-4 w-4" />
+                    Về trang chủ
+                  </Link>
+                </div>
               </div>
             )}
           </div>

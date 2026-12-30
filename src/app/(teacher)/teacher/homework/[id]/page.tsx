@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import GradingCanvas, {
   type GradingSubmission,
+  type SubmissionDraft,
 } from "@/components/grading/GradingCanvas";
 import FileViewer from "@/components/viewer/FileViewer";
 
@@ -78,25 +79,43 @@ export default function TeacherHomeworkDetailPage() {
   const [summary, setSummary] = useState<SummaryCounts | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refreshError, setRefreshError] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [pendingSwitchKey, setPendingSwitchKey] = useState<string | null>(null);
+  const [switchingSave, setSwitchingSave] = useState(false);
   const [classFilter, setClassFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [copied, setCopied] = useState(false);
   const [showAttachments, setShowAttachments] = useState(false);
+  const [draftsBySubmissionId, setDraftsBySubmissionId] = useState<
+    Record<string, SubmissionDraft>
+  >({});
+  const [dirtyBySubmissionId, setDirtyBySubmissionId] = useState<
+    Record<string, boolean>
+  >({});
+  const saveActionRef = useRef<(() => Promise<boolean>) | null>(null);
+  const hasHomeworkRef = useRef(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!hasHomeworkRef.current) setLoading(true);
     setError("");
+    setRefreshError("");
     try {
       const res = await fetch(`/api/homeworks/${encodeURIComponent(id)}/submissions`, {
         cache: "no-store",
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(json.error || "Không tải được dữ liệu bài tập.");
-        return;
+        const errMsg = json.error || "Không tải được dữ liệu bài tập.";
+        if (hasHomeworkRef.current) {
+          setRefreshError(errMsg);
+        } else {
+          setError(errMsg);
+        }
+        return { ok: false, error: errMsg };
       }
+      hasHomeworkRef.current = true;
       setHomework(json.homework);
       const nextRows: SubmissionRow[] = json.rows ?? [];
       setRows(nextRows);
@@ -107,15 +126,22 @@ export default function TeacherHomeworkDetailPage() {
         }
         return nextRows.find((r) => r.submission)?.key ?? null;
       });
+      return { ok: true };
     } catch {
-      setError("Không thể kết nối máy chủ.");
+      const errMsg = "Không thể kết nối máy chủ.";
+      if (hasHomeworkRef.current) {
+        setRefreshError(errMsg);
+      } else {
+        setError(errMsg);
+      }
+      return { ok: false, error: errMsg };
     } finally {
       setLoading(false);
     }
   }, [id]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const filteredRows = useMemo(() => {
@@ -132,6 +158,69 @@ export default function TeacherHomeworkDetailPage() {
     () => rows.find((r) => r.key === selectedKey) ?? null,
     [rows, selectedKey]
   );
+
+  const selectedInFiltered = useMemo(
+    () => Boolean(selectedKey && filteredRows.some((r) => r.key === selectedKey)),
+    [filteredRows, selectedKey]
+  );
+
+  const handleDraftChange = useCallback(
+    (submissionId: string, draft: SubmissionDraft, dirty: boolean) => {
+      setDraftsBySubmissionId((prev) => ({ ...prev, [submissionId]: draft }));
+      setDirtyBySubmissionId((prev) => {
+        if (Boolean(prev[submissionId]) === dirty) return prev;
+        return { ...prev, [submissionId]: dirty };
+      });
+    },
+    []
+  );
+
+  const currentSubmissionId = selectedRow?.submission?.id ?? null;
+  const currentDirty = currentSubmissionId
+    ? Boolean(dirtyBySubmissionId[currentSubmissionId])
+    : false;
+
+  function handleSelectRow(nextKey: string) {
+    if (nextKey === selectedKey) return;
+    if (currentDirty) {
+      setPendingSwitchKey(nextKey);
+      return;
+    }
+    setPendingSwitchKey(null);
+    setSelectedKey(nextKey);
+  }
+
+  async function handleSaveAndSwitch() {
+    if (!pendingSwitchKey) return;
+    setSwitchingSave(true);
+    try {
+      const ok = saveActionRef.current ? await saveActionRef.current() : true;
+      if (ok) {
+        setSelectedKey(pendingSwitchKey);
+        setPendingSwitchKey(null);
+      }
+    } finally {
+      setSwitchingSave(false);
+    }
+  }
+
+  function handleDiscardAndSwitch() {
+    if (!pendingSwitchKey) return;
+    if (currentSubmissionId) {
+      setDraftsBySubmissionId((prev) => {
+        const next = { ...prev };
+        delete next[currentSubmissionId];
+        return next;
+      });
+      setDirtyBySubmissionId((prev) => {
+        const next = { ...prev };
+        delete next[currentSubmissionId];
+        return next;
+      });
+    }
+    setSelectedKey(pendingSwitchKey);
+    setPendingSwitchKey(null);
+  }
 
   async function copyLink() {
     if (!homework) return;
@@ -310,12 +399,15 @@ export default function TeacherHomeworkDetailPage() {
               ) : (
                 filteredRows.map((row) => {
                   const active = row.key === selectedKey;
+                  const rowDirty = row.submission
+                    ? Boolean(dirtyBySubmissionId[row.submission.id])
+                    : false;
                   return (
                     <button
                       key={row.key}
                       type="button"
                       disabled={!row.submission}
-                      onClick={() => setSelectedKey(row.key)}
+                      onClick={() => handleSelectRow(row.key)}
                       className={`flex w-full items-center justify-between gap-2 px-2.5 py-2.5 text-left text-sm transition ${
                         active
                           ? "rounded-lg bg-blue-50"
@@ -327,6 +419,11 @@ export default function TeacherHomeworkDetailPage() {
                       <div className="min-w-0">
                         <p className="truncate font-medium text-slate-900">
                           {row.orderIndex}. {row.studentName}
+                          {rowDirty && (
+                            <span className="ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                              Chưa lưu
+                            </span>
+                          )}
                         </p>
                         <p className="truncate text-xs text-slate-500">
                           {row.className ? `${row.className} · ` : ""}
@@ -356,8 +453,77 @@ export default function TeacherHomeworkDetailPage() {
           </section>
 
           <section className="rounded-xl border border-slate-200 bg-white p-4">
+            {refreshError && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <span>Không tải lại được danh sách mới nhất: {refreshError}</span>
+                <button
+                  type="button"
+                  onClick={() => void load()}
+                  className="font-semibold underline"
+                >
+                  Thử tải lại
+                </button>
+              </div>
+            )}
+
             {selectedRow?.submission ? (
               <div className="space-y-4">
+                {!selectedInFiltered && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <span>
+                      <strong>Đang chấm bài ngoài bộ lọc</strong> — học sinh này hiện đang bị ẩn bởi ô tìm kiếm hoặc bộ lọc bên trái.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch("");
+                        setClassFilter("ALL");
+                        setStatusFilter("ALL");
+                      }}
+                      className="font-semibold underline"
+                    >
+                      Xóa bộ lọc
+                    </button>
+                  </div>
+                )}
+
+                {pendingSwitchKey && (
+                  <div
+                    role="alertdialog"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
+                  >
+                    <span>
+                      Bài của <strong>{selectedRow.studentName}</strong> có thay đổi chưa lưu. Bạn muốn làm gì trước khi chuyển?
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={switchingSave}
+                        onClick={() => void handleSaveAndSwitch()}
+                        className="rounded-lg bg-blue-600 px-3 py-1.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                      >
+                        {switchingSave ? "Đang lưu..." : "Lưu và chuyển"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={switchingSave}
+                        onClick={handleDiscardAndSwitch}
+                        className="rounded-lg border border-red-300 bg-white px-3 py-1.5 font-semibold text-red-700 hover:bg-red-50"
+                      >
+                        Bỏ thay đổi
+                      </button>
+                      <button
+                        type="button"
+                        disabled={switchingSave}
+                        onClick={() => setPendingSwitchKey(null)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        Ở lại
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
                   <div>
                     <h2 className="text-base font-bold text-slate-900">
@@ -374,7 +540,11 @@ export default function TeacherHomeworkDetailPage() {
                   key={selectedRow.submission.id}
                   submission={selectedRow.submission}
                   maxScore={homework.maxScore}
+                  studentLabel={`${selectedRow.studentName}${selectedRow.className ? ` · ${selectedRow.className}` : ""}`}
+                  initialDraft={draftsBySubmissionId[selectedRow.submission.id]}
+                  onDraftChange={handleDraftChange}
                   onSaved={load}
+                  saveActionRef={saveActionRef}
                 />
               </div>
             ) : (

@@ -1,10 +1,42 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { mockGetSessionUser, mockPrisma } = vi.hoisted(() => {
+  const prismaObj: Record<string, any> = {
+    examAttempt: {
+      findUnique: vi.fn(),
+      update: vi.fn(),
+    },
+    examAnswer: {
+      upsert: vi.fn(),
+      findMany: vi.fn(),
+    },
+    $transaction: vi.fn(),
+  };
+  prismaObj.$transaction.mockImplementation(async (arg: any) =>
+    typeof arg === "function" ? arg(prismaObj) : Promise.all(arg)
+  );
+  return {
+    mockGetSessionUser: vi.fn(),
+    mockPrisma: prismaObj,
+  };
+});
+
+vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
+vi.mock("@/lib/auth", () => ({
+  getSessionUser: mockGetSessionUser,
+  hashPassword: vi.fn(async (s: string) => `hashed:${s}`),
+}));
+
+import { POST as gradeAttemptRoute } from "@/app/api/attempts/[id]/grade/route";
 import {
   applyTypeScoringConfig,
+  computeScaledScore,
   generateBulkQuestions,
   gradeAttemptAnswers,
   hasInvalidDecimalComma,
   normalizeShortAnswer,
+  parseShortAnswerVariants,
+  validateExamForPublish,
 } from "@/lib/grading";
 import { buildAttemptOrder } from "@/lib/exam-shuffle";
 import type { ExamScoringConfig } from "@/lib/types/exam";
@@ -217,5 +249,264 @@ describe("buildAttemptOrder", () => {
       expect(order.optionOrder["f1"].slice(0, 3).sort()).toEqual(["A", "B", "C"]);
       expect(order.examCode).toMatch(/^\d{3}$/);
     }
+  });
+
+  it("item 12: keeps canonical question and option order when PDF_SHEET disables shuffle", () => {
+    const questions = [
+      {
+        id: "q1",
+        sectionId: null,
+        orderIndex: 0,
+        type: "MCQ" as const,
+        options: [
+          { key: "A", html: "A", locked: false },
+          { key: "B", html: "B", locked: false },
+          { key: "C", html: "C", locked: false },
+          { key: "D", html: "D", locked: false },
+        ],
+      },
+      { id: "q2", sectionId: null, orderIndex: 1, type: "MCQ" as const },
+      { id: "q3", sectionId: null, orderIndex: 2, type: "SHORT_ANSWER" as const },
+    ];
+
+    for (let i = 0; i < 5; i++) {
+      const order = buildAttemptOrder([], questions, false, false, `pdf-seed-${i}`);
+      expect(order.questionOrder).toEqual(["q1", "q2", "q3"]);
+      expect(order.optionOrder["q1"]).toEqual(["A", "B", "C", "D"]);
+    }
+  });
+});
+
+describe("planfix regressions (items 04 and 24)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("item 04: clamps TRUE_FALSE CUSTOM step scores to question maxPoints", () => {
+    const res = gradeAttemptAnswers(
+      [
+        {
+          id: "tf-clamp",
+          type: "TRUE_FALSE",
+          points: 1.0,
+          correctAnswer: { a: true, b: false, c: true, d: false },
+        },
+      ],
+      new Map([["tf-clamp", { a: true, b: false, c: true, d: false }]]),
+      {
+        trueFalseMode: "CUSTOM",
+        scoringConfig: {
+          customTrueFalseSteps: { 1: 0.25, 2: 0.5, 3: 0.75, 4: 1.5 },
+        },
+      }
+    );
+
+    expect(res.autoScore).toBe(1.0);
+    expect(res.questionResults[0].pointsEarned).toBe(1.0);
+  });
+
+  it("item 04: validates publish requirements while allowing incomplete drafts", () => {
+    const draftOk = validateExamForPublish({
+      title: "Đề nháp",
+      mode: "PARSED",
+      durationMinutes: 45,
+      isPublished: false,
+      questions: [],
+    });
+    expect(draftOk.ok).toBe(true);
+
+    expect(
+      validateExamForPublish({
+        title: "Đề rỗng",
+        durationMinutes: 45,
+        isPublished: true,
+        questions: [],
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateExamForPublish({
+        title: "Sai thời lượng",
+        durationMinutes: 0,
+        isPublished: true,
+        questions: [
+          {
+            type: "MCQ",
+            points: 1,
+            options: [{ key: "A" }, { key: "B" }],
+            correctAnswer: "A",
+          },
+        ],
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateExamForPublish({
+        title: "Đóng trước mở",
+        durationMinutes: 45,
+        openAt: "2026-12-30T10:00:00.000Z",
+        closeAt: "2026-12-30T09:00:00.000Z",
+        isPublished: true,
+        questions: [
+          {
+            type: "MCQ",
+            points: 1,
+            options: [{ key: "A" }, { key: "B" }],
+            correctAnswer: "A",
+          },
+        ],
+      }).ok
+    ).toBe(false);
+
+    const missingMcqAns = validateExamForPublish({
+      title: "Thiếu đáp án câu 1",
+      durationMinutes: 45,
+      isPublished: true,
+      questions: [
+        {
+          type: "MCQ",
+          points: 1,
+          options: [{ key: "A" }, { key: "B" }, { key: "C" }],
+          correctAnswer: "",
+        },
+      ],
+    });
+    expect(missingMcqAns.ok).toBe(false);
+    expect(missingMcqAns.error).toContain("Câu 1");
+
+    const invalidCustomTf = validateExamForPublish({
+      title: "Custom TF sai",
+      durationMinutes: 45,
+      isPublished: true,
+      trueFalseScoringMode: "CUSTOM",
+      scoringConfig: {
+        trueFalseMode: "CUSTOM",
+        customTrueFalseSteps: { 1: 0.4, 2: 0.2, 3: 0.8, 4: 1.5 },
+      },
+      questions: [
+        {
+          type: "TRUE_FALSE",
+          points: 1,
+          options: [
+            { key: "a", html: "", isTrue: true },
+            { key: "b", html: "", isTrue: false },
+            { key: "c", html: "", isTrue: true },
+            { key: "d", html: "", isTrue: false },
+          ],
+          correctAnswer: { a: true, b: false, c: true, d: false },
+        },
+      ],
+    });
+    expect(invalidCustomTf.ok).toBe(false);
+    expect(invalidCustomTf.error).toContain("Câu 1");
+  });
+
+  it("item 04: avoids double-scaling in /api/attempts/[id]/grade and rejects manual override of auto-graded questions", async () => {
+    expect(computeScaledScore(20, 20, 10)).toBe(10);
+    expect(computeScaledScore(16, 20, 10)).toBe(8);
+
+    mockGetSessionUser.mockResolvedValue({ userId: "t1", role: "TEACHER" });
+
+    // Stored attempt.autoScore was previously scaled (8 instead of raw 16), while ExamAnswer.pointsEarned is raw (16)
+    const examQuestions = [
+      { id: "q_essay", type: "ESSAY", points: 4 },
+      { id: "q_mcq", type: "MCQ", points: 16 },
+    ];
+    let savedEssayPoints = 0;
+
+    mockPrisma.examAttempt.findUnique.mockResolvedValue({
+      id: "att1",
+      status: "SUBMITTED",
+      autoScore: 8,
+      exam: {
+        teacherId: "t1",
+        scoringConfig: { targetScale: 10 },
+        questions: examQuestions,
+      },
+      answers: [
+        { questionId: "q_mcq", pointsEarned: 16 },
+        { questionId: "q_essay", pointsEarned: null },
+      ],
+    });
+    mockPrisma.examAnswer.upsert.mockImplementation(async ({ create }: any) => {
+      savedEssayPoints = create.pointsEarned;
+      return { questionId: create.questionId, pointsEarned: savedEssayPoints };
+    });
+    mockPrisma.examAnswer.findMany.mockImplementation(async () => [
+      { questionId: "q_mcq", pointsEarned: 16 },
+      { questionId: "q_essay", pointsEarned: savedEssayPoints },
+    ]);
+    mockPrisma.examAttempt.update.mockImplementation(async ({ data }: any) => ({
+      id: "att1",
+      status: data.status,
+      autoScore: data.autoScore,
+      manualScore: data.manualScore,
+      totalScore: data.totalScore,
+      answers: [],
+    }));
+
+    // Grade essay 4/4 -> total raw = 16 + 4 = 20 -> scaled once to 10/10 (not 4/10)
+    const res1 = await gradeAttemptRoute(
+      new Request("http://localhost/api/attempts/att1/grade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ questionId: "q_essay", pointsEarned: 4 }),
+      }),
+      { params: Promise.resolve({ id: "att1" }) }
+    );
+    expect(res1.status).toBe(200);
+    const body1 = await res1.json();
+    expect(body1.attempt.totalScore).toBe(10);
+    expect(body1.attempt.autoScore).toBe(16);
+    expect(body1.attempt.manualScore).toBe(4);
+
+    // Re-grading same value keeps 10/10
+    const res2 = await gradeAttemptRoute(
+      new Request("http://localhost/api/attempts/att1/grade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ questionId: "q_essay", pointsEarned: 4 }),
+      }),
+      { params: Promise.resolve({ id: "att1" }) }
+    );
+    expect(res2.status).toBe(200);
+    const body2 = await res2.json();
+    expect(body2.attempt.totalScore).toBe(10);
+
+    // Reject manual override on MCQ with 400
+    const badRes = await gradeAttemptRoute(
+      new Request("http://localhost/api/attempts/att1/grade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ questionId: "q_mcq", pointsEarned: 16 }),
+      }),
+      { params: Promise.resolve({ id: "att1" }) }
+    );
+    expect(badRes.status).toBe(400);
+  });
+
+  it("item 24: parses pipe-delimited short-answer variants cleanly and grades both variants 1/1", () => {
+    expect(parseShortAnswerVariants("-1.25 | -5/4")).toEqual(["-1.25", "-5/4"]);
+    expect(parseShortAnswerVariants("  -1.25  | |  -5/4  | ")).toEqual([
+      "-1.25",
+      "-5/4",
+    ]);
+
+    const question = {
+      id: "sa-pipe",
+      type: "SHORT_ANSWER" as const,
+      points: 1,
+      correctAnswer: parseShortAnswerVariants("-1.25 | -5/4"),
+    };
+
+    expect(
+      gradeAttemptAnswers([question], new Map([["sa-pipe", "-1.25"]])).autoScore
+    ).toBe(1);
+    expect(
+      gradeAttemptAnswers([question], new Map([["sa-pipe", "-5/4"]])).autoScore
+    ).toBe(1);
+    expect(
+      gradeAttemptAnswers([question], new Map([["sa-pipe", "-1.25-5/4"]])).autoScore
+    ).toBe(0);
   });
 });

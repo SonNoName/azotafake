@@ -461,6 +461,8 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
       examCode: "101",
       attemptNumber: 1,
       status: "IN_PROGRESS",
+      startedAt: new Date(),
+      expiresAt: new Date(Date.now() + 600_000),
       submittedAt: null,
       autoScore: null,
       manualScore: null,
@@ -908,7 +910,7 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
     expect(runnerSrc).toContain("Toàn màn hình");
     expect(runnerSrc).toContain("Đánh dấu");
     expect(runnerSrc).toContain("exam-highlightable");
-    expect(runnerSrc).toContain("if (highlightMode)");
+    expect(runnerSrc).toContain("if (highlightMode || isTimeUp");
     expect(runnerSrc).toContain("Phím tắt: A–D chọn · ←/→ chuyển câu");
   });
 
@@ -1123,5 +1125,139 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
     expect(runnerSrc).toContain("Mở máy tính Casio fx-880BTG");
     expect(runnerSrc).toContain("<CasioDrawer");
     expect(runnerSrc).toContain('activeTag === "IFRAME"');
+  });
+
+  it("enforces dirty-only F5 draft merge, safe storage, partial TRUE_FALSE progress, PDF_SHEET no-shuffle, viewport shortcut guard, and timeout lock", async () => {
+    const {
+      mergeRestoredAttemptDraft,
+      safeStorageGet,
+      safeStorageSet,
+      safeStorageRemove,
+      getTrueFalseProgress,
+      getQuestionStatus,
+      getOrderedMcqOptions,
+      isRectVisibleBelowHeader,
+      resolveExamShortcut,
+    } = await import("@/components/exam/ExamRunner");
+    const { DEFAULT_SUPERVISION_GRACE_MS } = await import(
+      "@/components/exam/SupervisionGuard"
+    );
+
+    expect(DEFAULT_SUPERVISION_GRACE_MS).toBe(3000);
+
+    // 03: Dirty-only F5 merge keeps newer server answer on q1 while applying unsynced q2
+    const merged = mergeRestoredAttemptDraft(
+      { q1: "B", q2: "A" },
+      ["q1"],
+      {
+        answers: { q1: "A", q2: "C" },
+        dirtyQuestionIds: ["q2"],
+        flaggedQuestionIds: ["q2"],
+        flagsDirty: false,
+      }
+    );
+    expect(merged.answers).toEqual({ q1: "B", q2: "C" });
+    expect(merged.flaggedQuestionIds).toEqual(["q1"]);
+    expect(merged.dirtyQuestionIds).toEqual(["q2"]);
+
+    // 28: Throwing Storage (SecurityError / QuotaExceededError) never crashes
+    const throwingStorage = {
+      getItem: () => {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+      setItem: () => {
+        throw new DOMException("Quota exceeded", "QuotaExceededError");
+      },
+      removeItem: () => {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    };
+    expect(safeStorageGet("k", throwingStorage)).toEqual({ ok: false, value: null });
+    expect(safeStorageSet("k", "v", throwingStorage)).toBe(false);
+    expect(safeStorageRemove("k", throwingStorage)).toBe(false);
+
+    // 16: Partial TRUE_FALSE progress counts both true and false across actual sub-items
+    const tfQuestion = {
+      id: "tf1",
+      sectionId: null,
+      orderIndex: 0,
+      type: "TRUE_FALSE",
+      promptHtml: "Đúng/Sai",
+      points: 1,
+      options: [
+        { key: "a", html: "Ý a" },
+        { key: "b", html: "Ý b" },
+        { key: "c", html: "Ý c" },
+        { key: "d", html: "Ý d" },
+      ],
+    };
+    expect(getTrueFalseProgress(tfQuestion, {})).toEqual({
+      answeredCount: 0,
+      totalCount: 4,
+      missingKeys: ["a", "b", "c", "d"],
+      status: "unanswered",
+    });
+    expect(getTrueFalseProgress(tfQuestion, { a: false })).toEqual({
+      answeredCount: 1,
+      totalCount: 4,
+      missingKeys: ["b", "c", "d"],
+      status: "partial",
+    });
+    expect(getQuestionStatus(tfQuestion, { a: true, b: false })).toBe("partial");
+    expect(
+      getQuestionStatus(tfQuestion, { a: true, b: false, c: true, d: false })
+    ).toBe("complete");
+
+    // 12: PDF_SHEET never remaps/shuffles option order
+    const mcqQuestion = {
+      id: "m1",
+      sectionId: null,
+      orderIndex: 0,
+      type: "MCQ",
+      promptHtml: "PDF Q1",
+      points: 1,
+      options: [
+        { key: "A", html: "A" },
+        { key: "B", html: "B" },
+        { key: "C", html: "C" },
+        { key: "D", html: "D" },
+      ],
+    };
+    expect(
+      getOrderedMcqOptions(mcqQuestion, { m1: ["D", "C", "B", "A"] }, "PDF_SHEET").map(
+        (o) => o.key
+      )
+    ).toEqual(["A", "B", "C", "D"]);
+    expect(
+      resolveExamShortcut({
+        key: "A",
+        highlightMode: false,
+        submitModalOpen: false,
+        isSubmitted: false,
+        questions: [mcqQuestion],
+        activeQuestionId: "m1",
+        optionOrder: { m1: ["D", "C", "B", "A"] },
+        examMode: "PDF_SHEET",
+      })
+    ).toEqual({ type: "select_option", questionId: "m1", optionKey: "A" });
+
+    // 27: Viewport visibility check below sticky header
+    expect(isRectVisibleBelowHeader({ top: 10, bottom: 80 }, 96, 800)).toBe(false);
+    expect(isRectVisibleBelowHeader({ top: 820, bottom: 950 }, 96, 800)).toBe(false);
+    expect(isRectVisibleBelowHeader({ top: 120, bottom: 320 }, 96, 800)).toBe(true);
+
+    // 02, 10, 15, 28 UI contracts
+    const runnerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/ExamRunner.tsx"),
+      "utf8"
+    );
+    expect(runnerSrc).toContain("initialViolationCount={initialData.violationCount ?? 0}");
+    expect(runnerSrc).toContain("Đã đồng bộ");
+    expect(runnerSrc).toContain("Chỉ lưu trên máy");
+    expect(runnerSrc).toContain("Chưa lưu được");
+    expect(runnerSrc).toContain("scrollMarginTop");
+    expect(runnerSrc).toContain("Công cụ");
+    expect(runnerSrc).toContain("ignoredLateEdits");
+    expect(runnerSrc).toContain("còn thiếu ý");
   });
 });

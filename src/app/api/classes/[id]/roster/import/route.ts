@@ -1,11 +1,59 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
-import { parseRosterWorkbook } from "@/lib/parsers/roster-xlsx";
+import { parseRosterWorkbook, type RosterRowInput } from "@/lib/parsers/roster-xlsx";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
+
+interface CachedImportResult {
+  importedCount: number;
+  skippedDuplicateCount: number;
+  preview: RosterRowInput[];
+  createdAtMs: number;
+}
+
+const recentIdempotentImports = new Map<string, CachedImportResult>();
+
+function normName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function classifyRosterRows(
+  rows: RosterRowInput[],
+  existing: Array<{ fullName: string; phone: string | null; dateOfBirth: string | null }>
+) {
+  const existingKeys = new Set<string>();
+  const existingNames = new Set<string>();
+  for (const e of existing) {
+    const n = normName(e.fullName);
+    existingNames.add(n);
+    existingKeys.add(`${n}|${e.phone ?? ""}|${e.dateOfBirth ?? ""}`);
+  }
+
+  const seenInBatch = new Set<string>();
+  const newRows: RosterRowInput[] = [];
+  const suspectedDuplicates: RosterRowInput[] = [];
+  const exactDuplicates: RosterRowInput[] = [];
+
+  for (const row of rows) {
+    const n = normName(row.fullName);
+    const exactKey = `${n}|${row.phone ?? ""}|${row.dateOfBirth ?? ""}`;
+    if (existingKeys.has(exactKey) || seenInBatch.has(exactKey)) {
+      exactDuplicates.push(row);
+      continue;
+    }
+    seenInBatch.add(exactKey);
+    if (existingNames.has(n)) {
+      suspectedDuplicates.push(row);
+    } else {
+      newRows.push(row);
+    }
+  }
+
+  return { newRows, suspectedDuplicates, exactDuplicates };
+}
 
 export async function POST(req: Request, context: RouteContext) {
   try {
@@ -29,8 +77,12 @@ export async function POST(req: Request, context: RouteContext) {
       return NextResponse.json({ error: "Bạn không sở hữu lớp học này." }, { status: 403 });
     }
 
+    const url = new URL(req.url);
     const contentType = req.headers.get("content-type") || "";
     let buffer: Buffer;
+    let isPreview = url.searchParams.get("preview") === "1" || url.searchParams.get("preview") === "true";
+    let confirmDuplicates = true;
+    let idempotencyKey = req.headers.get("x-idempotency-key")?.trim() || "";
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
@@ -41,12 +93,40 @@ export async function POST(req: Request, context: RouteContext) {
           { status: 400 }
         );
       }
+      const previewField = formData.get("preview");
+      if (previewField === "true" || previewField === "1") {
+        isPreview = true;
+      }
+      const confirmField = formData.get("confirmDuplicates");
+      if (confirmField === "false" || confirmField === "0") {
+        confirmDuplicates = false;
+      }
+      const keyField = formData.get("idempotencyKey");
+      if (typeof keyField === "string" && keyField.trim()) {
+        idempotencyKey = keyField.trim().slice(0, 128);
+      }
       buffer = Buffer.from(await (file as Blob).arrayBuffer());
     } else {
       buffer = Buffer.from(await req.arrayBuffer());
     }
 
-    let rows;
+    if (!isPreview && idempotencyKey) {
+      const cacheKey = `${classId}:${idempotencyKey}`;
+      const cached = recentIdempotentImports.get(cacheKey);
+      if (cached && Date.now() - cached.createdAtMs < 5 * 60_000) {
+        return NextResponse.json(
+          {
+            importedCount: cached.importedCount,
+            skippedDuplicateCount: cached.skippedDuplicateCount,
+            preview: cached.preview,
+            deduplicatedRequest: true,
+          },
+          { status: 200 }
+        );
+      }
+    }
+
+    let rows: RosterRowInput[];
     try {
       rows = parseRosterWorkbook(buffer);
     } catch (parseErr) {
@@ -62,27 +142,90 @@ export async function POST(req: Request, context: RouteContext) {
       );
     }
 
-    const lastEntry = await prisma.classRosterEntry.findFirst({
-      where: { classId },
-      orderBy: { orderIndex: "desc" },
-    });
-    const baseOrder = lastEntry?.orderIndex ?? 0;
+    const existingEntries =
+      typeof prisma.classRosterEntry.findMany === "function"
+        ? await prisma.classRosterEntry.findMany({
+            where: { classId },
+            select: { fullName: true, phone: true, dateOfBirth: true },
+          })
+        : [];
 
-    await prisma.classRosterEntry.createMany({
-      data: rows.map((row, index) => ({
-        classId,
-        orderIndex: baseOrder + index + 1,
-        fullName: row.fullName,
-        phone: row.phone,
-        dateOfBirth: row.dateOfBirth,
-        note: row.note,
-      })),
-    });
+    const { newRows, suspectedDuplicates, exactDuplicates } = classifyRosterRows(
+      rows,
+      existingEntries
+    );
+
+    if (isPreview) {
+      return NextResponse.json({
+        preview: true,
+        counts: {
+          total: rows.length,
+          newCount: newRows.length,
+          suspectedDuplicateCount: suspectedDuplicates.length,
+          skippedCount: exactDuplicates.length,
+        },
+        newRows,
+        suspectedDuplicates,
+        skippedRows: exactDuplicates,
+      });
+    }
+
+    const rowsToInsert = confirmDuplicates
+      ? [...newRows, ...suspectedDuplicates]
+      : newRows;
+
+    const runImport = async (tx: typeof prisma) => {
+      const rawClient = tx as unknown as {
+        $executeRaw?: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
+      };
+      if (typeof rawClient?.$executeRaw === "function") {
+        await rawClient.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`roster_import:${classId}`}))`;
+      }
+
+      const lastEntry = await tx.classRosterEntry.findFirst({
+        where: { classId },
+        orderBy: { orderIndex: "desc" },
+      });
+      const baseOrder = lastEntry?.orderIndex ?? 0;
+
+      if (rowsToInsert.length > 0) {
+        await tx.classRosterEntry.createMany({
+          data: rowsToInsert.map((row, index) => ({
+            classId,
+            orderIndex: baseOrder + index + 1,
+            fullName: row.fullName,
+            phone: row.phone,
+            dateOfBirth: row.dateOfBirth,
+            note: row.note,
+          })),
+        });
+      }
+      return rowsToInsert.length;
+    };
+
+    const importedCount =
+      typeof prisma.$transaction === "function"
+        ? await prisma.$transaction((tx) => runImport(tx as typeof prisma))
+        : await runImport(prisma);
+
+    if (idempotencyKey) {
+      if (recentIdempotentImports.size > 200) {
+        const oldestKey = recentIdempotentImports.keys().next().value;
+        if (oldestKey) recentIdempotentImports.delete(oldestKey);
+      }
+      recentIdempotentImports.set(`${classId}:${idempotencyKey}`, {
+        importedCount,
+        skippedDuplicateCount: exactDuplicates.length,
+        preview: rowsToInsert,
+        createdAtMs: Date.now(),
+      });
+    }
 
     return NextResponse.json(
       {
-        importedCount: rows.length,
-        preview: rows,
+        importedCount,
+        skippedDuplicateCount: exactDuplicates.length,
+        preview: rowsToInsert,
       },
       { status: 201 }
     );

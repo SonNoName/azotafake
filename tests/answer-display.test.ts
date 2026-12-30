@@ -412,4 +412,52 @@ describe("AttemptResultView", () => {
     ]);
     expect(partitioned.wrong.map((item) => item.index)).toEqual([1, 2]);
   });
+
+  it("displays shuffled MCQ student choice letter via optionOrder (#17) and preserves displayIndex when wrong answers are hidden (#32)", () => {
+    const shuffledHtml = renderToStaticMarkup(
+      React.createElement(AnswerResultDisplay, {
+        type: "MCQ",
+        options: [
+          { key: "A", html: "Nội dung gốc A" },
+          { key: "B", html: "Nội dung gốc B" },
+          { key: "C", html: "Nội dung gốc C" },
+          { key: "D", html: "Nội dung gốc D" },
+        ],
+        optionOrder: ["D", "C", "B", "A"],
+        studentAnswer: "D",
+        correctAnswer: "A",
+        showCorrectAnswer: true,
+      })
+    );
+
+    // Student selected option positioned first (label A, original key D); correct option A is positioned 4th (label D)
+    expect(shuffledHtml).toContain(">A<");
+    expect(shuffledHtml).toContain("Nội dung gốc D");
+    expect(shuffledHtml).toContain(">D<");
+    expect(shuffledHtml).toContain("Nội dung gốc A");
+
+    const filteredResult = {
+      ...baseResult,
+      hiddenWrongCount: 9,
+      questions: [
+        {
+          ...baseResult.questions[0],
+          id: "q6",
+          orderIndex: 5,
+          displayIndex: 6,
+          promptHtml: "<p>Đây là nội dung câu 6</p>",
+        },
+      ],
+    } as VisibleAttemptResult;
+
+    const resultHtml = renderToStaticMarkup(
+      React.createElement(AttemptResultView, {
+        result: filteredResult,
+        examTitle: "Đề 10 câu",
+      })
+    );
+
+    expect(resultHtml).toContain("Câu 6");
+    expect(resultHtml).not.toContain("Câu 1<");
+  });
 });

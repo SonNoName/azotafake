@@ -249,7 +249,13 @@ export function AttemptResultView({
                 : "Chưa có câu trả lời đúng."}
             </div>
           ) : (
-            filteredQuestions.map(({ question: q, index: idx }) => (
+            filteredQuestions.map(({ question: q, index: idx }) => {
+              const extendedQ = q as VisibleQuestionResult & {
+                displayIndex?: number;
+                optionOrder?: string[];
+              };
+              const questionNumber = extendedQ.displayIndex ?? idx + 1;
+              return (
               <div
                 key={q.id}
                 className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900"
@@ -257,7 +263,7 @@ export function AttemptResultView({
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      Câu {idx + 1}
+                      Câu {questionNumber}
                     </span>
                     <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                       {QUESTION_TYPE_LABEL[q.type] ?? q.type}
@@ -296,6 +302,7 @@ export function AttemptResultView({
                 <AnswerResultDisplay
                   type={q.type}
                   options={q.options}
+                  optionOrder={extendedQ.optionOrder}
                   studentAnswer={q.studentAnswer}
                   correctAnswer={q.correctAnswer}
                   showCorrectAnswer={result.canViewAnswers}
@@ -322,7 +329,8 @@ export function AttemptResultView({
                   </div>
                 )}
               </div>
-            ))
+              );
+            })
           )}
         </div>
       )}

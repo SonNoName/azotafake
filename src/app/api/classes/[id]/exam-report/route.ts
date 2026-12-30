@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { finalizeExpiredAttempts } from "@/lib/attempt-finalize";
 import {
   buildClassExamReportData,
   buildClassExamReportWorkbook,
@@ -90,6 +91,10 @@ export async function GET(req: Request, context: RouteContext) {
     });
 
     const examIds = exams.map((e) => e.id);
+    if (examIds.length > 0 && attemptStudentFilters.length > 0) {
+      await finalizeExpiredAttempts({ examId: { in: examIds } });
+    }
+
     const attempts =
       examIds.length > 0 && attemptStudentFilters.length > 0
         ? await prisma.examAttempt.findMany({

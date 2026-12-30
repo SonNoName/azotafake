@@ -13,12 +13,47 @@ import type { QuestionType } from "@/lib/types/exam";
 export interface AnswerResultDisplayProps {
   type: QuestionType | string;
   options?: unknown;
+  optionOrder?: string[];
   studentAnswer: unknown;
   correctAnswer?: unknown;
   /** Whether to show expected/correct answer comparison (default true when correctAnswer is defined). */
   showCorrectAnswer?: boolean;
   /** Slightly denser spacing for side-drawer views. */
   compact?: boolean;
+}
+
+/** Maps canonical option keys (e.g. "D") to the student's displayed letter ("A") when shuffled. */
+export function buildMcqDisplayLabelMap(
+  options: Array<{ key: string }>,
+  optionOrder?: string[]
+): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!Array.isArray(optionOrder) || optionOrder.length === 0) {
+    return map;
+  }
+
+  const orderedKeys: string[] = [];
+  const seen = new Set<string>();
+  for (const rawKey of optionOrder) {
+    if (typeof rawKey !== "string") continue;
+    const norm = rawKey.trim().toUpperCase();
+    if (norm && !seen.has(norm)) {
+      seen.add(norm);
+      orderedKeys.push(norm);
+    }
+  }
+  for (const opt of options) {
+    const norm = opt.key.trim().toUpperCase();
+    if (norm && !seen.has(norm)) {
+      seen.add(norm);
+      orderedKeys.push(norm);
+    }
+  }
+
+  orderedKeys.forEach((key, idx) => {
+    map.set(key, String.fromCharCode(65 + idx));
+  });
+  return map;
 }
 
 interface OptionLike {
@@ -212,6 +247,7 @@ function ShortAnswerLatex({ text }: { text: string }) {
 export function AnswerResultDisplay({
   type,
   options,
+  optionOrder,
   studentAnswer,
   correctAnswer,
   showCorrectAnswer,
@@ -225,8 +261,11 @@ export function AnswerResultDisplay({
     const optionMap = new Map(
       parsedOptions.map((o) => [o.key.toUpperCase(), o.html])
     );
+    const labelMap = buildMcqDisplayLabelMap(parsedOptions, optionOrder);
     const chosenKey = extractMcqKey(studentAnswer);
     const expectedKey = canShowExpected ? extractMcqKey(correctAnswer) : "";
+    const chosenLabel = chosenKey ? labelMap.get(chosenKey) ?? chosenKey : "";
+    const expectedLabel = expectedKey ? labelMap.get(expectedKey) ?? expectedKey : "";
     const chosenHtml = chosenKey ? optionMap.get(chosenKey) ?? "" : "";
     const expectedHtml = expectedKey ? optionMap.get(expectedKey) ?? "" : "";
     const hasComparison = Boolean(expectedKey);
@@ -247,7 +286,7 @@ export function AnswerResultDisplay({
                     : "border-blue-300 bg-blue-100 text-blue-800 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
                 }`}
               >
-                {chosenKey}
+                {chosenLabel}
               </span>
               {chosenHtml.trim() && chosenHtml.trim() !== chosenKey && (
                 <div
@@ -266,7 +305,7 @@ export function AnswerResultDisplay({
             <div className="mb-1 font-semibold text-emerald-700 dark:text-emerald-300">Đáp án đúng:</div>
             <div className="flex items-start gap-2">
               <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border border-emerald-300 bg-emerald-100 px-1.5 font-bold text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                {expectedKey}
+                {expectedLabel}
               </span>
               {expectedHtml.trim() && expectedHtml.trim() !== expectedKey && (
                 <div

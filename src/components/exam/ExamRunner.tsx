@@ -19,6 +19,7 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   WifiOff,
   X,
 } from "lucide-react";
@@ -61,6 +62,7 @@ export interface RunnerStartPayload {
   attemptNumber: number;
   examCode: string;
   studentName?: string;
+  violationCount?: number;
   expiresAt: string;
   serverNow: string;
   questionOrder: string[];
@@ -88,16 +90,209 @@ export interface ExamRunnerProps {
   onExitToLobby?: () => void;
 }
 
-function isQuestionAnswered(q: RunnerQuestion, val: unknown): boolean {
-  if (val === null || val === undefined) return false;
+export interface TrueFalseProgress {
+  answeredCount: number;
+  totalCount: number;
+  missingKeys: string[];
+  status: "unanswered" | "partial" | "complete";
+}
+
+/** Computes answered/missing sub-items for a TRUE_FALSE question (counts true and false). */
+export function getTrueFalseProgress(
+  q: RunnerQuestion,
+  val: unknown
+): TrueFalseProgress {
+  const rawSubs = Array.isArray(q.options)
+    ? (q.options as Array<{ key?: unknown }>)
+        .map((o) => (typeof o?.key === "string" ? o.key.trim() : ""))
+        .filter(Boolean)
+    : [];
+  const keys = rawSubs.length > 0 ? rawSubs : ["a", "b", "c", "d"];
+  const map =
+    val && typeof val === "object" && !Array.isArray(val)
+      ? (val as Record<string, unknown>)
+      : {};
+
+  const missingKeys: string[] = [];
+  let answeredCount = 0;
+  for (const k of keys) {
+    if (typeof map[k] === "boolean") {
+      answeredCount += 1;
+    } else {
+      missingKeys.push(k);
+    }
+  }
+
+  const status =
+    answeredCount === 0
+      ? "unanswered"
+      : answeredCount < keys.length
+        ? "partial"
+        : "complete";
+
+  return {
+    answeredCount,
+    totalCount: keys.length,
+    missingKeys,
+    status,
+  };
+}
+
+export function getQuestionStatus(
+  q: RunnerQuestion,
+  val: unknown
+): "unanswered" | "partial" | "complete" {
+  if (val === null || val === undefined) return "unanswered";
   if (q.type === "MCQ" || q.type === "SHORT_ANSWER") {
-    return typeof val === "string" && val.trim().length > 0;
+    return typeof val === "string" && val.trim().length > 0 ? "complete" : "unanswered";
   }
   if (q.type === "TRUE_FALSE") {
-    if (typeof val !== "object" || Array.isArray(val)) return false;
-    return Object.values(val as Record<string, unknown>).some((v) => typeof v === "boolean");
+    return getTrueFalseProgress(q, val).status;
   }
-  return false;
+  return "unanswered";
+}
+
+export interface SafeStorageResult<T> {
+  ok: boolean;
+  value: T;
+}
+
+export function safeStorageGet(
+  key: string,
+  storage?: Pick<Storage, "getItem"> | null
+): SafeStorageResult<string | null> {
+  const store =
+    storage !== undefined
+      ? storage
+      : typeof window !== "undefined"
+        ? window.localStorage
+        : null;
+  if (!store) return { ok: false, value: null };
+  try {
+    return { ok: true, value: store.getItem(key) };
+  } catch {
+    return { ok: false, value: null };
+  }
+}
+
+export function safeStorageSet(
+  key: string,
+  value: string,
+  storage?: Pick<Storage, "setItem"> | null
+): boolean {
+  const store =
+    storage !== undefined
+      ? storage
+      : typeof window !== "undefined"
+        ? window.localStorage
+        : null;
+  if (!store) return false;
+  try {
+    store.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function safeStorageRemove(
+  key: string,
+  storage?: Pick<Storage, "removeItem"> | null
+): boolean {
+  const store =
+    storage !== undefined
+      ? storage
+      : typeof window !== "undefined"
+        ? window.localStorage
+        : null;
+  if (!store) return false;
+  try {
+    store.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface StoredDraftSnapshot {
+  answers?: Record<string, unknown>;
+  flaggedQuestionIds?: string[];
+  dirtyQuestionIds?: string[];
+  flagsDirty?: boolean;
+  updatedAt?: number;
+}
+
+export function parseStoredDraft(raw: string | null): StoredDraftSnapshot | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return parsed as StoredDraftSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Merges ONLY unsynced dirty questions (and flags if flagsDirty) onto server-loaded state
+ * so F5 reload never overwrites newer server answers from another tab with stale cached entries.
+ */
+export function mergeRestoredAttemptDraft(
+  serverAnswers: Record<string, unknown>,
+  serverFlags: string[],
+  snapshot: StoredDraftSnapshot | null
+): {
+  answers: Record<string, unknown>;
+  flaggedQuestionIds: string[];
+  dirtyQuestionIds: string[];
+  flagsDirty: boolean;
+} {
+  const baseAnswers = { ...(serverAnswers ?? {}) };
+  const baseFlags = Array.isArray(serverFlags) ? [...serverFlags] : [];
+  if (!snapshot) {
+    return {
+      answers: baseAnswers,
+      flaggedQuestionIds: baseFlags,
+      dirtyQuestionIds: [],
+      flagsDirty: false,
+    };
+  }
+
+  const dirtyIds = Array.isArray(snapshot.dirtyQuestionIds)
+    ? snapshot.dirtyQuestionIds.filter((id): id is string => typeof id === "string")
+    : snapshot.answers && typeof snapshot.answers === "object"
+      ? Object.keys(snapshot.answers)
+      : [];
+
+  if (snapshot.answers && typeof snapshot.answers === "object") {
+    for (const qid of dirtyIds) {
+      if (Object.prototype.hasOwnProperty.call(snapshot.answers, qid)) {
+        baseAnswers[qid] = snapshot.answers[qid];
+      }
+    }
+  }
+
+  const flagsDirty = Boolean(snapshot.flagsDirty);
+  const mergedFlags =
+    flagsDirty && Array.isArray(snapshot.flaggedQuestionIds)
+      ? snapshot.flaggedQuestionIds.filter((id): id is string => typeof id === "string")
+      : baseFlags;
+
+  return {
+    answers: baseAnswers,
+    flaggedQuestionIds: mergedFlags,
+    dirtyQuestionIds: dirtyIds,
+    flagsDirty,
+  };
+}
+
+/** Checks whether a question card rect overlaps the visible viewport below the sticky header. */
+export function isRectVisibleBelowHeader(
+  rect: { top: number; bottom: number },
+  headerBottomPx: number,
+  viewportHeight: number
+): boolean {
+  return rect.bottom > headerBottomPx && rect.top < viewportHeight;
 }
 
 function formatCountdown(ms: number): string {
@@ -127,14 +322,21 @@ export interface ResolveExamShortcutInput {
   questions: RunnerQuestion[];
   activeQuestionId: string | null;
   optionOrder: Record<string, string[]>;
+  examMode?: string;
 }
 
-/** Resolves displayed MCQ options respecting shuffled optionOrder, with A-D fallback. */
+/** Resolves displayed MCQ options respecting shuffled optionOrder (unless PDF_SHEET), with A-D fallback. */
 export function getOrderedMcqOptions(
   q: RunnerQuestion,
-  optionOrder: Record<string, string[]>
+  optionOrder: Record<string, string[]>,
+  examMode?: string
 ): McqOptionItem[] {
   const rawOpts = Array.isArray(q.options) ? (q.options as McqOptionItem[]) : [];
+  if (examMode === "PDF_SHEET") {
+    return rawOpts.length > 0
+      ? rawOpts
+      : ["A", "B", "C", "D"].map((k) => ({ key: k, html: k }));
+  }
   const orderKeys = optionOrder[q.id] ?? rawOpts.map((o) => o.key);
   const optMap = new Map(rawOpts.map((o) => [o.key, o]));
   const orderedOpts = orderKeys
@@ -189,7 +391,11 @@ export function resolveExamShortcut(
   const optionIdx = ["A", "B", "C", "D"].indexOf(input.key.toUpperCase());
   if (optionIdx >= 0) {
     if (activeQuestion.type !== "MCQ") return null;
-    const targetOpt = getOrderedMcqOptions(activeQuestion, input.optionOrder)[optionIdx];
+    const targetOpt = getOrderedMcqOptions(
+      activeQuestion,
+      input.optionOrder,
+      input.examMode
+    )[optionIdx];
     if (!targetOpt) return null;
     return {
       type: "select_option",
@@ -261,47 +467,39 @@ export default function ExamRunner({
   // shortcut: client-side highlight state only, no DB persistence across devices
   const highlightStorageKey = `azota_exam_hl_${initialData.attemptId}`;
 
-  const [answers, setAnswers] = useState<Record<string, unknown>>(() => {
-    const base = { ...(initialData.answers ?? {}) };
-    if (typeof window !== "undefined") {
-      try {
-        const raw = window.localStorage.getItem(storageKey);
-        if (raw) {
-          const parsed = JSON.parse(raw) as { answers?: Record<string, unknown> };
-          if (parsed.answers && typeof parsed.answers === "object") {
-            return { ...base, ...parsed.answers };
-          }
-        }
-      } catch {
-        // ignore corrupted local storage
-      }
-    }
-    return base;
-  });
+  const initialStorageProbe = useMemo(() => {
+    const res = safeStorageGet(storageKey);
+    const snapshot = res.ok ? parseStoredDraft(res.value) : null;
+    const merged = mergeRestoredAttemptDraft(
+      initialData.answers ?? {},
+      initialData.flaggedQuestionIds ?? [],
+      snapshot
+    );
+    return {
+      storageReadOk: res.ok,
+      ...merged,
+    };
+    // Initial snapshot read once on mount for attemptId
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey]);
 
-  const [flaggedIds, setFlaggedIds] = useState<string[]>(() => {
-    const base = Array.isArray(initialData.flaggedQuestionIds)
-      ? initialData.flaggedQuestionIds
-      : [];
-    if (typeof window !== "undefined") {
-      try {
-        const raw = window.localStorage.getItem(storageKey);
-        if (raw) {
-          const parsed = JSON.parse(raw) as { flaggedQuestionIds?: string[] };
-          if (Array.isArray(parsed.flaggedQuestionIds)) {
-            return parsed.flaggedQuestionIds;
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-    return base;
-  });
+  const [answers, setAnswers] = useState<Record<string, unknown>>(
+    () => initialStorageProbe.answers
+  );
+  const [flaggedIds, setFlaggedIds] = useState<string[]>(
+    () => initialStorageProbe.flaggedQuestionIds
+  );
 
-  const [violationCount, setViolationCount] = useState(0);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "offline">("idle");
+  const [violationCount, setViolationCount] = useState(
+    () => initialData.violationCount ?? 0
+  );
+  const [saveState, setSaveState] = useState<
+    "idle" | "saving" | "synced" | "local_only" | "error"
+  >("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [storageUnavailable, setStorageUnavailable] = useState(
+    () => typeof window !== "undefined" && !initialStorageProbe.storageReadOk
+  );
   const [isOffline, setIsOffline] = useState<boolean>(() =>
     typeof navigator !== "undefined" ? !navigator.onLine : false
   );
@@ -310,23 +508,21 @@ export default function ExamRunner({
   const [isAutoSubmitting, setIsAutoSubmitting] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [lateEditsNotice, setLateEditsNotice] = useState(false);
   const [result, setResult] = useState<VisibleAttemptResult | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [casioOpen, setCasioOpen] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
+  const [headerOffsetPx, setHeaderOffsetPx] = useState(112);
   const [timeToast, setTimeToast] = useState<{
     level: "warn5" | "warn1";
     message: string;
   } | null>(null);
   const [fontScale, setFontScale] = useState<ExamFontScale>(() => {
-    if (typeof window === "undefined") return "base";
-    try {
-      const saved = window.localStorage.getItem(EXAM_FONT_STORAGE_KEY);
-      if (saved && EXAM_FONT_SCALES.includes(saved as ExamFontScale)) {
-        return saved as ExamFontScale;
-      }
-    } catch {
-      // ignore storage read errors
+    const res = safeStorageGet(EXAM_FONT_STORAGE_KEY);
+    if (res.ok && res.value && EXAM_FONT_SCALES.includes(res.value as ExamFontScale)) {
+      return res.value as ExamFontScale;
     }
     return "base";
   });
@@ -344,53 +540,18 @@ export default function ExamRunner({
   );
 
   const examContainerRef = useRef<HTMLDivElement | null>(null);
-  const dirtyRef = useRef<boolean>(false);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const dirtyRef = useRef<boolean>(
+    initialStorageProbe.dirtyQuestionIds.length > 0 || initialStorageProbe.flagsDirty
+  );
   const saveSeqRef = useRef<number>(0);
   const dirtyQuestionIdsRef = useRef<Set<string>>(
-    (() => {
-      const ids = new Set<string>();
-      if (typeof window !== "undefined") {
-        try {
-          const raw = window.localStorage.getItem(storageKey);
-          if (raw) {
-            const parsed = JSON.parse(raw) as {
-              dirtyQuestionIds?: string[];
-              answers?: Record<string, unknown>;
-            };
-            if (Array.isArray(parsed.dirtyQuestionIds)) {
-              for (const id of parsed.dirtyQuestionIds) {
-                if (typeof id === "string") ids.add(id);
-              }
-            } else if (parsed.answers && typeof parsed.answers === "object") {
-              for (const id of Object.keys(parsed.answers)) ids.add(id);
-            }
-          }
-        } catch {
-          // ignore
-        }
-      }
-      return ids;
-    })()
+    new Set(initialStorageProbe.dirtyQuestionIds)
   );
-  const flagsDirtyRef = useRef<boolean>(
-    (() => {
-      if (typeof window !== "undefined") {
-        try {
-          const raw = window.localStorage.getItem(storageKey);
-          if (raw) {
-            const parsed = JSON.parse(raw) as {
-              flagsDirty?: boolean;
-              flaggedQuestionIds?: string[];
-            };
-            return Boolean(parsed.flagsDirty || Array.isArray(parsed.flaggedQuestionIds));
-          }
-        } catch {
-          // ignore
-        }
-      }
-      return false;
-    })()
-  );
+  const flagsDirtyRef = useRef<boolean>(initialStorageProbe.flagsDirty);
+  const inFlightSaveRef = useRef<Promise<boolean> | null>(null);
+  const lastServerVersionRef = useRef<string | null>(null);
+  const frozenSubmitAnswersRef = useRef<Record<string, unknown> | null>(null);
   const submittingRef = useRef<boolean>(false);
   const autoSubmitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTouchEndRef = useRef<number>(0);
@@ -399,15 +560,30 @@ export default function ExamRunner({
   answersRef.current = answers;
   flaggedRef.current = flaggedIds;
 
-  // Persist chosen font scale in localStorage
+  // Persist chosen font scale in safe localStorage
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      window.localStorage.setItem(EXAM_FONT_STORAGE_KEY, fontScale);
-    } catch {
-      // ignore storage write errors
-    }
+    const ok = safeStorageSet(EXAM_FONT_STORAGE_KEY, fontScale);
+    if (!ok) setStorageUnavailable(true);
   }, [fontScale]);
+
+  // Dynamically measure sticky header height for accurate scrollMarginTop
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el || typeof window === "undefined") return;
+    const measure = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h > 0) setHeaderOffsetPx(h + 12);
+    };
+    measure();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [mobileToolsOpen, timeToast, submitError, saveError, isOffline]);
 
   // Track fullscreen status for top-bar toggle button
   useEffect(() => {
@@ -453,99 +629,122 @@ export default function ExamRunner({
   );
 
   const persistQueueLocal = useCallback(
-    (nextAnswers: Record<string, unknown>, nextFlags: string[]) => {
-      if (typeof window === "undefined") return;
-      try {
-        window.localStorage.setItem(
-          storageKey,
-          JSON.stringify({
-            answers: nextAnswers,
-            flaggedQuestionIds: nextFlags,
-            dirtyQuestionIds: Array.from(dirtyQuestionIdsRef.current),
-            flagsDirty: flagsDirtyRef.current,
-            updatedAt: Date.now(),
-          })
-        );
-      } catch {
-        // ignore storage quota errors
+    (nextAnswers: Record<string, unknown>, nextFlags: string[]): boolean => {
+      const ok = safeStorageSet(
+        storageKey,
+        JSON.stringify({
+          answers: nextAnswers,
+          flaggedQuestionIds: nextFlags,
+          dirtyQuestionIds: Array.from(dirtyQuestionIdsRef.current),
+          flagsDirty: flagsDirtyRef.current,
+          updatedAt: Date.now(),
+        })
+      );
+      if (!ok && typeof window !== "undefined") {
+        setStorageUnavailable(true);
       }
+      return ok;
     },
     [storageKey]
   );
 
-  const flushToServer = useCallback(async () => {
+  const flushToServer = useCallback(async (): Promise<boolean> => {
     if (result) return true;
-    const seqAtStart = saveSeqRef.current;
-    const sentIds = Array.from(dirtyQuestionIdsRef.current);
-    const sendFlags = flagsDirtyRef.current;
-    if (sentIds.length === 0 && !sendFlags) {
-      dirtyRef.current = false;
-      return true;
+    if (inFlightSaveRef.current) {
+      return inFlightSaveRef.current;
     }
 
-    const deltaAnswers = pickDirtyAnswers(answersRef.current, sentIds);
-    setSaveState("saving");
-    try {
-      const payload: {
-        answers?: Record<string, unknown>;
-        flaggedQuestionIds?: string[];
-      } = {};
-      if (Object.keys(deltaAnswers).length > 0) {
-        payload.answers = deltaAnswers;
-      }
-      if (sendFlags) {
-        payload.flaggedQuestionIds = flaggedRef.current;
-      }
+    const run = (async (): Promise<boolean> => {
+      while (true) {
+        const seqAtStart = saveSeqRef.current;
+        const sentIds = Array.from(dirtyQuestionIdsRef.current);
+        const sendFlags = flagsDirtyRef.current;
+        if (sentIds.length === 0 && !sendFlags) {
+          dirtyRef.current = false;
+          return true;
+        }
 
-      const res = await fetch(`/api/attempts/${initialData.attemptId}/answers`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        keepalive: true,
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) {
-        if (res.status === 403 || res.status === 409) {
-          setSaveState("idle");
-          setSaveError("Không thể lưu: phiên làm bài đã khóa hoặc hết thời gian.");
+        const deltaAnswers = pickDirtyAnswers(answersRef.current, sentIds);
+        setSaveState("saving");
+        try {
+          const payload: {
+            answers?: Record<string, unknown>;
+            flaggedQuestionIds?: string[];
+          } = {};
+          if (Object.keys(deltaAnswers).length > 0) {
+            payload.answers = deltaAnswers;
+          }
+          if (sendFlags) {
+            payload.flaggedQuestionIds = flaggedRef.current;
+          }
+
+          const res = await fetch(`/api/attempts/${initialData.attemptId}/answers`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            keepalive: true,
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) {
+            if (res.status === 403 || res.status === 409) {
+              setSaveState("error");
+              setSaveError("Không thể lưu: phiên làm bài đã khóa hoặc hết thời gian.");
+              return false;
+            }
+            throw new Error("save failed");
+          }
+          const data = (await res.json()) as {
+            savedAt?: string;
+            serverVersion?: string;
+          };
+          lastServerVersionRef.current = data.serverVersion ?? data.savedAt ?? null;
+          setIsOffline(false);
+          setSaveError(null);
+          setLastSavedAt(data.savedAt ?? new Date().toISOString());
+
+          if (saveSeqRef.current === seqAtStart) {
+            dirtyQuestionIdsRef.current.clear();
+            flagsDirtyRef.current = false;
+            dirtyRef.current = false;
+            safeStorageRemove(storageKey);
+            setSaveState("synced");
+            return true;
+          }
+          // Newer edits arrived while PUT was in flight; serialize next flush immediately
+          dirtyRef.current = true;
+        } catch {
+          const savedLocally = persistQueueLocal(answersRef.current, flaggedRef.current);
+          if (typeof navigator !== "undefined" && !navigator.onLine) {
+            setIsOffline(true);
+          }
+          setSaveError(
+            savedLocally
+              ? "Không thể đồng bộ đáp án lên máy chủ. Đáp án đã tạm lưu trên thiết bị."
+              : "Không thể đồng bộ đáp án và không lưu được bản dự phòng cục bộ."
+          );
+          setSaveState(savedLocally ? "local_only" : "error");
           return false;
         }
-        throw new Error("save failed");
       }
-      const data = (await res.json()) as { savedAt?: string };
-      if (saveSeqRef.current === seqAtStart) {
-        dirtyQuestionIdsRef.current.clear();
-        flagsDirtyRef.current = false;
-        dirtyRef.current = false;
-        if (typeof window !== "undefined") {
-          window.localStorage.removeItem(storageKey);
-        }
-      } else {
-        dirtyRef.current = true;
+    })();
+
+    inFlightSaveRef.current = run;
+    try {
+      return await run;
+    } finally {
+      if (inFlightSaveRef.current === run) {
+        inFlightSaveRef.current = null;
       }
-      setIsOffline(false);
-      setSaveError(null);
-      setSaveState("saved");
-      setLastSavedAt(data.savedAt ?? new Date().toISOString());
-      return true;
-    } catch {
-      persistQueueLocal(answersRef.current, flaggedRef.current);
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        setIsOffline(true);
-      }
-      setSaveError("Không thể đồng bộ đáp án lên máy chủ. Đáp án đã tạm lưu trên thiết bị.");
-      setSaveState("offline");
-      return false;
     }
   }, [initialData.attemptId, persistQueueLocal, result, storageKey]);
 
   // Debounced delta auto-save (1500ms)
   useEffect(() => {
     if (!dirtyRef.current || result) return;
-    persistQueueLocal(answers, flaggedIds);
+    const savedLocally = persistQueueLocal(answers, flaggedIds);
     const timer = setTimeout(() => {
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         setIsOffline(true);
-        setSaveState("offline");
+        setSaveState(savedLocally ? "local_only" : "error");
         return;
       }
       void flushToServer();
@@ -557,14 +756,15 @@ export default function ExamRunner({
   useEffect(() => {
     const onOffline = () => {
       setIsOffline(true);
-      setSaveState("offline");
+      const savedLocally = dirtyRef.current
+        ? persistQueueLocal(answersRef.current, flaggedRef.current)
+        : !storageUnavailable;
+      setSaveState(savedLocally ? "local_only" : "error");
     };
     const onOnline = () => {
       setIsOffline(false);
-      if (
-        dirtyRef.current ||
-        (typeof window !== "undefined" && window.localStorage.getItem(storageKey))
-      ) {
+      const draftCheck = safeStorageGet(storageKey);
+      if (dirtyRef.current || Boolean(draftCheck.value)) {
         void flushToServer();
       }
     };
@@ -574,14 +774,14 @@ export default function ExamRunner({
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("online", onOnline);
     };
-  }, [flushToServer, storageKey]);
+  }, [flushToServer, persistQueueLocal, storageKey, storageUnavailable]);
 
-  // Flush any restored localStorage queue immediately on mount
+  // Flush any restored dirty queue immediately on mount
   useEffect(() => {
-    if (typeof window !== "undefined" && window.localStorage.getItem(storageKey)) {
+    if (dirtyRef.current) {
       void flushToServer();
     }
-  }, [flushToServer, storageKey]);
+  }, [flushToServer]);
 
   const autoSubmittedRef = useRef(false);
 
@@ -592,6 +792,11 @@ export default function ExamRunner({
         clearTimeout(autoSubmitTimerRef.current);
         autoSubmitTimerRef.current = null;
       }
+      if (!frozenSubmitAnswersRef.current) {
+        frozenSubmitAnswersRef.current = { ...answersRef.current };
+      }
+      const submitSnapshot = frozenSubmitAnswersRef.current;
+
       submittingRef.current = true;
       setIsSubmitting(true);
       setIsAutoSubmitting(isAutoSubmit);
@@ -600,10 +805,11 @@ export default function ExamRunner({
         const res = await fetch(`/api/attempts/${initialData.attemptId}/submit`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ answers: answersRef.current }),
+          body: JSON.stringify({ answers: submitSnapshot }),
         });
         const data = (await res.json()) as {
           error?: string;
+          ignoredLateEdits?: boolean;
           result?: VisibleAttemptResult;
         };
         if (!res.ok || !data.result) {
@@ -611,9 +817,10 @@ export default function ExamRunner({
           setSubmitError(data.error || "Không thể nộp bài. Vui lòng thử lại.");
           return;
         }
-        if (typeof window !== "undefined") {
-          window.localStorage.removeItem(storageKey);
+        if (data.ignoredLateEdits) {
+          setLateEditsNotice(true);
         }
+        safeStorageRemove(storageKey);
         clearSavedHighlights(highlightStorageKey);
         setHighlightMode(false);
         setCasioOpen(false);
@@ -635,6 +842,9 @@ export default function ExamRunner({
   // Countdown tick & jittered auto-submit at 0
   const shownWarn5Ref = useRef(false);
   const shownWarn1Ref = useRef(false);
+  const isTimeUp = remainingMs <= 0;
+  const isTimeUpRef = useRef(isTimeUp);
+  isTimeUpRef.current = isTimeUp;
   const timeWarningLevel = getTimeWarningLevel(Math.ceil(remainingMs / 1000));
 
   useEffect(() => {
@@ -644,6 +854,9 @@ export default function ExamRunner({
       setRemainingMs(left);
       if (left <= 0 && !autoSubmittedRef.current) {
         autoSubmittedRef.current = true;
+        if (!frozenSubmitAnswersRef.current) {
+          frozenSubmitAnswersRef.current = { ...answersRef.current };
+        }
         clearInterval(interval);
         setIsAutoSubmitting(true);
         const jitterMs = getAutoSubmitJitterMs();
@@ -683,6 +896,7 @@ export default function ExamRunner({
   }, [remainingMs, result, timeWarningLevel]);
 
   const updateAnswer = useCallback((questionId: string, value: unknown) => {
+    if (isTimeUpRef.current) return;
     saveSeqRef.current += 1;
     dirtyQuestionIdsRef.current.add(questionId);
     dirtyRef.current = true;
@@ -691,12 +905,13 @@ export default function ExamRunner({
   }, []);
 
   const clearAnswer = (q: RunnerQuestion) => {
-    if (highlightMode) return;
+    if (highlightMode || isTimeUpRef.current) return;
     const emptyVal = q.type === "TRUE_FALSE" ? {} : "";
     updateAnswer(q.id, emptyVal);
   };
 
   const toggleFlag = (questionId: string) => {
+    if (isTimeUpRef.current) return;
     saveSeqRef.current += 1;
     flagsDirtyRef.current = true;
     dirtyRef.current = true;
@@ -815,17 +1030,37 @@ export default function ExamRunner({
     return groups;
   }, [initialData.questions, initialData.sections.length, sectionMap]);
 
-  const unansweredIndices = useMemo(() => {
-    const out: number[] = [];
+  const { unansweredIndices, partialQuestions, answeredCount } = useMemo(() => {
+    const unanswered: number[] = [];
+    const partial: Array<{
+      q: RunnerQuestion;
+      idx: number;
+      progress: TrueFalseProgress;
+    }> = [];
+    let completeCount = 0;
+
     initialData.questions.forEach((q, idx) => {
-      if (!isQuestionAnswered(q, answers[q.id])) {
-        out.push(idx + 1);
+      const val = answers[q.id];
+      const status = getQuestionStatus(q, val);
+      if (status === "complete") {
+        completeCount += 1;
+      } else if (status === "partial" && q.type === "TRUE_FALSE") {
+        partial.push({
+          q,
+          idx: idx + 1,
+          progress: getTrueFalseProgress(q, val),
+        });
+      } else {
+        unanswered.push(idx + 1);
       }
     });
-    return out;
-  }, [initialData.questions, answers]);
 
-  const answeredCount = initialData.questions.length - unansweredIndices.length;
+    return {
+      unansweredIndices: unanswered,
+      partialQuestions: partial,
+      answeredCount: completeCount,
+    };
+  }, [initialData.questions, answers]);
 
   const scrollToQuestion = useCallback((questionId: string) => {
     setActiveQuestionId(questionId);
@@ -856,13 +1091,27 @@ export default function ExamRunner({
         questions: initialData.questions,
         activeQuestionId,
         optionOrder: initialData.optionOrder,
+        examMode: initialData.exam.mode,
       });
       if (!action) return;
-      e.preventDefault();
-      if (action.type === "navigate") {
-        scrollToQuestion(action.questionId);
-      } else if (action.type === "select_option") {
+
+      if (action.type === "select_option") {
+        if (isTimeUpRef.current) return;
+        const cardEl = document.getElementById(`q-card-${action.questionId}`);
+        if (cardEl && typeof window !== "undefined") {
+          const rect = cardEl.getBoundingClientRect();
+          const headerBottom = headerRef.current
+            ? headerRef.current.getBoundingClientRect().bottom
+            : 0;
+          if (!isRectVisibleBelowHeader(rect, headerBottom, window.innerHeight)) {
+            return;
+          }
+        }
+        e.preventDefault();
         updateAnswer(action.questionId, action.optionKey);
+      } else if (action.type === "navigate") {
+        e.preventDefault();
+        scrollToQuestion(action.questionId);
       }
     };
 
@@ -874,6 +1123,7 @@ export default function ExamRunner({
     result,
     initialData.questions,
     initialData.optionOrder,
+    initialData.exam.mode,
     activeQuestionId,
     scrollToQuestion,
     updateAnswer,
@@ -883,6 +1133,14 @@ export default function ExamRunner({
   if (result) {
     return (
       <div className="mx-auto max-w-4xl space-y-4 py-4">
+        {lateEditsNotice && (
+          <div
+            role="status"
+            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
+          >
+            Đã quá thời gian đệm nộp bài: hệ thống chấm theo bản đã đồng bộ trên máy chủ trước khi hết hạn (chỉnh sửa trễ hơn không được tính).
+          </div>
+        )}
         <AttemptResultView
           result={result}
           examTitle={initialData.exam.title}
@@ -915,7 +1173,11 @@ export default function ExamRunner({
     const val = answers[q.id];
 
     if (q.type === "MCQ") {
-      const fallbackKeys = getOrderedMcqOptions(q, initialData.optionOrder);
+      const fallbackKeys = getOrderedMcqOptions(
+        q,
+        initialData.optionOrder,
+        initialData.exam.mode
+      );
 
       return (
         <div className={isPdfMode ? "flex flex-wrap gap-2" : "mt-3 space-y-2"}>
@@ -927,11 +1189,12 @@ export default function ExamRunner({
                 <button
                   key={opt.key}
                   type="button"
+                  disabled={isTimeUp}
                   onClick={() => {
-                    if (highlightMode) return;
+                    if (highlightMode || isTimeUp) return;
                     updateAnswer(q.id, opt.key);
                   }}
-                  className={`flex h-9 w-9 items-center justify-center rounded-full border text-sm font-semibold transition ${
+                  className={`flex h-9 w-9 items-center justify-center rounded-full border text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
                     selected
                       ? "border-blue-600 bg-blue-600 text-white"
                       : "border-slate-300 bg-white text-slate-700 hover:border-blue-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500"
@@ -945,12 +1208,12 @@ export default function ExamRunner({
               <label
                 key={opt.key}
                 onClick={(e) => {
-                  if (highlightMode) {
+                  if (highlightMode || isTimeUp) {
                     e.preventDefault();
                   }
                 }}
                 className={`flex items-start gap-3 rounded-lg border p-3 transition ${textSizeClass} ${
-                  highlightMode ? "cursor-text" : "cursor-pointer"
+                  highlightMode ? "cursor-text" : isTimeUp ? "cursor-not-allowed opacity-75" : "cursor-pointer"
                 } ${
                   selected
                     ? "border-blue-600 bg-blue-50/70 dark:border-blue-500 dark:bg-blue-950/40"
@@ -961,8 +1224,9 @@ export default function ExamRunner({
                   type="radio"
                   name={`q-${q.id}`}
                   checked={selected}
+                  disabled={isTimeUp}
                   onChange={() => {
-                    if (highlightMode) return;
+                    if (highlightMode || isTimeUp) return;
                     updateAnswer(q.id, opt.key);
                   }}
                   className="mt-1 h-4 w-4 text-blue-600"
@@ -1013,11 +1277,12 @@ export default function ExamRunner({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    disabled={isTimeUp}
                     onClick={() => {
-                      if (highlightMode) return;
+                      if (highlightMode || isTimeUp) return;
                       updateAnswer(q.id, { ...currentMap, [sub.key]: true });
                     }}
-                    className={`min-h-[40px] rounded-lg border px-3.5 py-2 text-sm font-medium ${
+                    className={`min-h-[40px] rounded-lg border px-3.5 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60 ${
                       subVal === true
                         ? "border-emerald-600 bg-emerald-600 text-white"
                         : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-700"
@@ -1027,11 +1292,12 @@ export default function ExamRunner({
                   </button>
                   <button
                     type="button"
+                    disabled={isTimeUp}
                     onClick={() => {
-                      if (highlightMode) return;
+                      if (highlightMode || isTimeUp) return;
                       updateAnswer(q.id, { ...currentMap, [sub.key]: false });
                     }}
-                    className={`min-h-[40px] rounded-lg border px-3.5 py-2 text-sm font-medium ${
+                    className={`min-h-[40px] rounded-lg border px-3.5 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60 ${
                       subVal === false
                         ? "border-rose-600 bg-rose-600 text-white"
                         : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-700"
@@ -1055,11 +1321,13 @@ export default function ExamRunner({
         <label className="mb-1.5 block text-xs font-semibold text-blue-800 dark:text-blue-300">
           Đáp án trả lời ngắn
         </label>
-        <MathSymbolPad
-          value={currentStr}
-          onChange={(nextVal) => updateAnswer(q.id, nextVal)}
-          placeholder="Đáp án của bạn"
-        />
+        <div className={isTimeUp ? "pointer-events-none opacity-65" : ""}>
+          <MathSymbolPad
+            value={currentStr}
+            onChange={(nextVal) => updateAnswer(q.id, nextVal)}
+            placeholder="Đáp án của bạn"
+          />
+        </div>
       </div>
     );
   };
@@ -1083,7 +1351,7 @@ export default function ExamRunner({
               }`}
             >
               {group.items.map(({ q, idx }) => {
-                const answered = isQuestionAnswered(q, answers[q.id]);
+                const status = getQuestionStatus(q, answers[q.id]);
                 const flagged = flaggedIds.includes(q.id);
                 const isActive = activeQuestionId === q.id;
                 return (
@@ -1103,9 +1371,11 @@ export default function ExamRunner({
                     } ${
                       flagged
                         ? "border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-200"
-                        : answered
+                        : status === "complete"
                           ? "border-blue-600 bg-blue-600 text-white"
-                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-500"
+                          : status === "partial"
+                            ? "border-dashed border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-500/70 dark:bg-amber-950/40 dark:text-amber-200"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-500"
                     }`}
                   >
                     {idx + 1}
@@ -1128,6 +1398,12 @@ export default function ExamRunner({
           <span className="h-3 w-3 rounded bg-blue-600" />
           <span>Đã trả lời ({answeredCount})</span>
         </div>
+        {partialQuestions.length > 0 && (
+          <div className="flex items-center gap-2">
+            <span className="h-3 w-3 rounded border border-dashed border-amber-500 bg-amber-50 dark:bg-amber-950/50" />
+            <span>Chưa đủ ý ({partialQuestions.length})</span>
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <span className="h-3 w-3 rounded border border-slate-300 bg-slate-50 dark:border-slate-600 dark:bg-slate-800" />
           <span>Chưa trả lời ({unansweredIndices.length})</span>
@@ -1146,6 +1422,7 @@ export default function ExamRunner({
       enableSupervision={initialData.exam.enableSupervision}
       blockCopyPaste={initialData.exam.blockCopyPaste}
       isSubmitted={Boolean(result)}
+      initialViolationCount={initialData.violationCount ?? 0}
       onViolationCountChange={setViolationCount}
     >
       <div className="exam-print-blocked hidden rounded-xl border border-red-200 bg-red-50 p-6 text-center text-sm font-semibold text-red-700">
@@ -1173,185 +1450,293 @@ export default function ExamRunner({
         }`}
       >
         {/* Top Sticky Exam Bar */}
-        <header className="sticky top-0 z-20 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-2.5 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
-          <div className="flex min-w-0 flex-wrap items-center gap-3">
-            {onExitToLobby ? (
+        <header
+          ref={headerRef}
+          className="sticky top-0 z-20 mb-4 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-sm backdrop-blur sm:px-4 sm:py-2.5 dark:border-slate-700 dark:bg-slate-900/95"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+              {onExitToLobby ? (
+                <button
+                  type="button"
+                  onClick={onExitToLobby}
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 sm:min-h-[42px] sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  <span className="hidden sm:inline">Quay lại</span>
+                </button>
+              ) : (
+                <Link
+                  href="/"
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 sm:min-h-[42px] sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  <span className="hidden sm:inline">Quay lại</span>
+                </Link>
+              )}
+
+              <div className="min-w-0 flex-1">
+                <div className="hidden flex-wrap items-center gap-2 md:flex">
+                  <h1 className="truncate text-sm font-bold text-slate-900 sm:text-base dark:text-slate-100">
+                    {initialData.exam.title}
+                  </h1>
+                  <span className="rounded-md bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:bg-blue-950/60 dark:text-blue-300">
+                    Mã đề: {initialData.examCode}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 sm:text-xs dark:text-slate-400">
+                  <span className="hidden font-medium text-slate-700 sm:inline dark:text-slate-200">
+                    Thí sinh: {displayCandidate}
+                  </span>
+                  <span className="hidden sm:inline">·</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {answeredCount}/{initialData.questions.length}
+                  </span>
+                  {saveState === "saving" && <span>Đang lưu...</span>}
+                  {saveState === "synced" && lastSavedAt && (
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      Đã đồng bộ
+                    </span>
+                  )}
+                  {saveState === "local_only" && (
+                    <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                      <WifiOff className="h-3.5 w-3.5" />
+                      Chỉ lưu trên máy
+                    </span>
+                  )}
+                  {saveState === "error" && (
+                    <span className="inline-flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400">
+                      Chưa lưu được
+                    </span>
+                  )}
+                  {initialData.exam.enableSupervision && (
+                    <span
+                      title="Vi phạm được ghi nhận báo về nhà trường / giáo viên bộ môn"
+                      className={`hidden items-center gap-1 sm:inline-flex ${
+                        violationCount > 0
+                          ? "font-semibold text-amber-700 dark:text-amber-300"
+                          : "text-slate-600 dark:text-slate-300"
+                      }`}
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                      Vi phạm: {violationCount}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <div
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 font-mono text-xs font-bold sm:gap-1.5 sm:px-2.5 sm:text-sm ${
+                  timeWarningLevel === "warn1"
+                    ? "animate-pulse border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-300"
+                    : timeWarningLevel === "warn5"
+                      ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-300"
+                      : "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <span>{formatCountdown(remainingMs)}</span>
+              </div>
+
               <button
                 type="button"
-                onClick={onExitToLobby}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                onClick={() => setMobileToolsOpen((prev) => !prev)}
+                aria-expanded={mobileToolsOpen}
+                className={`inline-flex min-h-[40px] items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition md:hidden ${
+                  mobileToolsOpen
+                    ? "border-blue-600 bg-blue-600 text-white"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                }`}
               >
-                <ChevronLeft className="h-4 w-4" />
-                Quay lại
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span>Công cụ</span>
               </button>
-            ) : (
-              <Link
-                href="/"
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                Quay lại
-              </Link>
-            )}
 
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-sm font-bold text-slate-900 sm:text-base dark:text-slate-100">
-                  {initialData.exam.title}
-                </h1>
-                <span className="rounded-md bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:bg-blue-950/60 dark:text-blue-300">
-                  Mã đề: {initialData.examCode}
-                </span>
-              </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-medium text-slate-700 dark:text-slate-200">
-                  Thí sinh: {displayCandidate}
-                </span>
-                <span>·</span>
-                <span>
-                  Đã làm: {answeredCount}/{initialData.questions.length}
-                </span>
-                {saveState === "saving" && <span>Đang lưu...</span>}
-                {saveState === "saved" && lastSavedAt && (
-                  <span className="text-emerald-600 dark:text-emerald-400">
-                    Đã lưu tự động
-                  </span>
-                )}
-                {(isOffline || saveState === "offline") && (
-                  <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
-                    <WifiOff className="h-3.5 w-3.5" />
-                    Ngoại tuyến
-                  </span>
-                )}
-                {initialData.exam.enableSupervision && (
-                  <span
-                    title="Vi phạm được ghi nhận báo về nhà trường / giáo viên bộ môn"
-                    className={`inline-flex items-center gap-1 ${
-                      violationCount > 0
-                        ? "font-semibold text-amber-700 dark:text-amber-300"
-                        : "text-slate-600 dark:text-slate-300"
-                    }`}
+              {/* Desktop inline tool controls */}
+              <div className="hidden items-center gap-2 md:flex">
+                <div className="inline-flex items-center overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFontScale(EXAM_FONT_SCALES[Math.max(0, fontScaleIdx - 1)])
+                    }
+                    disabled={fontScaleIdx <= 0}
+                    title="Giảm cỡ chữ"
+                    aria-label="Giảm cỡ chữ"
+                    className="inline-flex min-h-[42px] items-center justify-center px-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-700"
                   >
-                    <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                    Vi phạm (báo nhà trường): {violationCount}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
+                    A−
+                  </button>
+                  <span className="h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFontScale(
+                        EXAM_FONT_SCALES[
+                          Math.min(EXAM_FONT_SCALES.length - 1, fontScaleIdx + 1)
+                        ]
+                      )
+                    }
+                    disabled={fontScaleIdx >= EXAM_FONT_SCALES.length - 1}
+                    title="Tăng cỡ chữ"
+                    aria-label="Tăng cỡ chữ"
+                    className="inline-flex min-h-[42px] items-center justify-center px-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-700"
+                  >
+                    A+
+                  </button>
+                </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-xs font-bold sm:text-sm ${
-                timeWarningLevel === "warn1"
-                  ? "animate-pulse border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-300"
-                  : timeWarningLevel === "warn5"
-                    ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-300"
-                    : "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-              }`}
-            >
-              <Clock className="h-4 w-4" />
-              <span>{formatCountdown(remainingMs)}</span>
-            </div>
-
-            <div className="inline-flex items-center overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
-              <button
-                type="button"
-                onClick={() =>
-                  setFontScale(EXAM_FONT_SCALES[Math.max(0, fontScaleIdx - 1)])
-                }
-                disabled={fontScaleIdx <= 0}
-                title="Giảm cỡ chữ"
-                aria-label="Giảm cỡ chữ"
-                className="inline-flex min-h-[42px] items-center justify-center px-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-700"
-              >
-                A−
-              </button>
-              <span className="h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
-              <button
-                type="button"
-                onClick={() =>
-                  setFontScale(
-                    EXAM_FONT_SCALES[
-                      Math.min(EXAM_FONT_SCALES.length - 1, fontScaleIdx + 1)
-                    ]
-                  )
-                }
-                disabled={fontScaleIdx >= EXAM_FONT_SCALES.length - 1}
-                title="Tăng cỡ chữ"
-                aria-label="Tăng cỡ chữ"
-                className="inline-flex min-h-[42px] items-center justify-center px-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-700"
-              >
-                A+
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setHighlightMode((prev) => !prev);
-                setHighlightCollapsed(false);
-              }}
-              aria-pressed={highlightMode}
-              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
-                highlightMode
-                  ? "border-blue-600 bg-blue-600 text-white shadow-xs"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              }`}
-            >
-              <Highlighter className="h-4 w-4" />
-              <span>Đánh dấu</span>
-              {highlights.length > 0 && (
-                <span
-                  className={`rounded-full px-1.5 text-[11px] font-bold ${
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHighlightMode((prev) => !prev);
+                    setHighlightCollapsed(false);
+                  }}
+                  aria-pressed={highlightMode}
+                  className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
                     highlightMode
-                      ? "bg-white/20 text-white"
-                      : "bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
+                      ? "border-blue-600 bg-blue-600 text-white shadow-xs"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                   }`}
                 >
-                  {highlights.length}
-                </span>
-              )}
-            </button>
+                  <Highlighter className="h-4 w-4" />
+                  <span>Đánh dấu</span>
+                  {highlights.length > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 text-[11px] font-bold ${
+                        highlightMode
+                          ? "bg-white/20 text-white"
+                          : "bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
+                      }`}
+                    >
+                      {highlights.length}
+                    </span>
+                  )}
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setCasioOpen((prev) => !prev)}
-              aria-pressed={casioOpen}
-              title="Mở máy tính Casio fx-880BTG"
-              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
-                casioOpen
-                  ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              }`}
-            >
-              <Calculator className="h-4 w-4" />
-              <span>Casio</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setCasioOpen((prev) => !prev)}
+                  aria-pressed={casioOpen}
+                  title="Mở máy tính Casio fx-880BTG"
+                  className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
+                    casioOpen
+                      ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  <Calculator className="h-4 w-4" />
+                  <span>Casio</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              className="hidden min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:inline-flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            >
-              {isFullscreen ? (
-                <Minimize2 className="h-4 w-4" />
-              ) : (
-                <Maximize2 className="h-4 w-4" />
-              )}
-              <span>Toàn màn hình</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => void toggleFullscreen()}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  {isFullscreen ? (
+                    <Minimize2 className="h-4 w-4" />
+                  ) : (
+                    <Maximize2 className="h-4 w-4" />
+                  )}
+                  <span>Toàn màn hình</span>
+                </button>
+              </div>
 
-            <button
-              type="button"
-              onClick={() => setSubmitModalOpen(true)}
-              disabled={isSubmitting}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              <Send className="h-4 w-4" />
-              Nộp bài
-            </button>
+              <button
+                type="button"
+                onClick={() => setSubmitModalOpen(true)}
+                disabled={isSubmitting}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50 sm:min-h-[42px] sm:px-4 sm:py-2 sm:text-sm"
+              >
+                <Send className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                Nộp bài
+              </button>
+            </div>
           </div>
+
+          {/* Collapsible mobile tools drawer row */}
+          {mobileToolsOpen && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 md:hidden dark:border-slate-800">
+              <div className="inline-flex items-center overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFontScale(EXAM_FONT_SCALES[Math.max(0, fontScaleIdx - 1)])
+                  }
+                  disabled={fontScaleIdx <= 0}
+                  title="Giảm cỡ chữ"
+                  aria-label="Giảm cỡ chữ"
+                  className="inline-flex min-h-[38px] items-center justify-center px-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 dark:text-slate-200"
+                >
+                  A−
+                </button>
+                <span className="h-4 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFontScale(
+                      EXAM_FONT_SCALES[
+                        Math.min(EXAM_FONT_SCALES.length - 1, fontScaleIdx + 1)
+                      ]
+                    )
+                  }
+                  disabled={fontScaleIdx >= EXAM_FONT_SCALES.length - 1}
+                  title="Tăng cỡ chữ"
+                  aria-label="Tăng cỡ chữ"
+                  className="inline-flex min-h-[38px] items-center justify-center px-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 dark:text-slate-200"
+                >
+                  A+
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setHighlightMode((prev) => !prev);
+                  setHighlightCollapsed(false);
+                }}
+                aria-pressed={highlightMode}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  highlightMode
+                    ? "border-blue-600 bg-blue-600 text-white"
+                    : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                }`}
+              >
+                <Highlighter className="h-3.5 w-3.5" />
+                <span>Đánh dấu</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCasioOpen((prev) => !prev)}
+                aria-pressed={casioOpen}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  casioOpen
+                    ? "border-indigo-600 bg-indigo-600 text-white"
+                    : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                }`}
+              >
+                <Calculator className="h-3.5 w-3.5" />
+                <span>Casio</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                )}
+                <span>Toàn màn hình</span>
+              </button>
+            </div>
+          )}
         </header>
 
         {/* Floating Highlighter Popover */}
@@ -1428,8 +1813,18 @@ export default function ExamRunner({
           </div>
         )}
 
+        {/* Safe LocalStorage Unavailable Notice */}
+        {storageUnavailable && (
+          <div
+            role="status"
+            className="mb-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
+          >
+            Thiết bị không lưu được bản dự phòng cục bộ (vẫn đồng bộ trực tuyến).
+          </div>
+        )}
+
         {/* Offline / Auto-Save Recovery Banner */}
-        {(isOffline || saveState === "offline" || saveError) && (
+        {(isOffline || saveState === "local_only" || saveState === "error" || saveError) && (
           <div
             role="status"
             className={`mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-2.5 text-xs sm:text-sm ${
@@ -1500,12 +1895,16 @@ export default function ExamRunner({
               <div className="space-y-4 lg:col-span-4">
                 {initialData.questions.map((q, idx) => {
                   const isFlagged = flaggedIds.includes(q.id);
-                  const answered = isQuestionAnswered(q, answers[q.id]);
+                  const status = getQuestionStatus(q, answers[q.id]);
+                  const hasAnyAnswer = status !== "unanswered";
+                  const tfProgress =
+                    q.type === "TRUE_FALSE" ? getTrueFalseProgress(q, answers[q.id]) : null;
                   const isActive = activeQuestionId === q.id;
                   return (
                     <div
                       key={q.id}
                       id={`q-card-${q.id}`}
+                      style={{ scrollMarginTop: `${headerOffsetPx}px` }}
                       onClick={() => setActiveQuestionId(q.id)}
                       className={`rounded-xl border bg-white p-4 shadow-sm transition dark:bg-slate-900 ${
                         isActive
@@ -1520,12 +1919,23 @@ export default function ExamRunner({
                             ({q.points} đ)
                           </span>
                         </span>
+                        {tfProgress && tfProgress.answeredCount > 0 && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              tfProgress.status === "complete"
+                                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+                            }`}
+                          >
+                            {tfProgress.answeredCount}/{tfProgress.totalCount} ý
+                          </span>
+                        )}
                       </div>
                       <div className="mt-2">{renderQuestionInputs(q)}</div>
                       <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
                         <button
                           type="button"
-                          disabled={!answered || highlightMode}
+                          disabled={!hasAnyAnswer || highlightMode || isTimeUp}
                           onClick={() => clearAnswer(q)}
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
                         >
@@ -1534,8 +1944,9 @@ export default function ExamRunner({
                         </button>
                         <button
                           type="button"
+                          disabled={isTimeUp}
                           onClick={() => toggleFlag(q.id)}
-                          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition sm:text-sm ${
+                          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm ${
                             isFlagged
                               ? "border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-200"
                               : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -1558,7 +1969,10 @@ export default function ExamRunner({
                 const showSectionHeader = Boolean(sec && sec.id !== lastRenderedSectionId);
                 if (sec) lastRenderedSectionId = sec.id;
                 const isFlagged = flaggedIds.includes(q.id);
-                const answered = isQuestionAnswered(q, answers[q.id]);
+                const status = getQuestionStatus(q, answers[q.id]);
+                const hasAnyAnswer = status !== "unanswered";
+                const tfProgress =
+                  q.type === "TRUE_FALSE" ? getTrueFalseProgress(q, answers[q.id]) : null;
                 const isActive = activeQuestionId === q.id;
 
                 return (
@@ -1586,6 +2000,7 @@ export default function ExamRunner({
 
                     <div
                       id={`q-card-${q.id}`}
+                      style={{ scrollMarginTop: `${headerOffsetPx}px` }}
                       onClick={() => setActiveQuestionId(q.id)}
                       className={`rounded-xl border bg-white p-5 shadow-sm transition dark:bg-slate-900 ${
                         isActive
@@ -1606,6 +2021,17 @@ export default function ExamRunner({
                           <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
                             ({q.points} điểm)
                           </span>
+                          {tfProgress && tfProgress.answeredCount > 0 && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                tfProgress.status === "complete"
+                                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                  : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+                              }`}
+                            >
+                              {tfProgress.answeredCount}/{tfProgress.totalCount} ý
+                            </span>
+                          )}
                         </div>
                       </div>
 
@@ -1619,7 +2045,7 @@ export default function ExamRunner({
                       <div className="mt-4 flex items-center justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
                         <button
                           type="button"
-                          disabled={!answered || highlightMode}
+                          disabled={!hasAnyAnswer || highlightMode || isTimeUp}
                           onClick={() => clearAnswer(q)}
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
                         >
@@ -1628,8 +2054,9 @@ export default function ExamRunner({
                         </button>
                         <button
                           type="button"
+                          disabled={isTimeUp}
                           onClick={() => toggleFlag(q.id)}
-                          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition sm:text-sm ${
+                          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm ${
                             isFlagged
                               ? "border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-200"
                               : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -1713,15 +2140,49 @@ export default function ExamRunner({
                   <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                     Xác nhận nộp bài?
                   </h2>
-                  {unansweredIndices.length > 0 ? (
-                    <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
-                      Bạn còn{" "}
-                      <span className="font-semibold text-amber-700 dark:text-amber-300">
-                        {unansweredIndices.length} câu chưa trả lời
-                      </span>{" "}
-                      (Câu: {unansweredIndices.slice(0, 12).join(", ")}
-                      {unansweredIndices.length > 12 ? "..." : ""}). Bạn vẫn muốn nộp bài chứ?
-                    </p>
+                  {unansweredIndices.length > 0 || partialQuestions.length > 0 ? (
+                    <div className="mt-1.5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+                      {unansweredIndices.length > 0 && (
+                        <p>
+                          Bạn còn{" "}
+                          <span className="font-semibold text-amber-700 dark:text-amber-300">
+                            {unansweredIndices.length} câu chưa trả lời
+                          </span>{" "}
+                          (Câu: {unansweredIndices.slice(0, 12).join(", ")}
+                          {unansweredIndices.length > 12 ? "..." : ""}).
+                        </p>
+                      )}
+                      {partialQuestions.length > 0 && (
+                        <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                          {partialQuestions.slice(0, 6).map((pq) => (
+                            <div
+                              key={pq.q.id}
+                              className="flex items-center justify-between gap-2"
+                            >
+                              <span>
+                                Câu {pq.idx} còn thiếu ý {pq.progress.missingKeys.join(", ")}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSubmitModalOpen(false);
+                                  scrollToQuestion(pq.q.id);
+                                }}
+                                className="shrink-0 font-semibold text-blue-700 hover:underline dark:text-sky-300"
+                              >
+                                Xem câu
+                              </button>
+                            </div>
+                          ))}
+                          {partialQuestions.length > 6 && (
+                            <p className="text-[11px]">
+                              Và {partialQuestions.length - 6} câu Đúng/Sai khác chưa đủ ý.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                      <p>Bạn vẫn muốn nộp bài chứ?</p>
+                    </div>
                   ) : (
                     <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
                       Bạn đã hoàn thành toàn bộ {initialData.questions.length} câu hỏi. Xác nhận nộp bài ngay?

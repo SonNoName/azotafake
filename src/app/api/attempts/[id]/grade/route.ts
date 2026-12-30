@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { computeScaledScore } from "@/lib/grading";
 import type { ExamScoringConfig } from "@/lib/types/exam";
 
 interface GradeEntryInput {
@@ -84,6 +85,12 @@ export async function POST(
         { status: 400 }
       );
     }
+    if (q.type !== "ESSAY") {
+      return NextResponse.json(
+        { error: "Chỉ được chấm tay câu hỏi Tự luận; không thể sửa điểm câu chấm tự động." },
+        { status: 400 }
+      );
+    }
     const pts = Number(item.pointsEarned);
     if (!Number.isFinite(pts) || pts < 0 || pts > q.points + 1e-6) {
       return NextResponse.json(
@@ -93,7 +100,7 @@ export async function POST(
         { status: 400 }
       );
     }
-    const rounded = Math.round(pts * 100) / 100;
+    const rounded = Math.round(pts * 10000) / 10000;
     const isCorrect = q.points > 0 ? rounded >= q.points - 1e-6 : rounded > 0;
     normalizedUpdates.push({
       questionId: q.id,
@@ -106,9 +113,15 @@ export async function POST(
     });
   }
 
-  await prisma.$transaction(
-    normalizedUpdates.map((u) =>
-      prisma.examAnswer.upsert({
+  const scoringConfig = (attempt.exam.scoringConfig as ExamScoringConfig | null) ?? null;
+  const totalRawMax = attempt.exam.questions.reduce((s, q) => s + q.points, 0);
+  const scale = scoringConfig?.targetScale ?? null;
+  const autoQuestions = attempt.exam.questions.filter((q) => q.type !== "ESSAY");
+  const essayQuestions = attempt.exam.questions.filter((q) => q.type === "ESSAY");
+
+  const updatedAttempt = await prisma.$transaction(async (tx) => {
+    for (const u of normalizedUpdates) {
+      await tx.examAnswer.upsert({
         where: { attemptId_questionId: { attemptId: id, questionId: u.questionId } },
         create: {
           attemptId: id,
@@ -123,54 +136,51 @@ export async function POST(
           isCorrect: u.isCorrect,
           teacherFeedback: u.teacherFeedback,
         },
-      })
-    )
-  );
-
-  const freshAnswers = await prisma.examAnswer.findMany({
-    where: { attemptId: id },
-  });
-  const answerByQ = new Map(freshAnswers.map((a) => [a.questionId, a]));
-
-  const essayQuestions = attempt.exam.questions.filter((q) => q.type === "ESSAY");
-  let manualScore = 0;
-  let allEssaysGraded = true;
-
-  for (const eq of essayQuestions) {
-    const ans = answerByQ.get(eq.id);
-    if (!ans || typeof ans.pointsEarned !== "number") {
-      allEssaysGraded = false;
-    } else {
-      manualScore += ans.pointsEarned;
+      });
     }
-  }
-  manualScore = Math.round(manualScore * 100) / 100;
 
-  const autoScore = attempt.autoScore ?? 0;
-  const scoringConfig = (attempt.exam.scoringConfig as ExamScoringConfig | null) ?? null;
-  const totalRawMax = attempt.exam.questions.reduce((s, q) => s + q.points, 0);
-  const scale = scoringConfig?.targetScale;
+    const freshAnswers = await tx.examAnswer.findMany({
+      where: { attemptId: id },
+    });
+    const answerByQ = new Map(freshAnswers.map((a) => [a.questionId, a]));
 
-  let totalScore: number | null = null;
-  if (allEssaysGraded) {
-    const rawTotal = autoScore + manualScore;
-    if (scale && scale > 0 && totalRawMax > 0) {
-      totalScore = Math.round((rawTotal * (scale / totalRawMax)) * 100) / 100;
-    } else {
-      totalScore = Math.round(rawTotal * 100) / 100;
+    let rawAutoScore = 0;
+    for (const aq of autoQuestions) {
+      const ans = answerByQ.get(aq.id);
+      if (ans && typeof ans.pointsEarned === "number" && Number.isFinite(ans.pointsEarned)) {
+        rawAutoScore += ans.pointsEarned;
+      }
     }
-  }
 
-  const updatedAttempt = await prisma.examAttempt.update({
-    where: { id },
-    data: {
-      manualScore,
-      totalScore,
-      status: allEssaysGraded ? "GRADED" : "SUBMITTED",
-    },
-    include: {
-      answers: true,
-    },
+    let rawManualScore = 0;
+    let allEssaysGraded = true;
+    for (const eq of essayQuestions) {
+      const ans = answerByQ.get(eq.id);
+      if (!ans || typeof ans.pointsEarned !== "number" || !Number.isFinite(ans.pointsEarned)) {
+        allEssaysGraded = false;
+      } else {
+        rawManualScore += ans.pointsEarned;
+      }
+    }
+
+    const autoScore = Math.round(rawAutoScore * 100) / 100;
+    const manualScore = Math.round(rawManualScore * 100) / 100;
+    const totalScore = allEssaysGraded
+      ? computeScaledScore(rawAutoScore + rawManualScore, totalRawMax, scale)
+      : null;
+
+    return tx.examAttempt.update({
+      where: { id },
+      data: {
+        autoScore,
+        manualScore,
+        totalScore,
+        status: allEssaysGraded ? "GRADED" : "SUBMITTED",
+      },
+      include: {
+        answers: true,
+      },
+    });
   });
 
   return NextResponse.json({

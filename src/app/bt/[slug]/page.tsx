@@ -221,13 +221,13 @@ export default function StudentHomeworkPage() {
           </div>
           <div className="mt-5 flex gap-3">
             <Link
-              href="/login"
+              href={`/login?next=${encodeURIComponent(`/bt/${homework.slug}`)}`}
               className="inline-flex min-h-[44px] items-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
             >
               Đăng nhập
             </Link>
             <Link
-              href="/register"
+              href={`/register?next=${encodeURIComponent(`/bt/${homework.slug}`)}`}
               className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Đăng ký
@@ -331,35 +331,50 @@ export default function StudentHomeworkPage() {
             </span>
           </div>
 
-          {(submission.score !== null ||
-            submission.teacherComment ||
-            submission.feedbackFileKey) && (
-            <div className="space-y-2 rounded-xl border border-green-200 bg-green-50 p-4 text-sm">
-              {submission.score !== null && (
-                <p className="text-base font-bold text-green-800">
-                  Điểm: {submission.score} / {homework.maxScore}
-                </p>
-              )}
-              {submission.teacherComment && (
-                <div>
-                  <p className="font-semibold text-slate-700">Lời phê của giáo viên:</p>
-                  <p className="whitespace-pre-wrap text-slate-800">
-                    {submission.teacherComment}
+          {submission.status === "GRADED" ? (
+            (submission.score !== null ||
+              submission.teacherComment ||
+              submission.feedbackFileKey) && (
+              <div className="space-y-2 rounded-xl border border-green-200 bg-green-50 p-4 text-sm">
+                {submission.score !== null && (
+                  <p className="text-base font-bold text-green-800">
+                    Điểm: {submission.score} / {homework.maxScore}
                   </p>
-                </div>
-              )}
-              {submission.feedbackFileKey && (
-                <div>
-                  <a
-                    href={fileUrl(submission.feedbackFileKey)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-medium text-blue-600 underline"
-                  >
-                    Xem tệp nhận xét từ giáo viên
-                  </a>
-                </div>
-              )}
+                )}
+                {submission.teacherComment && (
+                  <div>
+                    <p className="font-semibold text-slate-700">Lời phê của giáo viên:</p>
+                    <p className="whitespace-pre-wrap text-slate-800">
+                      {submission.teacherComment}
+                    </p>
+                  </div>
+                )}
+                {submission.feedbackFileKey && (
+                  <div>
+                    <a
+                      href={fileUrl(submission.feedbackFileKey)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-blue-600 underline"
+                    >
+                      Xem tệp nhận xét từ giáo viên
+                    </a>
+                  </div>
+                )}
+              </div>
+            )
+          ) : (
+            <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+              <p className="font-semibold">
+                {submission.resubmitRequested
+                  ? "Đang chờ nộp lại bài"
+                  : "Chờ chấm"}
+              </p>
+              <p className="mt-0.5 text-xs text-blue-800">
+                {submission.resubmitRequested
+                  ? "Giáo viên đã yêu cầu nộp lại bài. Sau khi bạn tải tệp mới lên, điểm lần nộp mới sẽ được chấm lại."
+                  : "Bài làm hiện tại đang chờ giáo viên chấm điểm."}
+              </p>
             </div>
           )}
 
@@ -396,8 +411,13 @@ export default function StudentHomeworkPage() {
           </h2>
 
           {submission?.resubmitRequested && (
-            <div className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
-              Giáo viên đã yêu cầu bạn nộp lại bài này.
+            <div className="space-y-1 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
+              <p className="font-medium">Giáo viên đã yêu cầu bạn nộp lại bài này.</p>
+              {submission.teacherComment && (
+                <p className="whitespace-pre-wrap text-xs">
+                  Hướng dẫn nộp lại: {submission.teacherComment}
+                </p>
+              )}
             </div>
           )}
           {canSubmit.isLate && (

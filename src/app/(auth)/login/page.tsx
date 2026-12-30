@@ -1,16 +1,40 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
+function resolveSafePostAuthPath(nextParam: string | null, role: string): string {
+  const fallback = role === "TEACHER" ? "/teacher" : "/student";
+  if (!nextParam) return fallback;
+  const trimmed = nextParam.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return fallback;
+  }
+  if (trimmed.startsWith("/api/") || trimmed.startsWith("/login") || trimmed.startsWith("/register")) {
+    return fallback;
+  }
+  if (role === "STUDENT" && trimmed.startsWith("/teacher")) return fallback;
+  if (role === "TEACHER" && trimmed.startsWith("/student")) return fallback;
+  return trimmed;
+}
+
 export default function LoginPage() {
   const router = useRouter();
+  const [nextParam, setNextParam] = useState<string | null>(null);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    try {
+      setNextParam(new URLSearchParams(window.location.search).get("next"));
+    } catch {
+      setNextParam(null);
+    }
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -27,7 +51,7 @@ export default function LoginPage() {
         setError(data.error || "Đăng nhập thất bại.");
         return;
       }
-      router.push(data.user.role === "TEACHER" ? "/teacher" : "/student");
+      router.push(resolveSafePostAuthPath(nextParam, data.user.role));
       router.refresh();
     } catch {
       setError("Không thể kết nối máy chủ.");
@@ -51,11 +75,17 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+            <label
+              htmlFor="login-identifier"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-200"
+            >
               Tên đăng nhập, Email hoặc Số điện thoại
             </label>
             <input
+              id="login-identifier"
+              name="identifier"
               type="text"
+              autoComplete="username"
               required
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
@@ -65,11 +95,17 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+            <label
+              htmlFor="login-password"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-200"
+            >
               Mật khẩu
             </label>
             <input
+              id="login-password"
+              name="password"
               type="password"
+              autoComplete="current-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -78,7 +114,10 @@ export default function LoginPage() {
           </div>
 
           {error && (
-            <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:border dark:border-red-500/30 dark:bg-red-950/50 dark:text-red-300">
+            <div
+              role="alert"
+              className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:border dark:border-red-500/30 dark:bg-red-950/50 dark:text-red-300"
+            >
               {error}
             </div>
           )}
@@ -94,7 +133,10 @@ export default function LoginPage() {
 
         <p className="mt-6 text-center text-sm text-slate-600 dark:text-slate-300">
           Chưa có tài khoản?{" "}
-          <Link href="/register" className="font-medium text-blue-600 hover:underline dark:text-sky-400">
+          <Link
+            href={nextParam ? `/register?next=${encodeURIComponent(nextParam)}` : "/register"}
+            className="font-medium text-blue-600 hover:underline dark:text-sky-400"
+          >
             Đăng ký ngay
           </Link>
         </p>

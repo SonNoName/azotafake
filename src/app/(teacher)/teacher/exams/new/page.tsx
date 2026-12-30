@@ -2,10 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExamEditor } from "@/components/exam/ExamEditor";
 import { PdfSheetEditor } from "@/components/exam/PdfSheetEditor";
-import { generateBulkQuestions } from "@/lib/grading";
+import {
+  generateBulkQuestions,
+  normalizeQuestionsShortAnswers,
+  validateExamForPublish,
+} from "@/lib/grading";
 import type {
   ExamScoringConfig,
   ParsedQuestion,
@@ -13,6 +17,24 @@ import type {
 } from "@/lib/types/exam";
 
 type CreationFlow = "WORD_PDF_PARSE" | "PDF_SHEET" | "MANUAL";
+
+interface FlowDraftState {
+  sourceFileKey: string | null;
+  sourceFileName: string | null;
+  parseWarnings: string[];
+  sections: ParsedSection[];
+  questions: ParsedQuestion[];
+  touched: boolean;
+}
+
+const EMPTY_FLOW_STATE: FlowDraftState = {
+  sourceFileKey: null,
+  sourceFileName: null,
+  parseWarnings: [],
+  sections: [],
+  questions: [],
+  touched: false,
+};
 
 interface ClassroomOption {
   id: string;
@@ -29,23 +51,55 @@ export default function NewExamPage() {
   const router = useRouter();
   const [flow, setFlow] = useState<CreationFlow>("WORD_PDF_PARSE");
 
-  // Source & parsed content
-  const [sourceFileKey, setSourceFileKey] = useState<string | null>(null);
-  const [parseWarnings, setParseWarnings] = useState<string[]>([]);
+  // Isolated per-flow source & parsed content so switching Word/PDF/Manual never leaks state
+  const [flowStates, setFlowStates] = useState<Record<CreationFlow, FlowDraftState>>({
+    WORD_PDF_PARSE: { ...EMPTY_FLOW_STATE },
+    PDF_SHEET: { ...EMPTY_FLOW_STATE },
+    MANUAL: { ...EMPTY_FLOW_STATE },
+  });
   const [showFormatGuide, setShowFormatGuide] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [sections, setSections] = useState<ParsedSection[]>([]);
-  const [questions, setQuestions] = useState<ParsedQuestion[]>([]);
   const [scoringConfig, setScoringConfig] = useState<ExamScoringConfig>({
     trueFalseMode: "GRADUATED",
     targetScale: 10,
   });
 
+  const activeFlowRef = useRef<CreationFlow>("WORD_PDF_PARSE");
+  const parseRequestSeqRef = useRef(0);
+  const pdfRequestSeqRef = useRef(0);
+
+  const currentFlowState = flowStates[flow];
+  const sourceFileKey = currentFlowState.sourceFileKey;
+  const sourceFileName = currentFlowState.sourceFileName;
+  const parseWarnings = currentFlowState.parseWarnings;
+  const sections = currentFlowState.sections;
+  const questions = currentFlowState.questions;
+
+  const setSections = useCallback(
+    (nextSections: ParsedSection[]) => {
+      setFlowStates((prev) => ({
+        ...prev,
+        [flow]: { ...prev[flow], sections: nextSections, touched: true },
+      }));
+    },
+    [flow]
+  );
+
+  const setQuestions = useCallback(
+    (nextQuestions: ParsedQuestion[]) => {
+      setFlowStates((prev) => ({
+        ...prev,
+        [flow]: { ...prev[flow], questions: nextQuestions, touched: true },
+      }));
+    },
+    [flow]
+  );
+
   // Settings & metadata
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [folderId, setFolderId] = useState("");
-  const [durationMinutes, setDurationMinutes] = useState(45);
+  const [durationMinutes, setDurationMinutes] = useState<string>("45");
   const [maxAttempts, setMaxAttempts] = useState(1);
   const [openAt, setOpenAt] = useState("");
   const [closeAt, setCloseAt] = useState("");
@@ -64,20 +118,38 @@ export default function NewExamPage() {
   const [classIds, setClassIds] = useState<string[]>([]);
 
   const [classes, setClasses] = useState<ClassroomOption[]>([]);
+  const [classesLoading, setClassesLoading] = useState(true);
+  const [classesError, setClassesError] = useState("");
   const [folders, setFolders] = useState<FolderOption[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  const loadClasses = useCallback(async () => {
+    setClassesLoading(true);
+    setClassesError("");
+    try {
+      const res = await fetch("/api/classes");
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setClassesError(d.error ?? `Không thể tải danh sách lớp (${res.status}).`);
+        return;
+      }
+      const d = await res.json();
+      setClasses(Array.isArray(d.classrooms) ? d.classrooms : []);
+    } catch {
+      setClassesError("Lỗi kết nối khi tải danh sách lớp.");
+    } finally {
+      setClassesLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    fetch("/api/classes")
-      .then((r) => (r.ok ? r.json() : { classrooms: [] }))
-      .then((d) => setClasses(Array.isArray(d.classrooms) ? d.classrooms : []))
-      .catch(() => {});
+    loadClasses();
     fetch("/api/folders?type=EXAM")
       .then((r) => (r.ok ? r.json() : { folders: [] }))
       .then((d) => setFolders(Array.isArray(d.folders) ? d.folders : []))
       .catch(() => {});
-  }, []);
+  }, [loadClasses]);
 
   const computedTotalPoints = useMemo(() => {
     if (scoringConfig.targetScale && scoringConfig.targetScale > 0) {
@@ -87,59 +159,130 @@ export default function NewExamPage() {
     return Math.round(raw * 10000) / 10000 || 10;
   }, [questions, scoringConfig.targetScale]);
 
+  const missingAnswerCount = useMemo(() => {
+    const check = validateExamForPublish({
+      title: title || "draft",
+      mode: flow === "PDF_SHEET" ? "PDF_SHEET" : "PARSED",
+      sourceFileKey: sourceFileKey ?? "placeholder.pdf",
+      durationMinutes: Number(durationMinutes) || 45,
+      isPublished: true,
+      scoringConfig,
+      questions,
+    });
+    return check.fieldErrors.filter((msg) => msg.startsWith("Câu ")).length;
+  }, [title, flow, sourceFileKey, durationMinutes, scoringConfig, questions]);
+
   async function handleParseUpload(file: File) {
+    if (
+      flowStates.WORD_PDF_PARSE.touched &&
+      flowStates.WORD_PDF_PARSE.questions.length > 0 &&
+      !window.confirm("Bạn đã chỉnh sửa câu hỏi. Tải tệp mới sẽ thay thế toàn bộ câu hỏi hiện tại. Tiếp tục?")
+    ) {
+      return;
+    }
+    const seq = ++parseRequestSeqRef.current;
     setError("");
     setUploading(true);
-    setParseWarnings([]);
+    setFlowStates((prev) => ({
+      ...prev,
+      WORD_PDF_PARSE: { ...prev.WORD_PDF_PARSE, parseWarnings: [] },
+    }));
     try {
       const fd = new FormData();
       fd.append("file", file);
       const res = await fetch("/api/exams/parse", { method: "POST", body: fd });
       const data = await res.json();
+      if (seq !== parseRequestSeqRef.current || activeFlowRef.current !== "WORD_PDF_PARSE") {
+        return;
+      }
       if (!res.ok) {
         setError(data.error ?? "Không thể tách đề thi từ tệp.");
         return;
       }
-      setSourceFileKey(data.sourceFileKey ?? null);
-      setSections(Array.isArray(data.sections) ? data.sections : []);
-      setQuestions(Array.isArray(data.questions) ? data.questions : []);
-      setParseWarnings(Array.isArray(data.warnings) ? data.warnings : []);
+      setFlowStates((prev) => ({
+        ...prev,
+        WORD_PDF_PARSE: {
+          sourceFileKey: data.sourceFileKey ?? null,
+          sourceFileName: file.name,
+          sections: Array.isArray(data.sections) ? data.sections : [],
+          questions: Array.isArray(data.questions) ? data.questions : [],
+          parseWarnings: Array.isArray(data.warnings) ? data.warnings : [],
+          touched: false,
+        },
+      }));
       if (!title.trim()) {
         setTitle(file.name.replace(/\.(docx|pdf)$/i, ""));
       }
     } catch {
-      setError("Lỗi tải tệp và tách câu.");
+      if (seq === parseRequestSeqRef.current && activeFlowRef.current === "WORD_PDF_PARSE") {
+        setError("Lỗi tải tệp và tách câu.");
+      }
     } finally {
-      setUploading(false);
+      if (seq === parseRequestSeqRef.current) {
+        setUploading(false);
+      }
     }
   }
 
   async function handleTrySampleParse() {
+    if (
+      flowStates.WORD_PDF_PARSE.touched &&
+      flowStates.WORD_PDF_PARSE.questions.length > 0 &&
+      !window.confirm("Bạn đã chỉnh sửa câu hỏi. Chạy thử đề mẫu sẽ thay thế nội dung hiện tại. Tiếp tục?")
+    ) {
+      return;
+    }
+    const seq = ++parseRequestSeqRef.current;
     setError("");
     setUploading(true);
-    setParseWarnings([]);
+    setFlowStates((prev) => ({
+      ...prev,
+      WORD_PDF_PARSE: { ...prev.WORD_PDF_PARSE, parseWarnings: [] },
+    }));
     try {
       const res = await fetch("/api/exams/parse?sample=1", { method: "POST" });
       const data = await res.json();
+      if (seq !== parseRequestSeqRef.current || activeFlowRef.current !== "WORD_PDF_PARSE") {
+        return;
+      }
       if (!res.ok) {
         setError(data.error ?? "Không thể chạy thử nhận dạng đề mẫu.");
         return;
       }
-      setSourceFileKey(null);
-      setSections(Array.isArray(data.sections) ? data.sections : []);
-      setQuestions(Array.isArray(data.questions) ? data.questions : []);
-      setParseWarnings(Array.isArray(data.warnings) ? data.warnings : []);
+      setFlowStates((prev) => ({
+        ...prev,
+        WORD_PDF_PARSE: {
+          sourceFileKey: null,
+          sourceFileName: "Đề mẫu minh họa 3 dạng",
+          sections: Array.isArray(data.sections) ? data.sections : [],
+          questions: Array.isArray(data.questions) ? data.questions : [],
+          parseWarnings: Array.isArray(data.warnings) ? data.warnings : [],
+          touched: false,
+        },
+      }));
       if (!title.trim()) {
         setTitle(data.sampleTitle ?? "Đề mẫu minh họa 3 dạng");
       }
     } catch {
-      setError("Lỗi kết nối khi chạy thử nhận dạng mẫu.");
+      if (seq === parseRequestSeqRef.current && activeFlowRef.current === "WORD_PDF_PARSE") {
+        setError("Lỗi kết nối khi chạy thử nhận dạng mẫu.");
+      }
     } finally {
-      setUploading(false);
+      if (seq === parseRequestSeqRef.current) {
+        setUploading(false);
+      }
     }
   }
 
   async function handlePdfSheetUpload(file: File) {
+    const isPdfFile =
+      file.name.toLowerCase().endsWith(".pdf") ||
+      file.type === "application/pdf";
+    if (!isPdfFile) {
+      setError("Chế độ phiếu trả lời chỉ chấp nhận tệp định dạng .pdf.");
+      return;
+    }
+    const seq = ++pdfRequestSeqRef.current;
     setError("");
     setUploading(true);
     try {
@@ -148,30 +291,49 @@ export default function NewExamPage() {
       fd.append("folder", "exams");
       const res = await fetch("/api/files/upload", { method: "POST", body: fd });
       const data = await res.json();
+      if (seq !== pdfRequestSeqRef.current || activeFlowRef.current !== "PDF_SHEET") {
+        return;
+      }
       if (!res.ok) {
         setError(data.error ?? "Không thể tải lên tệp PDF.");
         return;
       }
-      setSourceFileKey(data.storageKey ?? null);
+      setFlowStates((prev) => {
+        const cur = prev.PDF_SHEET;
+        return {
+          ...prev,
+          PDF_SHEET: {
+            ...cur,
+            sourceFileKey: data.storageKey ?? null,
+            sourceFileName: file.name,
+            questions:
+              cur.questions.length === 0
+                ? generateBulkQuestions({ count: 10, type: "MCQ", mcqOptionCount: 4 })
+                : cur.questions,
+          },
+        };
+      });
       if (!title.trim()) {
         setTitle(file.name.replace(/\.pdf$/i, ""));
       }
-      if (questions.length === 0) {
-        setQuestions(
-          generateBulkQuestions({ count: 10, type: "MCQ", mcqOptionCount: 4 })
-        );
-      }
     } catch {
-      setError("Lỗi tải tệp PDF.");
+      if (seq === pdfRequestSeqRef.current && activeFlowRef.current === "PDF_SHEET") {
+        setError("Lỗi tải tệp PDF.");
+      }
     } finally {
-      setUploading(false);
+      if (seq === pdfRequestSeqRef.current) {
+        setUploading(false);
+      }
     }
   }
 
   function switchFlow(next: CreationFlow) {
+    parseRequestSeqRef.current += 1;
+    pdfRequestSeqRef.current += 1;
+    activeFlowRef.current = next;
+    setUploading(false);
     setFlow(next);
     setError("");
-    setParseWarnings([]);
   }
 
   function toggleClass(id: string) {
@@ -181,15 +343,31 @@ export default function NewExamPage() {
   }
 
   async function saveExam(isPublished: boolean) {
+    if (uploading) {
+      setError("Tệp đang được xử lý, vui lòng đợi hoàn tất trước khi lưu.");
+      return;
+    }
     setError("");
-    if (!title.trim()) {
-      setError("Vui lòng nhập tiêu đề đề thi.");
+    const normalizedQuestions = normalizeQuestionsShortAnswers(questions);
+    const parsedDuration = durationMinutes.trim() === "" ? NaN : Number(durationMinutes);
+    const mode = flow === "PDF_SHEET" ? "PDF_SHEET" : "PARSED";
+    const validation = validateExamForPublish({
+      title,
+      mode,
+      sourceFileKey,
+      durationMinutes: parsedDuration,
+      openAt: openAt ? new Date(openAt).toISOString() : null,
+      closeAt: closeAt ? new Date(closeAt).toISOString() : null,
+      isPublished,
+      scoringConfig,
+      trueFalseScoringMode: scoringConfig.trueFalseMode ?? "GRADUATED",
+      questions: normalizedQuestions,
+    });
+    if (!validation.ok) {
+      setError(validation.error ?? "Vui lòng kiểm tra lại thông tin đề thi.");
       return;
     }
-    if (flow === "PDF_SHEET" && !sourceFileKey) {
-      setError("Vui lòng tải lên tệp PDF nguyên bản trước khi lưu.");
-      return;
-    }
+
     setSaving(true);
     try {
       const res = await fetch("/api/exams", {
@@ -199,16 +377,16 @@ export default function NewExamPage() {
           title: title.trim(),
           description: description.trim() || null,
           folderId: folderId || null,
-          mode: flow === "PDF_SHEET" ? "PDF_SHEET" : "PARSED",
+          mode,
           sourceFileKey,
           requireLogin,
           password: password.trim() || null,
           openAt: openAt ? new Date(openAt).toISOString() : null,
           closeAt: closeAt ? new Date(closeAt).toISOString() : null,
-          durationMinutes: Number(durationMinutes) || 45,
+          durationMinutes: Number.isFinite(parsedDuration) && parsedDuration >= 1 ? Math.floor(parsedDuration) : 45,
           maxAttempts: Number.isFinite(Number(maxAttempts)) ? Math.max(0, Math.floor(Number(maxAttempts))) : 1,
-          shuffleQuestions,
-          shuffleOptions,
+          shuffleQuestions: mode === "PDF_SHEET" ? false : shuffleQuestions,
+          shuffleOptions: mode === "PDF_SHEET" ? false : shuffleOptions,
           trueFalseScoringMode: scoringConfig.trueFalseMode ?? "GRADUATED",
           scoringConfig,
           showScoreMode,
@@ -223,8 +401,8 @@ export default function NewExamPage() {
           requireWebcam: false,
           totalPoints: computedTotalPoints,
           isPublished,
-          sections: flow === "PDF_SHEET" ? [] : sections,
-          questions,
+          sections: mode === "PDF_SHEET" ? [] : sections,
+          questions: normalizedQuestions,
           classIds,
         }),
       });
@@ -255,7 +433,7 @@ export default function NewExamPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || uploading}
               onClick={() => saveExam(false)}
               className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
@@ -263,11 +441,11 @@ export default function NewExamPage() {
             </button>
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || uploading}
               onClick={() => saveExam(true)}
               className="inline-flex min-h-[42px] items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
-              {saving ? "Đang lưu..." : "Lưu & Xuất bản"}
+              {uploading ? "Đang xử lý tệp..." : saving ? "Đang lưu..." : "Lưu & Xuất bản"}
             </button>
           </div>
         </div>
@@ -358,12 +536,29 @@ export default function NewExamPage() {
                     disabled={uploading}
                     onChange={(e) => {
                       const f = e.target.files?.[0];
+                      e.target.value = "";
                       if (f) handleParseUpload(f);
                     }}
                   />
                 </label>
               </div>
             </div>
+
+            {(sourceFileName || questions.length > 0) && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                {sourceFileName && (
+                  <span>
+                    Tệp: <strong>{sourceFileName}</strong>
+                  </span>
+                )}
+                <span>· {questions.length} câu hỏi</span>
+                {missingAnswerCount > 0 && (
+                  <span className="rounded bg-amber-100 px-2 py-0.5 font-medium text-amber-800">
+                    {missingAnswerCount} mục cần kiểm tra trước xuất bản
+                  </span>
+                )}
+              </div>
+            )}
 
             <div>
               <button
@@ -419,11 +614,18 @@ export default function NewExamPage() {
                   disabled={uploading}
                   onChange={(e) => {
                     const f = e.target.files?.[0];
+                    e.target.value = "";
                     if (f) handlePdfSheetUpload(f);
                   }}
                 />
               </label>
             </div>
+            {sourceFileName && (
+              <p className="mt-2 text-xs text-slate-600">
+                Đã tải lên: <strong>{sourceFileName}</strong> · {questions.length} câu hỏi
+                {missingAnswerCount > 0 ? ` (${missingAnswerCount} mục cần kiểm tra)` : ""}
+              </p>
+            )}
           </section>
         )}
 
@@ -472,7 +674,7 @@ export default function NewExamPage() {
                 min={1}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
                 value={durationMinutes}
-                onChange={(e) => setDurationMinutes(Math.max(1, Number(e.target.value) || 45))}
+                onChange={(e) => setDurationMinutes(e.target.value)}
               />
             </label>
             <label className="text-sm">
@@ -568,22 +770,29 @@ export default function NewExamPage() {
               />
               Yêu cầu đăng nhập
             </label>
-            <label className="flex items-center gap-2">
+            <label className={`flex items-center gap-2 ${flow === "PDF_SHEET" ? "text-slate-400" : ""}`}>
               <input
                 type="checkbox"
-                checked={shuffleQuestions}
+                disabled={flow === "PDF_SHEET"}
+                checked={flow === "PDF_SHEET" ? false : shuffleQuestions}
                 onChange={(e) => setShuffleQuestions(e.target.checked)}
               />
               Đảo thứ tự câu hỏi
             </label>
-            <label className="flex items-center gap-2">
+            <label className={`flex items-center gap-2 ${flow === "PDF_SHEET" ? "text-slate-400" : ""}`}>
               <input
                 type="checkbox"
-                checked={shuffleOptions}
+                disabled={flow === "PDF_SHEET"}
+                checked={flow === "PDF_SHEET" ? false : shuffleOptions}
                 onChange={(e) => setShuffleOptions(e.target.checked)}
               />
               Đảo thứ tự đáp án
             </label>
+            {flow === "PDF_SHEET" && (
+              <span className="self-center text-xs text-amber-700">
+                (Phiếu giữ nguyên thứ tự trong tệp PDF)
+              </span>
+            )}
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -610,11 +819,35 @@ export default function NewExamPage() {
             </label>
           </div>
 
-          {classes.length > 0 && (
-            <div className="border-t pt-3">
-              <div className="mb-2 text-sm font-medium text-slate-700">
-                Giao cho lớp học (để trống nếu thi tự do theo link)
+          <div className="border-t pt-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-medium text-slate-700">
+                Giao cho lớp học
+              </span>
+              <span className="text-xs text-slate-500">
+                {classIds.length === 0
+                  ? "Chỉ chia sẻ qua liên kết"
+                  : `Đã chọn ${classIds.length} lớp`}
+              </span>
+            </div>
+            {classesLoading ? (
+              <p className="text-xs text-slate-500">Đang tải danh sách lớp...</p>
+            ) : classesError ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                <span>{classesError}</span>
+                <button
+                  type="button"
+                  onClick={loadClasses}
+                  className="rounded border border-red-300 bg-white px-2.5 py-1 font-medium text-red-700 hover:bg-red-100"
+                >
+                  Thử lại
+                </button>
               </div>
+            ) : classes.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                Chưa có lớp học nào. Bạn vẫn có thể lưu đề ở chế độ chỉ chia sẻ qua liên kết, hoặc tạo lớp tại Quản lý lớp.
+              </p>
+            ) : (
               <div className="flex flex-wrap gap-2">
                 {classes.map((c) => (
                   <label
@@ -634,8 +867,8 @@ export default function NewExamPage() {
                   </label>
                 ))}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </section>
 
         {/* Editor */}

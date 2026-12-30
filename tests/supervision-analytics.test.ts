@@ -42,6 +42,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import { finalizeAttemptTx } from "@/lib/attempt-finalize";
 import { POST as submitAttempt } from "@/app/api/attempts/[id]/submit/route";
 
 describe("Supervision Tracker (5-second grace window, OS file picker pause, mobile rules)", () => {
@@ -270,7 +271,8 @@ describe("Supervision Tracker (5-second grace window, OS file picker pause, mobi
     expect(guardSrc).toContain("Vui lòng bật chế độ Toàn màn hình để làm bài");
     expect(guardSrc).toContain("Vào Toàn màn hình để tiếp tục");
     expect(guardSrc).toContain("strictKick: false");
-    expect(guardSrc).toContain("graceMs: 3000");
+    expect(guardSrc).toContain("DEFAULT_SUPERVISION_GRACE_MS = 3000");
+    expect(guardSrc).toContain("graceMs: DEFAULT_SUPERVISION_GRACE_MS");
     expect(guardSrc).toContain("bài làm của bạn vẫn được giữ nguyên");
     expect(guardSrc).toContain(
       "Vi phạm đã được ghi nhận và sẽ báo về nhà trường / giáo viên bộ môn."
@@ -706,6 +708,11 @@ describe("Exam Analytics (Phổ điểm & Item Analysis) and Multi-Sheet .xlsx E
     mockDb.examAttempt.findUnique
       .mockResolvedValueOnce({
         id: "att-race",
+        studentId: "stu-1",
+        guestToken: null,
+      })
+      .mockResolvedValueOnce({
+        id: "att-race",
         examId: "ex1",
         studentId: "stu-1",
         guestToken: null,
@@ -772,5 +779,105 @@ describe("Exam Analytics (Phổ điểm & Item Analysis) and Multi-Sheet .xlsx E
     expect(json.status).toBe("GRADED");
     expect(json.result.totalScore).toBe(10);
     expect(mockDb.examAnswer.upsert).not.toHaveBeenCalled();
+  });
+
+  it("ignores late client edits past 30s grace and caps submittedAt to expiresAt in finalizeAttemptTx", async () => {
+    vi.clearAllMocks();
+    const startedAt = new Date("2026-12-17T08:00:00Z");
+    const expiresAt = new Date("2026-12-17T08:45:00Z");
+    const lateNow = new Date(expiresAt.getTime() + 45_000); // 45s past expiresAt (> 30s grace)
+
+    const examObj = {
+      id: "ex1",
+      title: "Đề Toán",
+      mode: "PARSED",
+      totalPoints: 10,
+      closeAt: null,
+      trueFalseScoringMode: "GRADUATED",
+      scoringConfig: null,
+      showScoreMode: "AFTER_SUBMIT",
+      showAnswerMode: "AFTER_SUBMIT",
+      minScoreToViewAnswer: null,
+      hideWrongAnswers: false,
+      questions: [
+        {
+          id: "q1",
+          sectionId: null,
+          orderIndex: 1,
+          type: "MCQ",
+          promptHtml: "<p>1+1?</p>",
+          points: 10,
+          options: [
+            { key: "A", html: "1" },
+            { key: "B", html: "2" },
+          ],
+          correctAnswer: "B",
+          explanationHtml: null,
+        },
+      ],
+    };
+
+    mockDb.examAttempt.findUnique.mockResolvedValueOnce({
+      id: "att-late",
+      examId: "ex1",
+      studentId: "stu-1",
+      guestToken: null,
+      examCode: "101",
+      attemptNumber: 1,
+      status: "IN_PROGRESS",
+      startedAt,
+      expiresAt,
+      submittedAt: null,
+      questionOrder: ["q1"],
+      optionOrder: {},
+      flaggedQuestionIds: [],
+      autoScore: null,
+      manualScore: null,
+      totalScore: null,
+      violationCount: 0,
+      exam: examObj,
+      answers: [{ questionId: "q1", answerData: "A" }], // server has A
+    });
+    mockDb.examAttempt.update.mockResolvedValueOnce({});
+    mockDb.examAnswer.upsert.mockResolvedValueOnce({});
+    mockDb.examAttempt.findUniqueOrThrow.mockResolvedValueOnce({
+      id: "att-late",
+      examId: "ex1",
+      studentId: "stu-1",
+      guestToken: null,
+      examCode: "101",
+      attemptNumber: 1,
+      status: "GRADED",
+      startedAt,
+      expiresAt,
+      submittedAt: expiresAt,
+      questionOrder: ["q1"],
+      optionOrder: {},
+      flaggedQuestionIds: [],
+      autoScore: 0,
+      manualScore: 0,
+      totalScore: 0,
+      violationCount: 0,
+      exam: examObj,
+      answers: [{ questionId: "q1", answerData: "A", isCorrect: false, pointsEarned: 0 }],
+    });
+
+    const res = await finalizeAttemptTx({
+      attemptId: "att-late",
+      finalAnswers: { q1: "B" }, // client tries to send correct B past grace
+      now: lateNow,
+    });
+
+    expect(res.ignoredLateEdits).toBe(true);
+    expect(mockDb.examAttempt.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: "GRADED",
+          submittedAt: expiresAt,
+          autoScore: 0,
+          totalScore: 0,
+        }),
+      })
+    );
   });
 });

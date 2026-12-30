@@ -16,6 +16,242 @@ function round4(n: number): number {
   return Math.round(n * 10000) / 10000;
 }
 
+export function parseShortAnswerVariants(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw
+      .map((v) => String(v ?? "").trim())
+      .filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    return raw
+      .split("|")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+export function normalizeQuestionsShortAnswers<
+  T extends { type: QuestionType; correctAnswer?: unknown },
+>(questions: T[]): T[] {
+  return questions.map((q) =>
+    q.type === "SHORT_ANSWER"
+      ? { ...q, correctAnswer: parseShortAnswerVariants(q.correctAnswer) }
+      : q
+  );
+}
+
+export function computeScaledScore(
+  rawScore: number,
+  rawMaxPoints: number,
+  targetScale?: number | null
+): number {
+  if (targetScale && Number.isFinite(targetScale) && targetScale > 0 && rawMaxPoints > 0) {
+    return Math.round((rawScore * (targetScale / rawMaxPoints)) * 100) / 100;
+  }
+  return Math.round(rawScore * 100) / 100;
+}
+
+export interface ExamValidationInput {
+  title?: string | null;
+  mode?: string | null;
+  sourceFileKey?: string | null;
+  durationMinutes?: unknown;
+  openAt?: string | Date | null;
+  closeAt?: string | Date | null;
+  isPublished?: boolean;
+  scoringConfig?: ExamScoringConfig | null;
+  trueFalseScoringMode?: string | null;
+  questions?: Array<{
+    type: QuestionType;
+    points?: unknown;
+    options?: unknown;
+    correctAnswer?: unknown;
+  }>;
+}
+
+export interface ExamValidationResult {
+  ok: boolean;
+  error?: string;
+  fieldErrors: string[];
+}
+
+export function validateExamForPublish(
+  input: ExamValidationInput
+): ExamValidationResult {
+  const fieldErrors: string[] = [];
+
+  if (!input.title || !String(input.title).trim()) {
+    fieldErrors.push("Vui lòng nhập tiêu đề đề thi.");
+  }
+
+  const mode = input.mode === "PDF_SHEET" ? "PDF_SHEET" : "PARSED";
+  if (
+    mode === "PDF_SHEET" &&
+    input.sourceFileKey &&
+    !String(input.sourceFileKey).toLowerCase().endsWith(".pdf")
+  ) {
+    fieldErrors.push("Chế độ phiếu PDF chỉ chấp nhận tệp nguồn .pdf.");
+  }
+
+  const questions = Array.isArray(input.questions) ? input.questions : [];
+  const allowedTypes = new Set<string>(["MCQ", "TRUE_FALSE", "SHORT_ANSWER"]);
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i];
+    if (!allowedTypes.has(q?.type)) {
+      fieldErrors.push(
+        `Câu ${i + 1}: Đề thi chỉ hỗ trợ 3 dạng Trắc nghiệm, Đúng/Sai và Trả lời ngắn.`
+      );
+      break;
+    }
+    const pts = Number(q.points);
+    if (!Number.isFinite(pts) || pts < 0) {
+      fieldErrors.push(`Câu ${i + 1} có điểm không hợp lệ (không được âm).`);
+    }
+  }
+
+  if (!input.isPublished) {
+    return fieldErrors.length > 0
+      ? { ok: false, error: fieldErrors[0], fieldErrors }
+      : { ok: true, fieldErrors: [] };
+  }
+
+  if (mode === "PDF_SHEET" && !input.sourceFileKey) {
+    fieldErrors.push("Vui lòng tải lên tệp PDF nguyên bản trước khi xuất bản.");
+  }
+
+  const duration = Number(input.durationMinutes);
+  if (!Number.isFinite(duration) || duration < 1) {
+    fieldErrors.push("Thời gian làm bài phải lớn hơn hoặc bằng 1 phút.");
+  }
+
+  const openDate = input.openAt ? new Date(input.openAt) : null;
+  const closeDate = input.closeAt ? new Date(input.closeAt) : null;
+  if (openDate && Number.isNaN(openDate.getTime())) {
+    fieldErrors.push("Thời gian mở đề không hợp lệ.");
+  }
+  if (closeDate && Number.isNaN(closeDate.getTime())) {
+    fieldErrors.push("Thời gian đóng đề không hợp lệ.");
+  }
+  if (
+    openDate &&
+    closeDate &&
+    !Number.isNaN(openDate.getTime()) &&
+    !Number.isNaN(closeDate.getTime()) &&
+    closeDate.getTime() <= openDate.getTime()
+  ) {
+    fieldErrors.push("Thời gian đóng đề phải sau thời gian mở đề.");
+  }
+
+  const targetScale = input.scoringConfig?.targetScale;
+  if (
+    targetScale !== undefined &&
+    targetScale !== null &&
+    (!Number.isFinite(Number(targetScale)) || Number(targetScale) <= 0)
+  ) {
+    fieldErrors.push("Thang điểm quy đổi phải lớn hơn 0.");
+  }
+
+  if (questions.length === 0) {
+    fieldErrors.push("Đề thi chưa có câu hỏi nào, không thể xuất bản.");
+  }
+
+  const tfMode =
+    input.trueFalseScoringMode ??
+    input.scoringConfig?.trueFalseMode ??
+    "GRADUATED";
+  const customSteps = input.scoringConfig?.customTrueFalseSteps;
+
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i];
+    const label = `Câu ${i + 1}`;
+    const qPoints = Number(q.points);
+    if (!Number.isFinite(qPoints) || qPoints <= 0) {
+      fieldErrors.push(`${label}: Điểm câu hỏi khi xuất bản phải lớn hơn 0.`);
+    }
+
+    if (q.type === "MCQ") {
+      const opts = Array.isArray(q.options) ? (q.options as McqOptionItem[]) : [];
+      if (opts.length < 2) {
+        fieldErrors.push(`${label} (Trắc nghiệm) cần ít nhất 2 lựa chọn.`);
+        continue;
+      }
+      const validKeys = new Set(
+        opts.map((o) => String(o?.key ?? "").trim().toUpperCase()).filter(Boolean)
+      );
+      const ans =
+        typeof q.correctAnswer === "string"
+          ? q.correctAnswer.trim().toUpperCase()
+          : "";
+      if (!ans || !validKeys.has(ans)) {
+        fieldErrors.push(`${label} (Trắc nghiệm) chưa chọn đáp án đúng.`);
+      }
+    } else if (q.type === "TRUE_FALSE") {
+      const opts = Array.isArray(q.options) ? (q.options as TrueFalseSubItem[]) : [];
+      const expectedMap = resolveExpectedTrueFalse(q.correctAnswer, q.options);
+      const subCount = opts.length > 0 ? opts.length : Object.keys(expectedMap).length;
+
+      if (subCount < 1) {
+        fieldErrors.push(`${label} (Đúng/Sai) chưa có mệnh đề nào.`);
+        continue;
+      }
+
+      if (opts.length > 0) {
+        const missingSub = opts.some(
+          (item) => typeof expectedMap[String(item.key ?? "").toLowerCase()] !== "boolean"
+        );
+        if (missingSub) {
+          fieldErrors.push(`${label} (Đúng/Sai) còn mệnh đề chưa chọn Đúng/Sai.`);
+        }
+      }
+
+      if (tfMode === "CUSTOM") {
+        let prevStep = -Infinity;
+        for (let k = 1; k <= subCount; k++) {
+          const rawStep =
+            customSteps?.[k] ??
+            (customSteps as unknown as Record<string, unknown> | undefined)?.[String(k)];
+          if (rawStep === undefined || rawStep === null || rawStep === "") {
+            fieldErrors.push(
+              `${label} (Đúng/Sai): Thiếu mức điểm tùy chỉnh cho ${k} ý đúng.`
+            );
+            break;
+          }
+          const stepVal = Number(rawStep);
+          if (!Number.isFinite(stepVal) || stepVal < 0) {
+            fieldErrors.push(
+              `${label} (Đúng/Sai): Mức điểm tùy chỉnh cho ${k} ý đúng không được âm.`
+            );
+            break;
+          }
+          if (Number.isFinite(qPoints) && stepVal > qPoints + 1e-6) {
+            fieldErrors.push(
+              `${label} (Đúng/Sai): Mức điểm tùy chỉnh cho ${k} ý đúng (${stepVal}) vượt quá điểm tối đa của câu (${qPoints}).`
+            );
+            break;
+          }
+          if (k > 1 && stepVal < prevStep - 1e-6) {
+            fieldErrors.push(
+              `${label} (Đúng/Sai): Mức điểm tùy chỉnh không được giảm dần (${k} ý đúng: ${stepVal} < ${prevStep}).`
+            );
+            break;
+          }
+          prevStep = stepVal;
+        }
+      }
+    } else if (q.type === "SHORT_ANSWER") {
+      const accepted = parseShortAnswerVariants(q.correctAnswer);
+      if (accepted.length === 0) {
+        fieldErrors.push(`${label} (Trả lời ngắn) chưa có đáp án đúng.`);
+      }
+    }
+  }
+
+  return fieldErrors.length > 0
+    ? { ok: false, error: fieldErrors[0], fieldErrors }
+    : { ok: true, fieldErrors: [] };
+}
+
 export function hasInvalidDecimalComma(raw: string): boolean {
   const trimmed = String(raw ?? "")
     .replace(/[\u2212\u2013]/g, "-")
@@ -244,7 +480,8 @@ function scoreTrueFalse(
   mode: TrueFalseScoringMode,
   scoringConfig?: ExamScoringConfig | null
 ): number {
-  if (totalSubItems <= 0 || correctCount <= 0) return 0;
+  const safeMax = Math.max(0, Number.isFinite(maxPoints) ? maxPoints : 0);
+  if (totalSubItems <= 0 || correctCount <= 0 || safeMax <= 0) return 0;
 
   if (mode === "CUSTOM") {
     const steps = scoringConfig?.customTrueFalseSteps;
@@ -252,20 +489,21 @@ function scoreTrueFalse(
     const val =
       steps[correctCount] ??
       (steps as unknown as Record<string, number>)[String(correctCount)];
-    return typeof val === "number" && Number.isFinite(val) ? round4(val) : 0;
+    if (typeof val !== "number" || !Number.isFinite(val) || val <= 0) return 0;
+    return round4(Math.min(safeMax, val));
   }
 
   if (mode === "EQUAL") {
-    return round4((correctCount / totalSubItems) * maxPoints);
+    return round4(Math.min(safeMax, (correctCount / totalSubItems) * safeMax));
   }
 
   // GRADUATED (2025 MoET default: 10% / 25% / 50% / 100% for 4 sub-items)
-  if (correctCount >= totalSubItems) return round4(maxPoints);
+  if (correctCount >= totalSubItems) return round4(safeMax);
   if (totalSubItems === 4) {
     const weights = [0, 0.1, 0.25, 0.5, 1.0];
-    return round4((weights[correctCount] ?? 0) * maxPoints);
+    return round4(Math.min(safeMax, (weights[correctCount] ?? 0) * safeMax));
   }
-  return round4(Math.pow(0.5, totalSubItems - correctCount) * maxPoints);
+  return round4(Math.min(safeMax, Math.pow(0.5, totalSubItems - correctCount) * safeMax));
 }
 
 export function gradeAttemptAnswers(
@@ -354,14 +592,7 @@ export function gradeAttemptAnswers(
         maxPoints: q.points,
       });
     } else if (q.type === "SHORT_ANSWER") {
-      const acceptedList: string[] = Array.isArray(q.correctAnswer)
-        ? q.correctAnswer.map(String)
-        : typeof q.correctAnswer === "string"
-          ? q.correctAnswer
-              .split("|")
-              .map((s) => s.trim())
-              .filter(Boolean)
-          : [];
+      const acceptedList = parseShortAnswerVariants(q.correctAnswer);
 
       const rawText =
         typeof rawAns === "string" || typeof rawAns === "number"

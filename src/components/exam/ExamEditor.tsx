@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import "katex/dist/katex.min.css";
 import { BulkQuestionGenerator } from "@/components/exam/BulkQuestionGenerator";
 import { ScoringConfigPanel } from "@/components/exam/ScoringConfigPanel";
+import { parseShortAnswerVariants } from "@/lib/grading";
 import { renderLatexHtml } from "@/lib/latex";
 import type {
   ExamScoringConfig,
@@ -21,6 +22,7 @@ interface Props {
   onSectionsChange: (sections: ParsedSection[]) => void;
   onQuestionsChange: (questions: ParsedQuestion[]) => void;
   onScoringConfigChange: (config: ExamScoringConfig) => void;
+  readOnly?: boolean;
 }
 
 const MCQ_KEYS = ["A", "B", "C", "D", "E", "F", "G", "H"];
@@ -50,6 +52,7 @@ export function ExamEditor({
   onSectionsChange,
   onQuestionsChange,
   onScoringConfigChange,
+  readOnly = false,
 }: Props) {
   const [showPreview, setShowPreview] = useState(true);
   const [newSectionTitle, setNewSectionTitle] = useState("");
@@ -124,36 +127,42 @@ export function ExamEditor({
 
   return (
     <div className="space-y-6">
-      <ScoringConfigPanel
-        questions={questions}
-        config={scoringConfig}
-        onConfigChange={onScoringConfigChange}
-        onQuestionsChange={onQuestionsChange}
-        tfSubItemCount={maxTfItems}
-      />
+      {!readOnly && (
+        <ScoringConfigPanel
+          questions={questions}
+          config={scoringConfig}
+          onConfigChange={onScoringConfigChange}
+          onQuestionsChange={onQuestionsChange}
+          tfSubItemCount={maxTfItems}
+        />
+      )}
 
-      <BulkQuestionGenerator questions={questions} onChange={onQuestionsChange} />
+      {!readOnly && (
+        <BulkQuestionGenerator questions={questions} onChange={onQuestionsChange} />
+      )}
 
       {/* Section Manager */}
       <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Phần / Nhóm câu hỏi ({sections.length})</h3>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              placeholder="Tên phần mới (vd: Phần I. Đọc hiểu)"
-              className="rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              value={newSectionTitle}
-              onChange={(e) => setNewSectionTitle(e.target.value)}
-            />
-            <button
-              type="button"
-              onClick={addSection}
-              className="rounded bg-slate-800 px-3 py-1 text-sm text-white hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600"
-            >
-              Thêm phần
-            </button>
-          </div>
+          {!readOnly && (
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                placeholder="Tên phần mới (vd: Phần I. Đọc hiểu)"
+                className="min-w-0 rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                value={newSectionTitle}
+                onChange={(e) => setNewSectionTitle(e.target.value)}
+              />
+              <button
+                type="button"
+                onClick={addSection}
+                className="rounded bg-slate-800 px-3 py-1 text-sm text-white hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600"
+              >
+                Thêm phần
+              </button>
+            </div>
+          )}
         </div>
         {sections.length > 0 && (
           <div className="space-y-2">
@@ -162,30 +171,35 @@ export function ExamEditor({
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
-                    className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-sm font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    disabled={readOnly}
+                    className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-sm font-medium text-slate-900 disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     value={sec.title}
                     onChange={(e) => updateSection(idx, { title: e.target.value })}
                   />
                   <label className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-300">
                     <input
                       type="checkbox"
+                      disabled={readOnly}
                       checked={sec.keepTogether}
                       onChange={(e) => updateSection(idx, { keepTogether: e.target.checked })}
                     />
                     Giữ liền mạch khi trộn đề
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => removeSection(idx)}
-                    className="text-xs text-red-600 hover:underline dark:text-red-400"
-                  >
-                    Xóa phần
-                  </button>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => removeSection(idx)}
+                      className="text-xs text-red-600 hover:underline dark:text-red-400"
+                    >
+                      Xóa phần
+                    </button>
+                  )}
                 </div>
                 <textarea
                   rows={2}
+                  disabled={readOnly}
                   placeholder="Đoạn văn / ngữ liệu chung của phần (tùy chọn, hỗ trợ $LaTeX$)"
-                  className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   value={sec.passageHtml ?? ""}
                   onChange={(e) => updateSection(idx, { passageHtml: e.target.value || null })}
                 />
@@ -225,7 +239,8 @@ export function ExamEditor({
                 </span>
                 {sections.length > 0 && (
                   <select
-                    className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    disabled={readOnly}
+                    className="min-w-0 max-w-full rounded border border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-900 disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     value={q.sectionTempId ?? ""}
                     onChange={(e) =>
                       updateQuestion(idx, { sectionTempId: e.target.value || null })
@@ -245,38 +260,43 @@ export function ExamEditor({
                     type="number"
                     min={0}
                     step="0.05"
-                    className="w-20 rounded border border-slate-300 bg-white px-2 py-0.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    disabled={readOnly}
+                    className="w-20 rounded border border-slate-300 bg-white px-2 py-0.5 text-sm text-slate-900 disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     value={q.points}
                     onChange={(e) =>
                       updateQuestion(idx, { points: Math.max(0, Number(e.target.value) || 0) })
                     }
                   />
                 </label>
-                <button
-                  type="button"
-                  disabled={idx === 0}
-                  onClick={() => moveQuestion(idx, -1)}
-                  className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-700 disabled:opacity-30 dark:border-slate-700 dark:text-slate-200"
-                  title="Lên"
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  disabled={idx === questions.length - 1}
-                  onClick={() => moveQuestion(idx, 1)}
-                  className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-700 disabled:opacity-30 dark:border-slate-700 dark:text-slate-200"
-                  title="Xuống"
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  onClick={() => removeQuestion(idx)}
-                  className="rounded border border-red-200 px-2 py-0.5 text-xs text-red-600 hover:bg-red-50 dark:border-red-800/70 dark:text-red-400 dark:hover:bg-red-950/40"
-                >
-                  Xóa
-                </button>
+                {!readOnly && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => moveQuestion(idx, -1)}
+                      className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-700 disabled:opacity-30 dark:border-slate-700 dark:text-slate-200"
+                      title="Lên"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === questions.length - 1}
+                      onClick={() => moveQuestion(idx, 1)}
+                      className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-700 disabled:opacity-30 dark:border-slate-700 dark:text-slate-200"
+                      title="Xuống"
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeQuestion(idx)}
+                      className="rounded border border-red-200 px-2 py-0.5 text-xs text-red-600 hover:bg-red-50 dark:border-red-800/70 dark:text-red-400 dark:hover:bg-red-950/40"
+                    >
+                      Xóa
+                    </button>
+                  </>
+                )}
               </div>
 
               {/* Prompt */}
@@ -286,7 +306,8 @@ export function ExamEditor({
                 </label>
                 <textarea
                   rows={2}
-                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  disabled={readOnly}
+                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   value={q.promptHtml}
                   onChange={(e) => updateQuestion(idx, { promptHtml: e.target.value })}
                 />
@@ -298,67 +319,88 @@ export function ExamEditor({
               </div>
 
               {/* Type-specific answer / options */}
-              {q.type === "MCQ" && (
+              {q.type === "MCQ" && (() => {
+                const mcqOpts = (q.options as McqOptionItem[]) || [];
+                const validMcqKeys = new Set(mcqOpts.map((o) => o.key.toUpperCase()));
+                const currentMcqAns =
+                  typeof q.correctAnswer === "string"
+                    ? q.correctAnswer.trim().toUpperCase()
+                    : "";
+                const needsMcqAnswer = !currentMcqAns || !validMcqKeys.has(currentMcqAns);
+                return (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                      Đáp án trắc nghiệm (chọn đáp án đúng, bấm # để cố định vị trí khi đảo đáp án)
-                    </span>
-                    <div className="flex gap-2">
-                      {Array.isArray(q.options) && q.options.length < 8 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const cur = (q.options as McqOptionItem[]) || [];
-                            const nextKey = MCQ_KEYS[cur.length];
-                            if (!nextKey) return;
-                            updateQuestion(idx, {
-                              options: [...cur, { key: nextKey, html: "", locked: false }],
-                            });
-                          }}
-                          className="text-xs text-blue-600 hover:underline dark:text-sky-300"
-                        >
-                          + Thêm lựa chọn
-                        </button>
-                      )}
-                      {Array.isArray(q.options) && q.options.length > 2 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const cur = (q.options as McqOptionItem[]).slice(0, -1);
-                            const validKeys = new Set(cur.map((o) => o.key));
-                            updateQuestion(idx, {
-                              options: cur,
-                              correctAnswer:
-                                typeof q.correctAnswer === "string" && validKeys.has(q.correctAnswer)
-                                  ? q.correctAnswer
-                                  : cur[0]?.key ?? "A",
-                            });
-                          }}
-                          className="text-xs text-slate-500 hover:underline dark:text-slate-400"
-                        >
-                          − Bớt lựa chọn
-                        </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                        Đáp án trắc nghiệm (chọn đáp án đúng, bấm # để cố định vị trí khi đảo đáp án)
+                      </span>
+                      {needsMcqAnswer && (
+                        <span className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                          Cần chọn đáp án đúng
+                        </span>
                       )}
                     </div>
+                    {!readOnly && (
+                      <div className="flex gap-2">
+                        {mcqOpts.length < 8 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextKey = MCQ_KEYS[mcqOpts.length];
+                              if (!nextKey) return;
+                              updateQuestion(idx, {
+                                options: [...mcqOpts, { key: nextKey, html: "", locked: false }],
+                              });
+                            }}
+                            className="text-xs text-blue-600 hover:underline dark:text-sky-300"
+                          >
+                            + Thêm lựa chọn
+                          </button>
+                        )}
+                        {mcqOpts.length > 2 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const cur = mcqOpts.slice(0, -1);
+                              const validKeys = new Set(cur.map((o) => o.key.toUpperCase()));
+                              const curAns =
+                                typeof q.correctAnswer === "string"
+                                  ? q.correctAnswer.trim().toUpperCase()
+                                  : "";
+                              updateQuestion(idx, {
+                                options: cur,
+                                correctAnswer:
+                                  curAns && validKeys.has(curAns)
+                                    ? q.correctAnswer
+                                    : "",
+                              });
+                            }}
+                            className="text-xs text-slate-500 hover:underline dark:text-slate-400"
+                          >
+                            − Bớt lựa chọn
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="space-y-1.5">
-                    {((q.options as McqOptionItem[]) || []).map((opt, oIdx) => {
+                    {mcqOpts.map((opt, oIdx) => {
                       const isCorrect =
-                        typeof q.correctAnswer === "string" &&
-                        q.correctAnswer.toUpperCase() === opt.key.toUpperCase();
+                        currentMcqAns.length > 0 &&
+                        currentMcqAns === opt.key.toUpperCase();
                       return (
                         <div key={opt.key} className="space-y-1">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <input
                               type="radio"
                               name={`mcq-key-${q.tempId}`}
+                              disabled={readOnly}
                               checked={isCorrect}
                               onChange={() => updateQuestion(idx, { correctAnswer: opt.key })}
                               title="Chọn làm đáp án đúng"
                             />
                             <span
-                              className={`w-6 text-center text-sm font-bold ${
+                              className={`w-6 shrink-0 text-center text-sm font-bold ${
                                 isCorrect ? "text-emerald-700 dark:text-emerald-400" : "text-slate-700 dark:text-slate-300"
                               }`}
                             >
@@ -366,23 +408,25 @@ export function ExamEditor({
                             </span>
                             <input
                               type="text"
-                              className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                              disabled={readOnly}
+                              className="min-w-0 flex-1 basis-44 rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                               placeholder={`Nội dung đáp án ${opt.key}`}
                               value={opt.html}
                               onChange={(e) => {
-                                const opts = [...((q.options as McqOptionItem[]) || [])];
+                                const opts = [...mcqOpts];
                                 opts[oIdx] = { ...opt, html: e.target.value };
                                 updateQuestion(idx, { options: opts });
                               }}
                             />
                             <button
                               type="button"
+                              disabled={readOnly}
                               onClick={() => {
-                                const opts = [...((q.options as McqOptionItem[]) || [])];
+                                const opts = [...mcqOpts];
                                 opts[oIdx] = { ...opt, locked: !opt.locked };
                                 updateQuestion(idx, { options: opts });
                               }}
-                              className={`rounded border px-2 py-1 text-xs font-semibold ${
+                              className={`shrink-0 rounded border px-2 py-1 text-xs font-semibold disabled:opacity-60 ${
                                 opt.locked
                                   ? "border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-500/60 dark:bg-amber-950/50 dark:text-amber-200"
                                   : "border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
@@ -393,7 +437,7 @@ export function ExamEditor({
                             </button>
                           </div>
                           {showPreview && opt.html && (
-                            <div className="ml-12">
+                            <div className="ml-8 sm:ml-12">
                               <MathPreview html={opt.html} className="text-xs text-slate-600 dark:text-slate-300" />
                             </div>
                           )}
@@ -402,49 +446,52 @@ export function ExamEditor({
                     })}
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {q.type === "TRUE_FALSE" && (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-medium text-slate-600 dark:text-slate-300">Các mệnh đề Đúng/Sai</span>
-                    <div className="flex gap-2">
-                      {Array.isArray(q.options) && q.options.length < 8 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const cur = (q.options as TrueFalseSubItem[]) || [];
-                            const nextKey = TF_KEYS[cur.length];
-                            if (!nextKey) return;
-                            const nextOpts = [...cur, { key: nextKey, html: "", isTrue: true }];
-                            const nextAns = {
-                              ...((q.correctAnswer as Record<string, boolean>) || {}),
-                              [nextKey]: true,
-                            };
-                            updateQuestion(idx, { options: nextOpts, correctAnswer: nextAns });
-                          }}
-                          className="text-xs text-blue-600 hover:underline dark:text-sky-300"
-                        >
-                          + Thêm ý
-                        </button>
-                      )}
-                      {Array.isArray(q.options) && q.options.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const cur = (q.options as TrueFalseSubItem[]) || [];
-                            const removed = cur[cur.length - 1];
-                            const nextOpts = cur.slice(0, -1);
-                            const nextAns = { ...((q.correctAnswer as Record<string, boolean>) || {}) };
-                            if (removed) delete nextAns[removed.key];
-                            updateQuestion(idx, { options: nextOpts, correctAnswer: nextAns });
-                          }}
-                          className="text-xs text-slate-500 hover:underline dark:text-slate-400"
-                        >
-                          − Bớt ý
-                        </button>
-                      )}
-                    </div>
+                    {!readOnly && (
+                      <div className="flex gap-2">
+                        {Array.isArray(q.options) && q.options.length < 8 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const cur = (q.options as TrueFalseSubItem[]) || [];
+                              const nextKey = TF_KEYS[cur.length];
+                              if (!nextKey) return;
+                              const nextOpts = [...cur, { key: nextKey, html: "", isTrue: true }];
+                              const nextAns = {
+                                ...((q.correctAnswer as Record<string, boolean>) || {}),
+                                [nextKey]: true,
+                              };
+                              updateQuestion(idx, { options: nextOpts, correctAnswer: nextAns });
+                            }}
+                            className="text-xs text-blue-600 hover:underline dark:text-sky-300"
+                          >
+                            + Thêm ý
+                          </button>
+                        )}
+                        {Array.isArray(q.options) && q.options.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const cur = (q.options as TrueFalseSubItem[]) || [];
+                              const removed = cur[cur.length - 1];
+                              const nextOpts = cur.slice(0, -1);
+                              const nextAns = { ...((q.correctAnswer as Record<string, boolean>) || {}) };
+                              if (removed) delete nextAns[removed.key];
+                              updateQuestion(idx, { options: nextOpts, correctAnswer: nextAns });
+                            }}
+                            className="text-xs text-slate-500 hover:underline dark:text-slate-400"
+                          >
+                            − Bớt ý
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="space-y-1.5">
                     {((q.options as TrueFalseSubItem[]) || []).map((item, sIdx) => {
@@ -454,6 +501,7 @@ export function ExamEditor({
                           : {};
                       const isTrue = ansMap[item.key] ?? item.isTrue;
                       const setSubVal = (val: boolean) => {
+                        if (readOnly) return;
                         const nextOpts = [...((q.options as TrueFalseSubItem[]) || [])];
                         nextOpts[sIdx] = { ...item, isTrue: val };
                         updateQuestion(idx, {
@@ -463,11 +511,12 @@ export function ExamEditor({
                       };
                       return (
                         <div key={item.key} className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <span className="w-6 text-center text-sm font-semibold text-slate-700 dark:text-slate-300">{item.key})</span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="w-6 shrink-0 text-center text-sm font-semibold text-slate-700 dark:text-slate-300">{item.key})</span>
                             <input
                               type="text"
-                              className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                              disabled={readOnly}
+                              className="min-w-0 flex-1 basis-44 rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                               placeholder={`Nội dung ý ${item.key}`}
                               value={item.html}
                               onChange={(e) => {
@@ -476,11 +525,12 @@ export function ExamEditor({
                                 updateQuestion(idx, { options: nextOpts });
                               }}
                             />
-                            <div className="flex overflow-hidden rounded border border-slate-300 text-xs font-medium dark:border-slate-700">
+                            <div className="flex shrink-0 overflow-hidden rounded border border-slate-300 text-xs font-medium dark:border-slate-700">
                               <button
                                 type="button"
+                                disabled={readOnly}
                                 onClick={() => setSubVal(true)}
-                                className={`px-2.5 py-1 ${
+                                className={`px-2.5 py-1 disabled:opacity-75 ${
                                   isTrue ? "bg-emerald-600 text-white" : "bg-white text-slate-600 dark:bg-slate-800 dark:text-slate-300"
                                 }`}
                               >
@@ -488,8 +538,9 @@ export function ExamEditor({
                               </button>
                               <button
                                 type="button"
+                                disabled={readOnly}
                                 onClick={() => setSubVal(false)}
-                                className={`px-2.5 py-1 ${
+                                className={`px-2.5 py-1 disabled:opacity-75 ${
                                   !isTrue ? "bg-rose-600 text-white" : "bg-white text-slate-600 dark:bg-slate-800 dark:text-slate-300"
                                 }`}
                               >
@@ -509,31 +560,53 @@ export function ExamEditor({
                 </div>
               )}
 
-              {q.type === "SHORT_ANSWER" && (
-                <div className="space-y-1">
+              {q.type === "SHORT_ANSWER" && (() => {
+                const rawDisplay = Array.isArray(q.correctAnswer)
+                  ? q.correctAnswer.join(" | ")
+                  : typeof q.correctAnswer === "string"
+                    ? q.correctAnswer
+                    : "";
+                const variants = parseShortAnswerVariants(rawDisplay);
+                return (
+                <div className="space-y-1.5">
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
                     Đáp án chấp nhận (ngăn cách bằng dấu | nếu có nhiều đáp án, vd: -1.25 | -5/4 — chỉ dùng dấu chấm . cho số thập phân)
                   </label>
                   <input
                     type="text"
-                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                    value={
-                      Array.isArray(q.correctAnswer)
-                        ? q.correctAnswer.join(" | ")
-                        : typeof q.correctAnswer === "string"
-                          ? q.correctAnswer
-                          : ""
-                    }
+                    disabled={readOnly}
+                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    value={rawDisplay}
                     onChange={(e) => {
-                      const vals = e.target.value
-                        .split("|")
-                        .map((s) => s.trim())
-                        .filter(Boolean);
-                      updateQuestion(idx, { correctAnswer: vals.length ? vals : [""] });
+                      updateQuestion(idx, { correctAnswer: e.target.value });
+                    }}
+                    onBlur={(e) => {
+                      const parsed = parseShortAnswerVariants(e.target.value);
+                      updateQuestion(idx, { correctAnswer: parsed });
                     }}
                   />
+                  {variants.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="text-slate-500 dark:text-slate-400">
+                        Đã nhận diện {variants.length} đáp án:
+                      </span>
+                      {variants.map((v, vIdx) => (
+                        <span
+                          key={`${v}-${vIdx}`}
+                          className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-xs text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/50 dark:text-emerald-200"
+                        >
+                          {v}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-amber-700 dark:text-amber-300">
+                      Cần nhập ít nhất 1 đáp án đúng trước khi xuất bản.
+                    </div>
+                  )}
                 </div>
-              )}
+                );
+              })()}
 
               {/* Explanation */}
               <div className="space-y-1">
@@ -542,7 +615,8 @@ export function ExamEditor({
                 </label>
                 <textarea
                   rows={2}
-                  className="w-full rounded border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  disabled={readOnly}
+                  className="w-full rounded border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   placeholder="Nhập lời giải..."
                   value={q.explanationHtml ?? ""}
                   onChange={(e) =>

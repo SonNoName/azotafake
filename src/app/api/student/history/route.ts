@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { finalizeExpiredAttempts } from "@/lib/attempt-finalize";
 import { filterAttemptResultForViewer } from "@/lib/exam-visibility";
 import type { ExamScoringConfig } from "@/lib/types/exam";
 
@@ -18,6 +19,7 @@ export async function GET() {
     }
 
     const now = new Date();
+    await finalizeExpiredAttempts({ studentId: user.userId }, now);
 
     const [rawAttempts, rawSubmissions] = await Promise.all([
       prisma.examAttempt.findMany({

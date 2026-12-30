@@ -7,6 +7,7 @@ import {
   signGuestToken,
   verifyPassword,
 } from "@/lib/auth";
+import { finalizeExpiredAttempts } from "@/lib/attempt-finalize";
 import { prisma } from "@/lib/db";
 import { buildAttemptOrder } from "@/lib/exam-shuffle";
 import { stripSecretsForInProgress } from "@/lib/exam-visibility";
@@ -46,6 +47,7 @@ export async function POST(
     issueCookie = true;
   }
   const owner = session ? { studentId: session.userId } : { guestToken: guestId! };
+  const actorKey = session ? `stu:${session.userId}` : `gst:${guestId!}`;
 
   const now = new Date();
   const respond = async (payload: unknown, status = 200) => {
@@ -70,6 +72,7 @@ export async function POST(
     optionOrder: unknown;
     flaggedQuestionIds: unknown;
     attemptNumber: number;
+    violationCount?: number;
     answers: Array<{ questionId: string; answerData: unknown }>;
   }) => {
     const safe = stripSecretsForInProgress(exam.questions);
@@ -84,6 +87,7 @@ export async function POST(
       questionOrder: order,
       optionOrder: a.optionOrder,
       flaggedQuestionIds: a.flaggedQuestionIds,
+      violationCount: a.violationCount ?? 0,
       answers: Object.fromEntries(a.answers.map((x) => [x.questionId, x.answerData])),
       exam: {
         id: exam.id,
@@ -106,84 +110,115 @@ export async function POST(
     };
   };
 
-  const attempts = await prisma.examAttempt.findMany({
-    where: { examId: exam.id, ...owner },
-    orderBy: { attemptNumber: "asc" },
-    include: { answers: { select: { questionId: true, answerData: true } } },
-  });
-  const active = attempts.find((a) => a.status === "IN_PROGRESS" && a.expiresAt > now);
-  if (active) {
-    return respond({ resumed: true, ...buildPayload(active) });
-  }
+  // Lazily finalize any expired in-progress attempts before counting maxAttempts
+  await finalizeExpiredAttempts({ examId: exam.id, ...owner }, now);
 
-  if (exam.openAt && now < exam.openAt) {
-    return respond({ error: "Bài thi chưa mở." }, 403);
-  }
-  if (exam.closeAt && now > exam.closeAt) {
-    return respond({ error: "Bài thi đã đóng." }, 403);
-  }
-  if (exam.passwordHash) {
-    const ok = body.password ? await verifyPassword(body.password, exam.passwordHash) : false;
-    if (!ok) return respond({ error: "Mật khẩu bài thi không đúng." }, 403);
-  }
-  if (exam.maxAttempts > 0 && attempts.length >= exam.maxAttempts) {
-    return respond({ error: "Bạn đã hết số lần làm bài." }, 403);
-  }
+  const txResult = await prisma.$transaction(async (tx) => {
+    const rawClient = tx as unknown as {
+      $executeRaw?: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
+    };
+    if (typeof rawClient?.$executeRaw === "function") {
+      await rawClient.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`start:${exam.id}:${actorKey}`}))`;
+    }
 
-  let rosterEntryId: string | null = null;
-  if (body.rosterEntryId) {
-    const classIds = exam.classes.map((c) => c.classId);
-    const entry = await prisma.classRosterEntry.findUnique({ where: { id: body.rosterEntryId } });
-    if (!entry || !classIds.includes(entry.classId)) {
-      return respond({ error: "Học sinh không thuộc lớp được giao." }, 400);
-    }
-    if (entry.studentId && entry.studentId !== session?.userId) {
-      return respond({ error: "Mục danh sách này đã được liên kết với tài khoản khác." }, 403);
-    }
-    rosterEntryId = entry.id;
-  } else if (session) {
-    const classIds = exam.classes.map((c) => c.classId);
-    const bound = await prisma.classRosterEntry.findFirst({
-      where: { studentId: session.userId, classId: { in: classIds } },
+    const attempts = await tx.examAttempt.findMany({
+      where: { examId: exam.id, ...owner },
+      orderBy: { attemptNumber: "asc" },
+      include: { answers: { select: { questionId: true, answerData: true } } },
     });
-    rosterEntryId = bound?.id ?? null;
-  }
-  const guestName = session ? null : (body.guestName ?? "").trim().slice(0, 100) || null;
-  if (!session && !rosterEntryId && !guestName) {
-    return respond({ error: "Vui lòng nhập họ tên hoặc chọn tên trong danh sách lớp." }, 400);
-  }
+    const active = attempts.find((a) => a.status === "IN_PROGRESS" && a.expiresAt > now);
+    if (active) {
+      return { kind: "resumed" as const, attempt: active };
+    }
 
-  const order = buildAttemptOrder(
-    exam.sections.map((s) => ({ id: s.id, orderIndex: s.orderIndex, keepTogether: s.keepTogether })),
-    exam.questions.map((q) => ({
-      id: q.id,
-      sectionId: q.sectionId,
-      orderIndex: q.orderIndex,
-      type: q.type as QuestionType,
-      options: q.options,
-    })),
-    exam.shuffleQuestions,
-    exam.shuffleOptions
-  );
+    if (exam.openAt && now < exam.openAt) {
+      return { kind: "error" as const, error: "Bài thi chưa mở.", status: 403 };
+    }
+    if (exam.closeAt && now > exam.closeAt) {
+      return { kind: "error" as const, error: "Bài thi đã đóng.", status: 403 };
+    }
+    if (exam.passwordHash) {
+      const ok = body.password ? await verifyPassword(body.password, exam.passwordHash) : false;
+      if (!ok) {
+        return { kind: "error" as const, error: "Mật khẩu bài thi không đúng.", status: 403 };
+      }
+    }
+    if (exam.maxAttempts > 0 && attempts.length >= exam.maxAttempts) {
+      return { kind: "error" as const, error: "Bạn đã hết số lần làm bài.", status: 403 };
+    }
 
-  let expiresAt = new Date(now.getTime() + exam.durationMinutes * 60_000);
-  if (exam.closeAt && exam.closeAt < expiresAt) expiresAt = exam.closeAt;
+    let rosterEntryId: string | null = null;
+    if (body.rosterEntryId) {
+      const classIds = exam.classes.map((c) => c.classId);
+      const entry = await tx.classRosterEntry.findUnique({ where: { id: body.rosterEntryId } });
+      if (!entry || !classIds.includes(entry.classId)) {
+        return { kind: "error" as const, error: "Học sinh không thuộc lớp được giao.", status: 400 };
+      }
+      if (entry.studentId && entry.studentId !== session?.userId) {
+        return {
+          kind: "error" as const,
+          error: "Mục danh sách này đã được liên kết với tài khoản khác.",
+          status: 403,
+        };
+      }
+      rosterEntryId = entry.id;
+    } else if (session) {
+      const classIds = exam.classes.map((c) => c.classId);
+      const bound = await tx.classRosterEntry.findFirst({
+        where: { studentId: session.userId, classId: { in: classIds } },
+      });
+      rosterEntryId = bound?.id ?? null;
+    }
+    const guestName = session ? null : (body.guestName ?? "").trim().slice(0, 100) || null;
+    if (!session && !rosterEntryId && !guestName) {
+      return {
+        kind: "error" as const,
+        error: "Vui lòng nhập họ tên hoặc chọn tên trong danh sách lớp.",
+        status: 400,
+      };
+    }
 
-  const created = await prisma.examAttempt.create({
-    data: {
-      examId: exam.id,
-      ...owner,
-      rosterEntryId,
-      guestName,
-      attemptNumber: attempts.length + 1,
-      examCode: order.examCode,
-      startedAt: now,
-      expiresAt,
-      questionOrder: order.questionOrder,
-      optionOrder: order.optionOrder,
-      flaggedQuestionIds: [],
-    },
-    include: { answers: { select: { questionId: true, answerData: true } } },
+    const isPdfSheet = exam.mode === "PDF_SHEET";
+    const order = buildAttemptOrder(
+      exam.sections.map((s) => ({ id: s.id, orderIndex: s.orderIndex, keepTogether: s.keepTogether })),
+      exam.questions.map((q) => ({
+        id: q.id,
+        sectionId: q.sectionId,
+        orderIndex: q.orderIndex,
+        type: q.type as QuestionType,
+        options: q.options,
+      })),
+      isPdfSheet ? false : exam.shuffleQuestions,
+      isPdfSheet ? false : exam.shuffleOptions
+    );
+
+    let expiresAt = new Date(now.getTime() + exam.durationMinutes * 60_000);
+    if (exam.closeAt && exam.closeAt < expiresAt) expiresAt = exam.closeAt;
+
+    const created = await tx.examAttempt.create({
+      data: {
+        examId: exam.id,
+        ...owner,
+        rosterEntryId,
+        guestName,
+        attemptNumber: attempts.length + 1,
+        examCode: isPdfSheet ? "101" : order.examCode,
+        startedAt: now,
+        expiresAt,
+        questionOrder: order.questionOrder,
+        optionOrder: order.optionOrder,
+        flaggedQuestionIds: [],
+      },
+      include: { answers: { select: { questionId: true, answerData: true } } },
+    });
+    return { kind: "created" as const, attempt: created };
   });
-  return respond({ resumed: false, ...buildPayload(created) }, 201);
+
+  if (txResult.kind === "error") {
+    return respond({ error: txResult.error }, txResult.status);
+  }
+  if (txResult.kind === "resumed") {
+    return respond({ resumed: true, ...buildPayload(txResult.attempt) });
+  }
+  return respond({ resumed: false, ...buildPayload(txResult.attempt) }, 201);
 }

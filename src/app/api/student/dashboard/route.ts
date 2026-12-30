@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { canStudentViewScore } from "@/lib/exam-visibility";
 
 export async function GET() {
   try {
@@ -137,11 +138,8 @@ export async function GET() {
         }
       }
 
-      const canViewScore =
-        att &&
-        att.status !== "IN_PROGRESS" &&
-        (ex.showScoreMode === "AFTER_SUBMIT" ||
-          (ex.showScoreMode === "AFTER_CLOSE" && (!ex.closeAt || now >= ex.closeAt)));
+      const scoreVis = att && att.status !== "IN_PROGRESS" ? canStudentViewScore(ex, now) : null;
+      const canViewScore = Boolean(scoreVis?.canViewScore);
 
       return {
         id: ex.id,

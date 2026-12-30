@@ -240,6 +240,11 @@ export async function POST(
             submittedAt: now,
             isLate: check.isLate,
             resubmitRequested: false,
+            score: null,
+            gradedAt: null,
+            gradedById: null,
+            feedbackFileKey: null,
+            teacherComment: null,
             files: {
               create: cleanFiles,
             },

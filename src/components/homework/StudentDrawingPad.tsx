@@ -17,6 +17,18 @@ interface Stroke {
   points: Array<{ x: number; y: number }>;
 }
 
+interface SubmissionQueueItem {
+  localId: string;
+  rawFile?: File | Blob;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  sourceType: QueuedSubmissionFile["sourceType"];
+  status: "uploading" | "success" | "error";
+  error?: string;
+  uploaded?: QueuedSubmissionFile;
+}
+
 const PEN_COLORS = ["#1e293b", "#dc2626", "#2563eb", "#16a34a"];
 
 export default function StudentDrawingPad({
@@ -28,14 +40,20 @@ export default function StudentDrawingPad({
   submitting?: boolean;
   submitLabel?: string;
 }) {
-  const [files, setFiles] = useState<QueuedSubmissionFile[]>([]);
-  const [uploading, setUploading] = useState(false);
+  const [queue, setQueue] = useState<SubmissionQueueItem[]>([]);
+  const [savingCanvas, setSavingCanvas] = useState(false);
   const [error, setError] = useState("");
   const [showPad, setShowPad] = useState(false);
   const [bgKey, setBgKey] = useState<string | null>(null);
   const [color, setColor] = useState(PEN_COLORS[0]);
   const [lineWidth, setLineWidth] = useState(3);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
+
+  const files = queue
+    .filter((item) => item.status === "success" && item.uploaded)
+    .map((item) => item.uploaded!);
+  const uploading = savingCanvas || queue.some((item) => item.status === "uploading");
+  const failedItems = queue.filter((item) => item.status === "error");
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgImageRef = useRef<HTMLImageElement | null>(null);
@@ -111,24 +129,74 @@ export default function StudentDrawingPad({
     } satisfies QueuedSubmissionFile;
   }
 
+  async function uploadQueueItem(
+    localId: string,
+    file: File | Blob,
+    fileName: string,
+    sourceType: QueuedSubmissionFile["sourceType"]
+  ) {
+    try {
+      const uploaded = await uploadSingle(file, fileName, sourceType);
+      setQueue((prev) =>
+        prev.map((item) =>
+          item.localId === localId
+            ? {
+                ...item,
+                status: "success",
+                error: undefined,
+                mimeType: uploaded.mimeType,
+                sizeBytes: uploaded.sizeBytes,
+                uploaded,
+              }
+            : item
+        )
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `Lỗi tải tệp ${fileName}.`;
+      setQueue((prev) =>
+        prev.map((item) =>
+          item.localId === localId
+            ? { ...item, status: "error", error: msg }
+            : item
+        )
+      );
+    }
+  }
+
   async function handleFileSelect(
     fileList: FileList | null,
     sourceType: "UPLOAD" | "CAMERA"
   ) {
     if (!fileList || fileList.length === 0) return;
     setError("");
-    setUploading(true);
-    try {
-      const added: QueuedSubmissionFile[] = [];
-      for (const f of Array.from(fileList)) {
-        added.push(await uploadSingle(f, f.name, sourceType));
+    const newItems: SubmissionQueueItem[] = Array.from(fileList).map((f, idx) => ({
+      localId: `sub-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      rawFile: f,
+      fileName: f.name,
+      mimeType: f.type || "application/octet-stream",
+      sizeBytes: f.size,
+      sourceType,
+      status: "uploading",
+    }));
+    setQueue((prev) => [...prev, ...newItems]);
+    for (const item of newItems) {
+      if (item.rawFile) {
+        await uploadQueueItem(item.localId, item.rawFile, item.fileName, sourceType);
       }
-      setFiles((prev) => [...prev, ...added]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Lỗi tải tệp.");
-    } finally {
-      setUploading(false);
     }
+  }
+
+  function retryQueueItem(localId: string) {
+    const target = queue.find((item) => item.localId === localId);
+    if (!target || !target.rawFile || target.status === "uploading") return;
+    setQueue((prev) =>
+      prev.map((item) =>
+        item.localId === localId
+          ? { ...item, status: "uploading", error: undefined }
+          : item
+      )
+    );
+    void uploadQueueItem(localId, target.rawFile, target.fileName, target.sourceType);
   }
 
   function canvasPoint(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -167,7 +235,7 @@ export default function StudentDrawingPad({
     const canvas = canvasRef.current;
     if (!canvas) return;
     setError("");
-    setUploading(true);
+    setSavingCanvas(true);
     try {
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, "image/png")
@@ -175,15 +243,42 @@ export default function StudentDrawingPad({
       if (!blob) throw new Error("Không thể xuất ảnh từ bảng vẽ.");
       const name = `bai-ve-${Date.now()}.png`;
       const uploaded = await uploadSingle(blob, name, "CANVAS");
-      setFiles((prev) => [...prev, uploaded]);
+      setQueue((prev) => [
+        ...prev,
+        {
+          localId: `canvas-${Date.now()}`,
+          fileName: uploaded.fileName,
+          mimeType: uploaded.mimeType,
+          sizeBytes: uploaded.sizeBytes,
+          sourceType: "CANVAS",
+          status: "success",
+          uploaded,
+        },
+      ]);
       setShowPad(false);
       setStrokes([]);
       setBgKey(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Lỗi lưu bảng vẽ.");
     } finally {
-      setUploading(false);
+      setSavingCanvas(false);
     }
+  }
+
+  function changeBgWithConfirm(nextBgKey: string | null) {
+    if (nextBgKey === bgKey) {
+      setShowPad(true);
+      return;
+    }
+    if (strokes.length > 0) {
+      const ok = window.confirm(
+        "Đổi ảnh nền bảng vẽ? Nhấn OK để đổi ảnh nền và xóa nét vẽ cũ, hoặc Hủy để giữ bản vẽ hiện tại."
+      );
+      if (!ok) return;
+      setStrokes([]);
+    }
+    setBgKey(nextBgKey);
+    setShowPad(true);
   }
 
   const imageCandidates = files.filter((f) => f.mimeType.startsWith("image/"));
@@ -220,14 +315,14 @@ export default function StudentDrawingPad({
 
         <button
           type="button"
-          onClick={() => {
-            setBgKey(null);
-            setStrokes([]);
-            setShowPad((v) => !v);
-          }}
+          onClick={() => setShowPad((v) => !v)}
           className="rounded-lg border border-blue-600 bg-blue-50 px-3.5 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100"
         >
-          {showPad ? "Đóng bảng vẽ" : "Vẽ bài làm trực tiếp"}
+          {showPad
+            ? "Đóng bảng vẽ"
+            : strokes.length > 0
+              ? `Vẽ bài làm trực tiếp (còn ${strokes.length} nét chưa lưu)`
+              : "Vẽ bài làm trực tiếp"}
         </button>
       </div>
 
@@ -260,7 +355,7 @@ export default function StudentDrawingPad({
             {imageCandidates.length > 0 && (
               <select
                 value={bgKey ?? ""}
-                onChange={(e) => setBgKey(e.target.value || null)}
+                onChange={(e) => changeBgWithConfirm(e.target.value || null)}
                 className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
               >
                 <option value="">Giấy trắng</option>
@@ -280,7 +375,12 @@ export default function StudentDrawingPad({
             </button>
             <button
               type="button"
-              onClick={() => setStrokes([])}
+              onClick={() => {
+                if (strokes.length === 0 && !bgKey) return;
+                if (window.confirm("Xóa toàn bộ nét vẽ hiện tại?")) {
+                  setStrokes([]);
+                }
+              }}
               className="rounded border border-slate-300 bg-white px-2 py-1 hover:bg-slate-100"
             >
               Xóa hết
@@ -312,58 +412,80 @@ export default function StudentDrawingPad({
 
       {uploading && <p className="text-xs text-slate-500">Đang tải tệp lên...</p>}
 
-      {files.length > 0 && (
+      {queue.length > 0 && (
         <ul className="space-y-2">
-          {files.map((f, idx) => (
-            <li
-              key={`${f.storageKey}-${idx}`}
-              className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                {f.mimeType.startsWith("image/") && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={fileUrl(f.storageKey)}
-                    alt={f.fileName}
-                    className="h-10 w-10 rounded border object-cover"
-                  />
-                )}
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-slate-800">{f.fileName}</p>
-                  <p className="text-xs text-slate-500">
-                    {f.sourceType === "CAMERA"
-                      ? "Ảnh chụp"
-                      : f.sourceType === "CANVAS"
-                        ? "Bảng vẽ"
-                        : "Tệp tải lên"}{" "}
-                    · {Math.max(1, Math.round(f.sizeBytes / 1024))} KB
-                  </p>
+          {queue.map((item) => {
+            const f = item.uploaded;
+            return (
+              <li
+                key={item.localId}
+                className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm ${
+                  item.status === "error"
+                    ? "border-red-200 bg-red-50/70"
+                    : "border-slate-200 bg-white"
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  {f && f.mimeType.startsWith("image/") && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={fileUrl(f.storageKey)}
+                      alt={f.fileName}
+                      className="h-10 w-10 rounded border object-cover"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-slate-800">{item.fileName}</p>
+                    <p className="text-xs text-slate-500">
+                      {item.sourceType === "CAMERA"
+                        ? "Ảnh chụp"
+                        : item.sourceType === "CANVAS"
+                          ? "Bảng vẽ"
+                          : "Tệp tải lên"}{" "}
+                      · {Math.max(1, Math.round(item.sizeBytes / 1024))} KB
+                    </p>
+                    {item.status === "uploading" && (
+                      <p className="text-xs text-blue-600">Đang tải lên...</p>
+                    )}
+                    {item.status === "error" && (
+                      <p className="text-xs text-red-700">
+                        {item.error || "Tải tệp thất bại"}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {f.mimeType.startsWith("image/") && (
+                <div className="flex shrink-0 items-center gap-2">
+                  {f && f.mimeType.startsWith("image/") && (
+                    <button
+                      type="button"
+                      onClick={() => changeBgWithConfirm(f.storageKey)}
+                      className="text-xs text-blue-600 hover:underline"
+                    >
+                      Vẽ lên ảnh
+                    </button>
+                  )}
+                  {item.status === "error" && item.rawFile && (
+                    <button
+                      type="button"
+                      onClick={() => retryQueueItem(item.localId)}
+                      className="text-xs font-semibold text-blue-600 hover:underline"
+                    >
+                      Thử lại
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => {
-                      setBgKey(f.storageKey);
-                      setStrokes([]);
-                      setShowPad(true);
-                    }}
-                    className="text-xs text-blue-600 hover:underline"
+                    onClick={() =>
+                      setQueue((prev) => prev.filter((q) => q.localId !== item.localId))
+                    }
+                    className="text-xs text-red-600 hover:underline"
                   >
-                    Vẽ lên ảnh
+                    Xóa
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
-                  className="text-xs text-red-600 hover:underline"
-                >
-                  Xóa
-                </button>
-              </div>
-            </li>
-          ))}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -377,10 +499,25 @@ export default function StudentDrawingPad({
         type="button"
         disabled={submitting || uploading || files.length === 0}
         onClick={async () => {
+          if (failedItems.length > 0) {
+            const ok = window.confirm(
+              `Có ${failedItems.length} tệp tải lỗi chưa đính kèm. Tiếp tục nộp ${files.length} tệp đã tải thành công?`
+            );
+            if (!ok) return;
+          }
+          if (strokes.length > 0) {
+            const ok = window.confirm(
+              "Bạn đang có bản vẽ chưa bấm 'Lưu bản vẽ vào bài nộp'. Bấm OK để nộp các tệp đã đính kèm (không gồm bản vẽ chưa lưu), hoặc Hủy để lưu bản vẽ trước."
+            );
+            if (!ok) return;
+          }
           setError("");
           try {
             await onSubmit(files);
-            setFiles([]);
+            setQueue([]);
+            setStrokes([]);
+            setBgKey(null);
+            setShowPad(false);
           } catch (err) {
             setError(err instanceof Error ? err.message : "Không thể nộp bài.");
           }

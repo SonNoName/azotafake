@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import QRCode from "qrcode";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExamEditor } from "@/components/exam/ExamEditor";
 import { PdfSheetEditor } from "@/components/exam/PdfSheetEditor";
+import {
+  normalizeQuestionsShortAnswers,
+  validateExamForPublish,
+} from "@/lib/grading";
 import type {
   ExamScoringConfig,
   ParsedQuestion,
@@ -30,15 +34,27 @@ function toDatetimeLocal(iso: string | null | undefined): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+interface MismatchedPdfAttempt {
+  id: string;
+  examCode: string;
+  studentName: string | null;
+  startedAt: string;
+}
+
 export default function TeacherExamDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const id = params.id;
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [conflictRequiresCopy, setConflictRequiresCopy] = useState(false);
+  const [attemptCount, setAttemptCount] = useState(0);
+  const [mismatchedPdfAttempts, setMismatchedPdfAttempts] = useState<MismatchedPdfAttempt[]>([]);
 
   const [slug, setSlug] = useState("");
   const [mode, setMode] = useState<"PARSED" | "PDF_SHEET">("PARSED");
@@ -48,7 +64,7 @@ export default function TeacherExamDetailPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [folderId, setFolderId] = useState("");
-  const [durationMinutes, setDurationMinutes] = useState(45);
+  const [durationMinutes, setDurationMinutes] = useState<string>("45");
   const [maxAttempts, setMaxAttempts] = useState(1);
   const [openAt, setOpenAt] = useState("");
   const [closeAt, setCloseAt] = useState("");
@@ -71,26 +87,43 @@ export default function TeacherExamDetailPage() {
   const [sections, setSections] = useState<ParsedSection[]>([]);
   const [questions, setQuestions] = useState<ParsedQuestion[]>([]);
   const [questionsDirty, setQuestionsDirty] = useState(false);
+  const questionsVersionRef = useRef(0);
   const [scoringConfig, setScoringConfig] = useState<ExamScoringConfig>({
     trueFalseMode: "GRADUATED",
     targetScale: 10,
   });
 
   const [classes, setClasses] = useState<ClassroomOption[]>([]);
+  const [classesError, setClassesError] = useState("");
   const [folders, setFolders] = useState<FolderOption[]>([]);
 
   const [examUrl, setExamUrl] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [copied, setCopied] = useState(false);
 
+  const loadClasses = useCallback(async () => {
+    setClassesError("");
+    try {
+      const clsRes = await fetch("/api/classes");
+      if (!clsRes.ok) {
+        setClassesError(`Không thể tải danh sách lớp (${clsRes.status}).`);
+        return;
+      }
+      const d = await clsRes.json();
+      setClasses(Array.isArray(d.classrooms) ? d.classrooms : []);
+    } catch {
+      setClassesError("Lỗi kết nối khi tải danh sách lớp.");
+    }
+  }, []);
+
   const loadExam = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [examRes, clsRes, fldRes] = await Promise.all([
+      const [examRes, fldRes] = await Promise.all([
         fetch(`/api/exams/${id}`),
-        fetch("/api/classes"),
         fetch("/api/folders?type=EXAM"),
+        loadClasses(),
       ]);
       if (!examRes.ok) {
         const d = await examRes.json().catch(() => ({}));
@@ -99,19 +132,25 @@ export default function TeacherExamDetailPage() {
       }
       const { exam } = await examRes.json();
       setSlug(exam.slug);
-      setMode(exam.mode === "PDF_SHEET" ? "PDF_SHEET" : "PARSED");
+      const loadedMode = exam.mode === "PDF_SHEET" ? "PDF_SHEET" : "PARSED";
+      setMode(loadedMode);
       setSourceFileKey(exam.sourceFileKey ?? null);
       setHasPassword(!!exam.hasPassword);
+      setAttemptCount(Number(exam.attemptCount ?? exam._count?.attempts ?? 0));
+      setMismatchedPdfAttempts(
+        Array.isArray(exam.mismatchedPdfAttempts) ? exam.mismatchedPdfAttempts : []
+      );
+      setConflictRequiresCopy(false);
       setTitle(exam.title ?? "");
       setDescription(exam.description ?? "");
       setFolderId(exam.folderId ?? "");
-      setDurationMinutes(exam.durationMinutes ?? 45);
+      setDurationMinutes(String(exam.durationMinutes ?? 45));
       setMaxAttempts(exam.maxAttempts ?? 1);
       setOpenAt(toDatetimeLocal(exam.openAt));
       setCloseAt(toDatetimeLocal(exam.closeAt));
       setRequireLogin(!!exam.requireLogin);
-      setShuffleQuestions(!!exam.shuffleQuestions);
-      setShuffleOptions(!!exam.shuffleOptions);
+      setShuffleQuestions(loadedMode === "PDF_SHEET" ? false : !!exam.shuffleQuestions);
+      setShuffleOptions(loadedMode === "PDF_SHEET" ? false : !!exam.shuffleOptions);
       setShowScoreMode(exam.showScoreMode ?? "AFTER_SUBMIT");
       setShowAnswerMode(exam.showAnswerMode ?? "AFTER_SUBMIT");
       setMinScoreToViewAnswer(
@@ -161,12 +200,9 @@ export default function TeacherExamDetailPage() {
           }))
         : [];
       setQuestions(mappedQuestions);
+      questionsVersionRef.current += 1;
       setQuestionsDirty(false);
 
-      if (clsRes.ok) {
-        const d = await clsRes.json();
-        setClasses(Array.isArray(d.classrooms) ? d.classrooms : []);
-      }
       if (fldRes.ok) {
         const d = await fldRes.json();
         setFolders(Array.isArray(d.folders) ? d.folders : []);
@@ -176,7 +212,7 @@ export default function TeacherExamDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, loadClasses]);
 
   useEffect(() => {
     loadExam();
@@ -207,6 +243,17 @@ export default function TeacherExamDetailPage() {
   }
 
   async function handleReplacePdf(file: File) {
+    if (attemptCount > 0) {
+      setError("Đề thi đã có lượt làm bài. Vui lòng tạo bản sao để thay tệp PDF.");
+      return;
+    }
+    const isPdfFile =
+      file.name.toLowerCase().endsWith(".pdf") ||
+      file.type === "application/pdf";
+    if (!isPdfFile) {
+      setError("Chế độ phiếu trả lời chỉ chấp nhận tệp định dạng .pdf.");
+      return;
+    }
     setError("");
     setUploadingPdf(true);
     try {
@@ -228,31 +275,69 @@ export default function TeacherExamDetailPage() {
     }
   }
 
-  async function handleSave(overridePublish?: boolean, forceReplace = false) {
+  async function handleDuplicateExam() {
     setError("");
-    setNotice("");
-    if (!title.trim()) {
-      setError("Tiêu đề đề thi không được để trống.");
+    setDuplicating(true);
+    try {
+      const res = await fetch(`/api/exams/${id}/duplicate`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "Không thể tạo bản sao đề thi.");
+        return;
+      }
+      router.push(`/teacher/exams/${data.id}`);
+    } catch {
+      setError("Lỗi kết nối khi tạo bản sao.");
+    } finally {
+      setDuplicating(false);
+    }
+  }
+
+  async function handleSave(overridePublish?: boolean) {
+    if (uploadingPdf) {
+      setError("Tệp PDF đang tải lên, vui lòng đợi hoàn tất.");
       return;
     }
+    setError("");
+    setNotice("");
+    setConflictRequiresCopy(false);
+
+    const nextPublished = overridePublish ?? isPublished;
+    const normalizedQuestions = normalizeQuestionsShortAnswers(questions);
+    const parsedDuration = durationMinutes.trim() === "" ? NaN : Number(durationMinutes);
+    const validation = validateExamForPublish({
+      title,
+      mode,
+      sourceFileKey,
+      durationMinutes: parsedDuration,
+      openAt: openAt ? new Date(openAt).toISOString() : null,
+      closeAt: closeAt ? new Date(closeAt).toISOString() : null,
+      isPublished: nextPublished,
+      scoringConfig,
+      trueFalseScoringMode: scoringConfig.trueFalseMode ?? "GRADUATED",
+      questions: normalizedQuestions,
+    });
+    if (!validation.ok) {
+      setError(validation.error ?? "Dữ liệu đề thi không hợp lệ.");
+      return;
+    }
+
     setSaving(true);
+    const versionAtSaveStart = questionsVersionRef.current;
+    const sendStructural = questionsDirty && attemptCount === 0;
+
     try {
-      const nextPublished = overridePublish ?? isPublished;
       const payload: Record<string, unknown> = {
         title: title.trim(),
         description: description.trim() || null,
         folderId: folderId || null,
-        mode,
-        sourceFileKey,
         requireLogin,
         openAt: openAt ? new Date(openAt).toISOString() : null,
         closeAt: closeAt ? new Date(closeAt).toISOString() : null,
-        durationMinutes: Number(durationMinutes) || 45,
+        durationMinutes: Number.isFinite(parsedDuration) && parsedDuration >= 1 ? Math.floor(parsedDuration) : 45,
         maxAttempts: Number.isFinite(Number(maxAttempts)) ? Math.max(0, Math.floor(Number(maxAttempts))) : 1,
-        shuffleQuestions,
-        shuffleOptions,
-        trueFalseScoringMode: scoringConfig.trueFalseMode ?? "GRADUATED",
-        scoringConfig,
+        shuffleQuestions: mode === "PDF_SHEET" ? false : shuffleQuestions,
+        shuffleOptions: mode === "PDF_SHEET" ? false : shuffleOptions,
         showScoreMode,
         showAnswerMode,
         minScoreToViewAnswer:
@@ -263,19 +348,24 @@ export default function TeacherExamDetailPage() {
         enableSupervision,
         blockCopyPaste,
         requireWebcam: false,
-        totalPoints: computedTotalPoints,
         isPublished: nextPublished,
         classIds,
       };
+      if (attemptCount === 0) {
+        payload.mode = mode;
+        payload.sourceFileKey = sourceFileKey;
+        payload.trueFalseScoringMode = scoringConfig.trueFalseMode ?? "GRADUATED";
+        payload.scoringConfig = scoringConfig;
+        payload.totalPoints = computedTotalPoints;
+      }
       if (clearPassword) {
         payload.password = null;
       } else if (newPassword.trim()) {
         payload.password = newPassword.trim();
       }
-      if (questionsDirty) {
+      if (sendStructural) {
         payload.sections = mode === "PDF_SHEET" ? [] : sections;
-        payload.questions = questions;
-        if (forceReplace) payload.forceReplace = true;
+        payload.questions = normalizedQuestions;
       }
 
       const res = await fetch(`/api/exams/${id}`, {
@@ -284,15 +374,13 @@ export default function TeacherExamDetailPage() {
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.status === 409 && !forceReplace) {
-        if (
-          window.confirm(
-            `${data.error ?? "Đề đã có bài làm."} Bạn có chắc muốn ghi đè lại danh sách câu hỏi không?`
-          )
-        ) {
-          setSaving(false);
-          return handleSave(overridePublish, true);
-        }
+      if (res.status === 409) {
+        setConflictRequiresCopy(true);
+        setAttemptCount((prev) => Math.max(prev, 1));
+        setError(
+          data.error ??
+            "Đề đã có lượt làm bài, không thể sửa nội dung câu hỏi/đáp án. Vui lòng tạo bản sao để chỉnh sửa."
+        );
         return;
       }
       if (!res.ok) {
@@ -307,7 +395,9 @@ export default function TeacherExamDetailPage() {
         setHasPassword(true);
         setNewPassword("");
       }
-      setQuestionsDirty(false);
+      if (sendStructural && questionsVersionRef.current === versionAtSaveStart) {
+        setQuestionsDirty(false);
+      }
       setNotice("Đã lưu thay đổi đề thi.");
     } catch {
       setError("Lỗi kết nối khi lưu đề thi.");
@@ -356,7 +446,7 @@ export default function TeacherExamDetailPage() {
             </Link>
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || uploadingPdf}
               onClick={() => handleSave(!isPublished)}
               className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
@@ -364,11 +454,11 @@ export default function TeacherExamDetailPage() {
             </button>
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || uploadingPdf}
               onClick={() => handleSave()}
               className="inline-flex min-h-[42px] items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
-              {saving ? "Đang lưu..." : "Lưu thay đổi"}
+              {uploadingPdf ? "Đang tải PDF..." : saving ? "Đang lưu..." : "Lưu thay đổi"}
             </button>
           </div>
         </div>
@@ -376,13 +466,48 @@ export default function TeacherExamDetailPage() {
 
       <main className="mx-auto max-w-7xl space-y-6 p-6">
         {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <span>{error}</span>
+            {conflictRequiresCopy && (
+              <button
+                type="button"
+                disabled={duplicating}
+                onClick={handleDuplicateExam}
+                className="inline-flex min-h-[38px] items-center rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {duplicating ? "Đang tạo bản sao..." : "Tạo bản sao để chỉnh sửa"}
+              </button>
+            )}
           </div>
         )}
         {notice && (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
             {notice}
+          </div>
+        )}
+        {attemptCount > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <div>
+              <strong>Đề thi đang khóa nội dung ({attemptCount} lượt làm bài):</strong> không thể sửa câu hỏi, đáp án, tệp đề hoặc cấu hình điểm. Bạn vẫn có thể sửa tiêu đề, lịch mở/đóng đề và hiển thị kết quả.
+            </div>
+            <button
+              type="button"
+              disabled={duplicating}
+              onClick={handleDuplicateExam}
+              className="inline-flex min-h-[40px] shrink-0 items-center rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {duplicating ? "Đang tạo bản sao..." : "Tạo bản sao để chỉnh sửa"}
+            </button>
+          </div>
+        )}
+        {mode === "PDF_SHEET" && mismatchedPdfAttempts.length > 0 && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
+            <strong>Lưu ý đối chiếu ({mismatchedPdfAttempts.length} lượt PDF cũ đã dùng thứ tự đảo):</strong>{" "}
+            {mismatchedPdfAttempts
+              .slice(0, 10)
+              .map((a) => `${a.studentName || "Thí sinh"} (Mã đề ${a.examCode})`)
+              .join(", ")}
+            {mismatchedPdfAttempts.length > 10 ? ` và ${mismatchedPdfAttempts.length - 10} lượt khác` : ""}.
           </div>
         )}
 
@@ -479,7 +604,7 @@ export default function TeacherExamDetailPage() {
                 min={1}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
                 value={durationMinutes}
-                onChange={(e) => setDurationMinutes(Math.max(1, Number(e.target.value) || 45))}
+                onChange={(e) => setDurationMinutes(e.target.value)}
               />
             </label>
             <label className="text-sm">
@@ -589,22 +714,29 @@ export default function TeacherExamDetailPage() {
               />
               Yêu cầu đăng nhập
             </label>
-            <label className="flex items-center gap-2">
+            <label className={`flex items-center gap-2 ${mode === "PDF_SHEET" ? "text-slate-400" : ""}`}>
               <input
                 type="checkbox"
-                checked={shuffleQuestions}
+                disabled={mode === "PDF_SHEET"}
+                checked={mode === "PDF_SHEET" ? false : shuffleQuestions}
                 onChange={(e) => setShuffleQuestions(e.target.checked)}
               />
               Đảo thứ tự câu hỏi
             </label>
-            <label className="flex items-center gap-2">
+            <label className={`flex items-center gap-2 ${mode === "PDF_SHEET" ? "text-slate-400" : ""}`}>
               <input
                 type="checkbox"
-                checked={shuffleOptions}
+                disabled={mode === "PDF_SHEET"}
+                checked={mode === "PDF_SHEET" ? false : shuffleOptions}
                 onChange={(e) => setShuffleOptions(e.target.checked)}
               />
               Đảo thứ tự đáp án
             </label>
+            {mode === "PDF_SHEET" && (
+              <span className="self-center text-xs text-amber-700">
+                (Phiếu giữ nguyên thứ tự trong tệp PDF)
+              </span>
+            )}
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -631,11 +763,31 @@ export default function TeacherExamDetailPage() {
             </label>
           </div>
 
-          {classes.length > 0 && (
-            <div className="border-t pt-3">
-              <div className="mb-2 text-sm font-medium text-slate-700">
-                Giao cho lớp học (để trống nếu thi tự do theo link)
+          <div className="border-t pt-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-medium text-slate-700">
+                Giao cho lớp học
+              </span>
+              <span className="text-xs text-slate-500">
+                {classIds.length === 0
+                  ? "Chỉ chia sẻ qua liên kết"
+                  : `Đã chọn ${classIds.length} lớp`}
+              </span>
+            </div>
+            {classesError ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                <span>{classesError}</span>
+                <button
+                  type="button"
+                  onClick={loadClasses}
+                  className="rounded border border-red-300 bg-white px-2.5 py-1 font-medium text-red-700 hover:bg-red-100"
+                >
+                  Thử lại
+                </button>
               </div>
+            ) : classes.length === 0 ? (
+              <p className="text-xs text-slate-500">Chưa có lớp học nào.</p>
+            ) : (
               <div className="flex flex-wrap gap-2">
                 {classes.map((c) => (
                   <label
@@ -655,8 +807,8 @@ export default function TeacherExamDetailPage() {
                   </label>
                 ))}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </section>
 
         {/* Questions / PDF Sheet Editor */}
@@ -665,7 +817,9 @@ export default function TeacherExamDetailPage() {
             sourceFileKey={sourceFileKey}
             questions={questions}
             scoringConfig={scoringConfig}
+            readOnly={attemptCount > 0}
             onQuestionsChange={(qs) => {
+              questionsVersionRef.current += 1;
               setQuestions(qs);
               setQuestionsDirty(true);
             }}
@@ -678,11 +832,14 @@ export default function TeacherExamDetailPage() {
             sections={sections}
             questions={questions}
             scoringConfig={scoringConfig}
+            readOnly={attemptCount > 0}
             onSectionsChange={(secs) => {
+              questionsVersionRef.current += 1;
               setSections(secs);
               setQuestionsDirty(true);
             }}
             onQuestionsChange={(qs) => {
+              questionsVersionRef.current += 1;
               setQuestions(qs);
               setQuestionsDirty(true);
             }}
