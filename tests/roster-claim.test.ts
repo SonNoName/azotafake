@@ -167,7 +167,7 @@ vi.mock("@/lib/db", () => {
         mockState.rosterEntries.set(entry.id, entry);
         return entry;
       }),
-      createMany: vi.fn(async ({ data }: { data: Array<Omit<RosterRecord, "id" | "studentId" | "boundAt" | "reverifyRequestedAt">> }) => {
+      createMany: vi.fn(async ({ data }: { data: Array<Omit<RosterRecord, "id" | "boundAt" | "reverifyRequestedAt"> & { studentId?: string | null; boundAt?: Date | null }> }) => {
         for (const row of data) {
           const id = `entry_${mockState.rosterEntries.size + 1}`;
           mockState.rosterEntries.set(id, {
@@ -178,8 +178,8 @@ vi.mock("@/lib/db", () => {
             phone: row.phone ?? null,
             dateOfBirth: row.dateOfBirth ?? null,
             note: row.note ?? null,
-            studentId: null,
-            boundAt: null,
+            studentId: row.studentId ?? null,
+            boundAt: row.boundAt ?? null,
             reverifyRequestedAt: null,
           });
         }
@@ -229,6 +229,18 @@ vi.mock("@/lib/db", () => {
       }),
     },
     user: {
+      findMany: vi.fn(async ({ where }: { where?: { email?: { startsWith?: string; in?: string[] } } }) => {
+        const list = [...mockState.users.values()];
+        if (where?.email?.startsWith) {
+          const prefix = where.email.startsWith;
+          return list.filter((u) => (u.email ?? "").startsWith(prefix));
+        }
+        if (where?.email?.in) {
+          const set = new Set(where.email.in);
+          return list.filter((u) => u.email && set.has(u.email));
+        }
+        return list;
+      }),
       findUnique: vi.fn(async ({ where }: { where: { id?: string; email?: string; phone?: string } }) => {
         if (where.id) return mockState.users.get(where.id) ?? null;
         for (const u of mockState.users.values()) {
@@ -237,9 +249,9 @@ vi.mock("@/lib/db", () => {
         }
         return null;
       }),
-      create: vi.fn(async ({ data }: { data: Omit<UserRecord, "id"> }) => {
+      create: vi.fn(async ({ data }: { data: Omit<UserRecord, "id"> & { id?: string } }) => {
         const created: UserRecord = {
-          id: `usr_${mockState.users.size + 1}`,
+          id: data.id ?? `usr_${mockState.users.size + 1}`,
           fullName: data.fullName,
           email: data.email ?? null,
           phone: data.phone ?? null,
@@ -248,6 +260,20 @@ vi.mock("@/lib/db", () => {
         };
         mockState.users.set(created.id, created);
         return created;
+      }),
+      createMany: vi.fn(async ({ data }: { data: Array<Omit<UserRecord, "id"> & { id?: string }> }) => {
+        for (const item of data) {
+          const id = item.id ?? `usr_${mockState.users.size + 1}`;
+          mockState.users.set(id, {
+            id,
+            fullName: item.fullName,
+            email: item.email ?? null,
+            phone: item.phone ?? null,
+            passwordHash: item.passwordHash,
+            role: item.role,
+          });
+        }
+        return { count: data.length };
       }),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<UserRecord> }) => {
         const existing = mockState.users.get(where.id);
@@ -276,6 +302,7 @@ vi.mock("@/lib/db", () => {
 });
 
 import {
+  buildQuickAccountsWorkbook,
   buildSampleRosterWorkbook,
   buildStudentCredentialsWorkbook,
   generateClassCode,
@@ -283,6 +310,7 @@ import {
   parseRosterWorkbook,
   parseRosterWorkbookWithMeta,
 } from "@/lib/parsers/roster-xlsx";
+import { POST as quickAccountsPost } from "@/app/api/classes/quick-accounts/route";
 import { POST as claimPost } from "@/app/api/classes/[id]/roster/[entryId]/claim/route";
 import { POST as unverifyPost } from "@/app/api/classes/[id]/roster/[entryId]/unverify/route";
 import { POST as importRosterPost } from "@/app/api/classes/[id]/roster/import/route";
@@ -870,5 +898,99 @@ describe("Class creation, .xlsx import, atomic 'Đây là tôi' claim, and teach
     const ws2 = wb.getWorksheet("MaTranDiem")!;
     expect(ws2.getCell("C5").value).toBe(8.5);
     expect(ws2.getCell("D5").value).toBe("Chưa làm");
+  });
+
+  it("builds blank-name/blank-score Excel via buildQuickAccountsWorkbook and creates quick accounts via POST /api/classes/quick-accounts", async () => {
+    const wbBuf = await buildQuickAccountsWorkbook({
+      className: "11A1",
+      classCode: "K9P3M2",
+      entries: [
+        { orderIndex: 1, loginId: "11a1_01", password: "ABC23" },
+        { orderIndex: 2, loginId: "11a1_02", password: "XYZ89" },
+      ],
+    });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(wbBuf as unknown as ArrayBuffer);
+    const ws = wb.getWorksheet("TaiKhoanVaDiem")!;
+    expect(ws).toBeTruthy();
+    expect(ws.views[0]).toMatchObject({ state: "frozen", ySplit: 4 });
+    expect(ws.getCell("A4").value).toBe("STT");
+    expect(ws.getCell("B4").value).toBe("Họ và tên");
+    expect(ws.getCell("C4").value).toBe("Tài khoản");
+    expect(ws.getCell("D4").value).toBe("Mật khẩu");
+    expect(ws.getCell("E4").value).toBe("Điểm");
+    expect(ws.getCell("F4").value).toBe("Ghi chú");
+    expect(ws.getCell("A5").value).toBe(1);
+    expect(ws.getCell("B5").value).toBe("");
+    expect(ws.getCell("C5").value).toBe("11a1_01");
+    expect(ws.getCell("C5").numFmt).toBe("@");
+    expect(ws.getCell("D5").value).toBe("ABC23");
+    expect(ws.getCell("D5").numFmt).toBe("@");
+    expect(ws.getCell("E5").value).toBe("");
+    expect(ws.getCell("F5").value).toBe("");
+
+    // Student forbidden -> 403
+    mockState.currentUser = { userId: "student_1", role: "STUDENT", fullName: "HS" };
+    const forbidden = await quickAccountsPost(
+      new Request("http://localhost/api/classes/quick-accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ className: "11A1", count: 5 }),
+      })
+    );
+    expect(forbidden.status).toBe(403);
+
+    // Invalid count -> 400
+    mockState.currentUser = { userId: "teacher_1", role: "TEACHER", fullName: "Cô Lan" };
+    const badCount = await quickAccountsPost(
+      new Request("http://localhost/api/classes/quick-accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ className: "11A1", count: 121 }),
+      })
+    );
+    expect(badCount.status).toBe(400);
+
+    // Create new class + 5 quick accounts
+    const createRes = await quickAccountsPost(
+      new Request("http://localhost/api/classes/quick-accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ className: "11A1 Toán", count: 5 }),
+      })
+    );
+    expect(createRes.status).toBe(200);
+    expect(createRes.headers.get("Content-Type")).toContain("spreadsheetml.sheet");
+    const newClassId = createRes.headers.get("X-Class-Id")!;
+    expect(newClassId).toBeTruthy();
+    expect(createRes.headers.get("X-Class-Code")).toMatch(/^[A-HJ-KM-NP-Z2-9]{6}$/);
+    expect(createRes.headers.get("X-Generated-Count")).toBe("5");
+
+    const wbCreated = new ExcelJS.Workbook();
+    await wbCreated.xlsx.load(await createRes.arrayBuffer());
+    const wsCreated = wbCreated.getWorksheet("TaiKhoanVaDiem")!;
+    expect(wsCreated.getCell("B5").value).toBe("");
+    expect(wsCreated.getCell("E5").value).toBe("");
+    expect(wsCreated.getCell("C5").value).toBe("11a1toan_01");
+    expect(String(wsCreated.getCell("D5").value)).toMatch(/^[A-HJ-NP-Z2-9]{5}$/);
+    expect(wsCreated.getCell("C9").value).toBe("11a1toan_05");
+
+    // Append 3 more accounts onto the existing classId -> starts at STT 6
+    const appendRes = await quickAccountsPost(
+      new Request("http://localhost/api/classes/quick-accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ classId: newClassId, count: 3 }),
+      })
+    );
+    expect(appendRes.status).toBe(200);
+    expect(appendRes.headers.get("X-Generated-Count")).toBe("3");
+    const wbAppend = new ExcelJS.Workbook();
+    await wbAppend.xlsx.load(await appendRes.arrayBuffer());
+    const wsAppend = wbAppend.getWorksheet("TaiKhoanVaDiem")!;
+    expect(wsAppend.getCell("A5").value).toBe(6);
+    expect(wsAppend.getCell("C5").value).toBe("11a1toan_06");
+    expect(wsAppend.getCell("B5").value).toBe("");
+    expect(wsAppend.getCell("E5").value).toBe("");
   });
 });

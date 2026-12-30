@@ -35,6 +35,8 @@ export default function TeacherClassDetailPage({
   const [err, setErr] = useState("");
   const [pwdMode, setPwdMode] = useState<"unbound_only" | "all">("unbound_only");
   const [generatingPwds, setGeneratingPwds] = useState(false);
+  const [quickAddCount, setQuickAddCount] = useState("40");
+  const [addingQuickAccounts, setAddingQuickAccounts] = useState(false);
   const [form, setForm] = useState({
     fullName: "",
     phone: "",
@@ -158,6 +160,53 @@ export default function TeacherClassDetailPage({
     }
   }
 
+  async function generateQuickAddAccounts() {
+    if (!cls) return;
+    const parsedCount = Number(quickAddCount);
+    if (!Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 120) {
+      setErr("Số lượng tài khoản thêm mới phải là số nguyên từ 1 đến 120.");
+      return;
+    }
+    setErr("");
+    setMsg("");
+    setAddingQuickAccounts(true);
+    try {
+      const res = await fetch("/api/classes/quick-accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ classId: id, count: parsedCount }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setErr(
+          typeof body.error === "string"
+            ? body.error
+            : `Không tạo thêm được tài khoản nhanh (HTTP ${res.status}).`
+        );
+        return;
+      }
+      const classCode = res.headers.get("X-Class-Code") ?? cls.classCode;
+      const generatedCount = res.headers.get("X-Generated-Count") ?? String(parsedCount);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `tai-khoan-nhanh-${classCode}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setMsg(
+        `Đã tạo thêm ${generatedCount} tài khoản trống (Mã lớp: ${classCode}) và tải file Excel về máy.`
+      );
+      load();
+    } catch {
+      setErr("Lỗi kết nối khi tạo thêm tài khoản nhanh.");
+    } finally {
+      setAddingQuickAccounts(false);
+    }
+  }
+
   if (!cls) {
     return (
       <main className="mx-auto max-w-5xl p-6 text-sm text-slate-600">
@@ -227,32 +276,67 @@ export default function TeacherClassDetailPage({
         </div>
       </div>
 
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 dark:border-indigo-900 dark:bg-indigo-950/30">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900">
-            Cấp mật khẩu 5 ký tự (.xlsx)
-          </h2>
-          <p className="text-xs text-slate-600">
-            Tạo tài khoản và mật khẩu ngẫu nhiên 5 ký tự duy nhất cho từng học sinh, xuất file Excel gửi lớp đăng nhập ngay.
-          </p>
+      <section className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 dark:border-indigo-400/25 dark:bg-indigo-950/35">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Cấp mật khẩu 5 ký tự (.xlsx)
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Tạo tài khoản và mật khẩu ngẫu nhiên 5 ký tự duy nhất cho từng học sinh, xuất file Excel gửi lớp đăng nhập ngay.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={pwdMode}
+              onChange={(e) => setPwdMode(e.target.value as "unbound_only" | "all")}
+              className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-white/15 dark:bg-slate-950/75 dark:text-slate-100"
+            >
+              <option value="unbound_only">Chỉ HS chưa có tài khoản</option>
+              <option value="all">Tạo lại mật khẩu mới cho cả lớp</option>
+            </select>
+            <button
+              type="button"
+              disabled={generatingPwds || cls.rosterEntries.length === 0}
+              onClick={generatePasswords}
+              className="min-h-[44px] rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+            >
+              {generatingPwds ? "Đang tạo..." : "Cấp mật khẩu & Tải Excel"}
+            </button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={pwdMode}
-            onChange={(e) => setPwdMode(e.target.value as "unbound_only" | "all")}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-          >
-            <option value="unbound_only">Chỉ HS chưa có tài khoản</option>
-            <option value="all">Tạo lại mật khẩu mới cho cả lớp</option>
-          </select>
-          <button
-            type="button"
-            disabled={generatingPwds || cls.rosterEntries.length === 0}
-            onClick={generatePasswords}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-          >
-            {generatingPwds ? "Đang tạo..." : "Cấp mật khẩu & Tải Excel"}
-          </button>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-indigo-200/70 pt-3 dark:border-indigo-400/20">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Tạo nhanh thêm tài khoản trống (.xlsx)
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Thêm nhanh các dòng tài khoản mới kèm mật khẩu 5 ký tự, để trống cột Họ và tên + Điểm trong file Excel.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="quick-add-count" className="text-xs font-medium text-slate-700 dark:text-slate-200">
+              Số lượng
+            </label>
+            <input
+              id="quick-add-count"
+              type="number"
+              min={1}
+              max={120}
+              value={quickAddCount}
+              onChange={(e) => setQuickAddCount(e.target.value)}
+              className="min-h-[44px] w-24 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-white/15 dark:bg-slate-950/75 dark:text-slate-100"
+            />
+            <button
+              type="button"
+              disabled={addingQuickAccounts}
+              onClick={generateQuickAddAccounts}
+              className="min-h-[44px] rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-500"
+            >
+              {addingQuickAccounts ? "Đang tạo thêm..." : "Tạo thêm & Tải Excel"}
+            </button>
+          </div>
         </div>
       </section>
 

@@ -619,3 +619,120 @@ export async function buildStudentCredentialsWorkbook(opts: {
   const out = await wb.xlsx.writeBuffer();
   return Buffer.isBuffer(out) ? out : Buffer.from(out);
 }
+
+export interface QuickAccountExportEntry {
+  orderIndex: number;
+  loginId: string;
+  password: string;
+}
+
+export async function buildQuickAccountsWorkbook(opts: {
+  className: string;
+  classCode: string;
+  entries: QuickAccountExportEntry[];
+}): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Azuta";
+  wb.created = new Date();
+
+  const ws = wb.addWorksheet("TaiKhoanVaDiem", {
+    views: [{ state: "frozen", ySplit: 4 }],
+  });
+
+  ws.columns = [
+    { key: "stt", width: 8 },
+    { key: "fullName", width: 28 },
+    { key: "loginId", width: 22, style: { numFmt: "@" } },
+    { key: "password", width: 18, style: { numFmt: "@" } },
+    { key: "score", width: 14 },
+    { key: "note", width: 26 },
+  ];
+
+  // Row 1: Merged Title Banner
+  ws.mergeCells("A1:F1");
+  const titleCell = ws.getCell("A1");
+  titleCell.value = `TÀI KHOẢN HỌC SINH & BẢNG ĐIỂM - LỚP ${opts.className.toUpperCase()}`;
+  titleCell.font = { bold: true, size: 13, color: { argb: "FFFFFFFF" } };
+  titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1D4ED8" } };
+  titleCell.alignment = { vertical: "middle", horizontal: "center" };
+  ws.getRow(1).height = 30;
+
+  // Row 2: Subtitle
+  ws.mergeCells("A2:F2");
+  const subCell = ws.getCell("A2");
+  subCell.value = `Mã lớp: ${opts.classCode} · Cột Họ và tên & Điểm để trống cho giáo viên điền. Học sinh đăng nhập tại /login bằng Tài khoản & Mật khẩu.`;
+  subCell.font = { italic: true, size: 10, color: { argb: "FF334155" } };
+  subCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
+  subCell.alignment = { vertical: "middle", horizontal: "left" };
+  ws.getRow(2).height = 22;
+
+  // Row 3: Spacer
+  ws.getRow(3).height = 8;
+
+  // Row 4: Styled Header
+  const headerRow = ws.getRow(4);
+  headerRow.height = 24;
+  const headers = [
+    "STT",
+    "Họ và tên",
+    "Tài khoản",
+    "Mật khẩu",
+    "Điểm",
+    "Ghi chú",
+  ];
+  headers.forEach((h, idx) => {
+    const cell = headerRow.getCell(idx + 1);
+    cell.value = h;
+    cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2563EB" } };
+    cell.border = THIN_BORDER;
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: idx === 0 || idx === 3 || idx === 4 ? "center" : "left",
+    };
+  });
+
+  opts.entries.forEach((entry, idx) => {
+    const row = ws.getRow(5 + idx);
+    row.height = 21;
+
+    const c1 = row.getCell(1);
+    c1.value = entry.orderIndex || idx + 1;
+    c1.alignment = { vertical: "middle", horizontal: "center" };
+
+    const c2 = row.getCell(2);
+    c2.value = "";
+    c2.alignment = { vertical: "middle", horizontal: "left" };
+
+    const c3 = row.getCell(3);
+    c3.numFmt = "@";
+    c3.value = entry.loginId;
+    c3.font = { name: "Consolas", size: 10, color: { argb: "FF0F172A" } };
+    c3.alignment = { vertical: "middle", horizontal: "left" };
+
+    const c4 = row.getCell(4);
+    c4.numFmt = "@";
+    c4.value = entry.password;
+    c4.font = { name: "Consolas", bold: true, size: 11, color: { argb: "FF0F172A" } };
+    c4.alignment = { vertical: "middle", horizontal: "center" };
+
+    const c5 = row.getCell(5);
+    c5.value = "";
+    c5.alignment = { vertical: "middle", horizontal: "center" };
+
+    const c6 = row.getCell(6);
+    c6.value = "";
+    c6.alignment = { vertical: "middle", horizontal: "left" };
+
+    for (let col = 1; col <= 6; col++) {
+      const cell = row.getCell(col);
+      cell.border = THIN_BORDER;
+      if (idx % 2 === 1) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+      }
+    }
+  });
+
+  const out = await wb.xlsx.writeBuffer();
+  return Buffer.isBuffer(out) ? out : Buffer.from(out);
+}

@@ -32,6 +32,9 @@ export default function TeacherClassesPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [quickClassName, setQuickClassName] = useState("");
+  const [quickCount, setQuickCount] = useState("40");
+  const [quickCreating, setQuickCreating] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -110,6 +113,60 @@ export default function TeacherClassesPage() {
     if (!file) return;
     setSelectedFile(file);
     void submitImportCreate(file);
+  }
+
+  async function submitQuickAccounts(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmedName = quickClassName.trim();
+    const parsedCount = Number(quickCount);
+    if (!trimmedName) {
+      setError("Vui lòng nhập tên lớp.");
+      return;
+    }
+    if (!Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 120) {
+      setError("Số lượng tài khoản phải là số nguyên từ 1 đến 120.");
+      return;
+    }
+    setError("");
+    setNotice("");
+    setQuickCreating(true);
+    try {
+      const res = await fetch("/api/classes/quick-accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ className: trimmedName, count: parsedCount }),
+      });
+      if (!res.ok) {
+        const body = await parseJsonSafe(res);
+        setError(
+          typeof body.error === "string"
+            ? body.error
+            : `Không tạo nhanh được tài khoản (HTTP ${res.status}).`
+        );
+        return;
+      }
+      const classCode = res.headers.get("X-Class-Code") ?? "";
+      const generatedCount = res.headers.get("X-Generated-Count") ?? String(parsedCount);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `tai-khoan-nhanh-${classCode || "lop"}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setQuickClassName("");
+      setQuickCount("40");
+      setNotice(
+        `Đã tạo nhanh lớp "${trimmedName}" (Mã lớp: ${classCode || "mới"}) với ${generatedCount} tài khoản và tải file Excel về máy.`
+      );
+      load();
+    } catch {
+      setError("Không thể kết nối máy chủ khi tạo nhanh tài khoản.");
+    } finally {
+      setQuickCreating(false);
+    }
   }
 
   return (
@@ -230,6 +287,64 @@ export default function TeacherClassesPage() {
           )}
         </div>
       </div>
+
+      <form
+        onSubmit={submitQuickAccounts}
+        className="glass-card space-y-3 rounded-2xl border border-indigo-200/80 p-5 dark:border-indigo-400/25"
+      >
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            Tạo nhanh tài khoản HS (.xlsx)
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+            Chỉ cần nhập tên lớp và số lượng — tự tạo tài khoản &amp; mật khẩu sẵn, để trống cột Họ và tên + Điểm trong file Excel.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-end gap-2.5">
+          <div className="min-w-48 flex-1">
+            <label
+              htmlFor="quick-class-name"
+              className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-200"
+            >
+              Tên lớp
+            </label>
+            <input
+              id="quick-class-name"
+              type="text"
+              required
+              placeholder="Tên lớp (VD: 11A1)"
+              value={quickClassName}
+              onChange={(e) => setQuickClassName(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 dark:border-white/15 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-400"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="quick-account-count"
+              className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-200"
+            >
+              Số lượng
+            </label>
+            <input
+              id="quick-account-count"
+              type="number"
+              min={1}
+              max={120}
+              required
+              value={quickCount}
+              onChange={(e) => setQuickCount(e.target.value)}
+              className="min-h-[44px] w-28 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-white/15 dark:bg-slate-950/75 dark:text-slate-100"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={quickCreating}
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+          >
+            {quickCreating ? "Đang tạo & xuất Excel..." : "Tạo nhanh & Tải Excel"}
+          </button>
+        </div>
+      </form>
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
