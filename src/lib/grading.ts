@@ -59,6 +59,8 @@ export interface ExamValidationInput {
   durationMinutes?: unknown;
   openAt?: string | Date | null;
   closeAt?: string | Date | null;
+  showScoreMode?: string | null;
+  showAnswerMode?: string | null;
   isPublished?: boolean;
   scoringConfig?: ExamScoringConfig | null;
   trueFalseScoringMode?: string | null;
@@ -141,6 +143,14 @@ export function validateExamForPublish(
     closeDate.getTime() <= openDate.getTime()
   ) {
     fieldErrors.push("Thời gian đóng đề phải sau thời gian mở đề.");
+  }
+  if (
+    (input.showScoreMode === "AFTER_CLOSE" || input.showAnswerMode === "AFTER_CLOSE") &&
+    !closeDate
+  ) {
+    fieldErrors.push(
+      "Chế độ công bố điểm/đáp án sau khi đóng đề yêu cầu chọn thời gian đóng đề."
+    );
   }
 
   const targetScale = input.scoringConfig?.targetScale;

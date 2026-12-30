@@ -142,20 +142,18 @@ export async function POST(req: Request, context: RouteContext) {
       );
     }
 
-    const existingEntries =
-      typeof prisma.classRosterEntry.findMany === "function"
-        ? await prisma.classRosterEntry.findMany({
-            where: { classId },
-            select: { fullName: true, phone: true, dateOfBirth: true },
-          })
-        : [];
-
-    const { newRows, suspectedDuplicates, exactDuplicates } = classifyRosterRows(
-      rows,
-      existingEntries
-    );
-
     if (isPreview) {
+      const existingEntries =
+        typeof prisma.classRosterEntry.findMany === "function"
+          ? await prisma.classRosterEntry.findMany({
+              where: { classId },
+              select: { fullName: true, phone: true, dateOfBirth: true },
+            })
+          : [];
+      const { newRows, suspectedDuplicates, exactDuplicates } = classifyRosterRows(
+        rows,
+        existingEntries
+      );
       return NextResponse.json({
         preview: true,
         counts: {
@@ -170,17 +168,28 @@ export async function POST(req: Request, context: RouteContext) {
       });
     }
 
-    const rowsToInsert = confirmDuplicates
-      ? [...newRows, ...suspectedDuplicates]
-      : newRows;
-
     const runImport = async (tx: typeof prisma) => {
       const rawClient = tx as unknown as {
-        $executeRaw?: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
+        $queryRaw?: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
       };
-      if (typeof rawClient?.$executeRaw === "function") {
-        await rawClient.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`roster_import:${classId}`}))`;
+      if (typeof rawClient?.$queryRaw === "function") {
+        await rawClient.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`roster_import:${classId}`}))`;
       }
+
+      const existingEntries =
+        typeof tx.classRosterEntry.findMany === "function"
+          ? await tx.classRosterEntry.findMany({
+              where: { classId },
+              select: { fullName: true, phone: true, dateOfBirth: true },
+            })
+          : [];
+      const { newRows, suspectedDuplicates, exactDuplicates } = classifyRosterRows(
+        rows,
+        existingEntries
+      );
+      const rowsToInsert = confirmDuplicates
+        ? [...newRows, ...suspectedDuplicates]
+        : newRows;
 
       const lastEntry = await tx.classRosterEntry.findFirst({
         where: { classId },
@@ -200,10 +209,14 @@ export async function POST(req: Request, context: RouteContext) {
           })),
         });
       }
-      return rowsToInsert.length;
+      return {
+        importedCount: rowsToInsert.length,
+        skippedDuplicateCount: exactDuplicates.length,
+        preview: rowsToInsert,
+      };
     };
 
-    const importedCount =
+    const { importedCount, skippedDuplicateCount, preview: importedPreview } =
       typeof prisma.$transaction === "function"
         ? await prisma.$transaction((tx) => runImport(tx as typeof prisma))
         : await runImport(prisma);
@@ -215,8 +228,8 @@ export async function POST(req: Request, context: RouteContext) {
       }
       recentIdempotentImports.set(`${classId}:${idempotencyKey}`, {
         importedCount,
-        skippedDuplicateCount: exactDuplicates.length,
-        preview: rowsToInsert,
+        skippedDuplicateCount,
+        preview: importedPreview,
         createdAtMs: Date.now(),
       });
     }
@@ -224,8 +237,8 @@ export async function POST(req: Request, context: RouteContext) {
     return NextResponse.json(
       {
         importedCount,
-        skippedDuplicateCount: exactDuplicates.length,
-        preview: rowsToInsert,
+        skippedDuplicateCount,
+        preview: importedPreview,
       },
       { status: 201 }
     );

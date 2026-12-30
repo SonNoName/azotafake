@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { finalizeExpiredAttempts } from "@/lib/attempt-finalize";
 import { canStudentViewScore } from "@/lib/exam-visibility";
 
 export async function GET() {
@@ -42,6 +43,9 @@ export async function GET() {
     if (classIds.length === 0) {
       return NextResponse.json({ classes: [], homeworks: [], exams: [] });
     }
+
+    const now = new Date();
+    await finalizeExpiredAttempts({ studentId: user.userId }, now);
 
     const [rawHomeworks, rawExams] = await Promise.all([
       prisma.homework.findMany({
@@ -95,8 +99,6 @@ export async function GET() {
         },
       }),
     ]);
-
-    const now = new Date();
 
     const homeworks = rawHomeworks.map((hw) => {
       const sub = hw.submissions[0] ?? null;

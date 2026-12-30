@@ -227,6 +227,8 @@ export async function PUT(req: Request, ctx: Ctx) {
           : existing.durationMinutes;
       const effectiveOpenAt = "openAt" in b ? (b.openAt ? new Date(b.openAt) : null) : existing.openAt;
       const effectiveCloseAt = "closeAt" in b ? (b.closeAt ? new Date(b.closeAt) : null) : existing.closeAt;
+      const effectiveShowScoreMode = "showScoreMode" in b ? b.showScoreMode : existing.showScoreMode;
+      const effectiveShowAnswerMode = "showAnswerMode" in b ? b.showAnswerMode : existing.showAnswerMode;
       const effectivePublished = "isPublished" in b ? !!b.isPublished : existing.isPublished;
       const effectiveTitle = "title" in b ? b.title : existing.title;
       const effectiveQuestions =
@@ -245,6 +247,8 @@ export async function PUT(req: Request, ctx: Ctx) {
         durationMinutes: effectiveDuration,
         openAt: effectiveOpenAt,
         closeAt: effectiveCloseAt,
+        showScoreMode: effectiveShowScoreMode,
+        showAnswerMode: effectiveShowAnswerMode,
         isPublished: effectivePublished,
         scoringConfig: effectiveScoringConfig,
         trueFalseScoringMode: effectiveTfMode,

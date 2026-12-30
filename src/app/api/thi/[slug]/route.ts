@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getGuestIdFromCookies, getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { finalizeExpiredAttempts } from "@/lib/attempt-finalize";
 import { filterAttemptResultForViewer } from "@/lib/exam-visibility";
 
 export async function GET(
@@ -57,6 +58,7 @@ export async function GET(
   if (exam.requireLogin && !session) {
     return NextResponse.json({
       exam: info,
+      serverNow: now.toISOString(),
       requiresAuth: true,
       classes: [],
       activeAttempt: null,
@@ -84,6 +86,7 @@ export async function GET(
     scoreHiddenReason: string | null;
   }> = [];
   if (owner) {
+    await finalizeExpiredAttempts({ examId: exam.id, ...owner }, now);
     const attempts = await prisma.examAttempt.findMany({
       where: { examId: exam.id, ...owner },
       orderBy: { attemptNumber: "asc" },
@@ -201,6 +204,7 @@ export async function GET(
 
   return NextResponse.json({
     exam: info,
+    serverNow: now.toISOString(),
     requiresAuth: false,
     currentUser: session ? { userId: session.userId, role: session.role } : null,
     classes: exam.classes.map((c) => ({

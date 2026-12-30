@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getGuestIdFromCookies, getSessionUser } from "@/lib/auth";
+import { finalizeAttemptTx, NETWORK_GRACE_MS } from "@/lib/attempt-finalize";
 import { prisma } from "@/lib/db";
 import { filterAttemptResultForViewer } from "@/lib/exam-visibility";
 import type { ExamScoringConfig } from "@/lib/types/exam";
@@ -109,18 +110,39 @@ export async function GET(
   }
 
   const now = new Date();
-  if (attempt.status === "IN_PROGRESS" && attempt.expiresAt > now) {
-    return NextResponse.json(
-      { error: "Bài làm đang diễn ra, chưa thể xem kết quả trước khi nộp." },
-      { status: 403 }
-    );
+  let effectiveAttempt = attempt;
+  if (effectiveAttempt.status === "IN_PROGRESS") {
+    if (effectiveAttempt.expiresAt > now) {
+      return NextResponse.json(
+        { error: "Bài làm đang diễn ra, chưa thể xem kết quả trước khi nộp." },
+        { status: 403 }
+      );
+    }
+    if (
+      effectiveAttempt.expiresAt.getTime() + NETWORK_GRACE_MS <= now.getTime() &&
+      typeof prisma.$transaction === "function"
+    ) {
+      const finalized = await finalizeAttemptTx({ attemptId: id, now });
+      if (finalized.attempt) {
+        effectiveAttempt = {
+          ...effectiveAttempt,
+          status: finalized.attempt.status as typeof effectiveAttempt.status,
+          submittedAt: finalized.attempt.submittedAt,
+          autoScore: finalized.attempt.autoScore,
+          manualScore: finalized.attempt.manualScore,
+          totalScore: finalized.attempt.totalScore,
+          violationCount: finalized.attempt.violationCount,
+          answers: finalized.attempt.answers as typeof effectiveAttempt.answers,
+        };
+      }
+    }
   }
 
-  const exam = attempt.exam;
+  const exam = effectiveAttempt.exam;
   const orderedQuestions = applyAttemptOrdering(
     exam.questions,
-    attempt.questionOrder,
-    attempt.optionOrder
+    effectiveAttempt.questionOrder,
+    effectiveAttempt.optionOrder
   );
 
   const result = filterAttemptResultForViewer(
@@ -137,21 +159,21 @@ export async function GET(
       questions: orderedQuestions,
     },
     {
-      id: attempt.id,
-      examCode: attempt.examCode,
-      attemptNumber: attempt.attemptNumber,
-      status: attempt.status,
-      startedAt: attempt.startedAt,
-      expiresAt: attempt.expiresAt,
-      submittedAt: attempt.submittedAt,
-      questionOrder: attempt.questionOrder,
-      optionOrder: attempt.optionOrder,
-      flaggedQuestionIds: attempt.flaggedQuestionIds,
-      autoScore: attempt.autoScore,
-      manualScore: attempt.manualScore,
-      totalScore: attempt.totalScore,
-      violationCount: attempt.violationCount,
-      answers: attempt.answers,
+      id: effectiveAttempt.id,
+      examCode: effectiveAttempt.examCode,
+      attemptNumber: effectiveAttempt.attemptNumber,
+      status: effectiveAttempt.status,
+      startedAt: effectiveAttempt.startedAt,
+      expiresAt: effectiveAttempt.expiresAt,
+      submittedAt: effectiveAttempt.submittedAt,
+      questionOrder: effectiveAttempt.questionOrder,
+      optionOrder: effectiveAttempt.optionOrder,
+      flaggedQuestionIds: effectiveAttempt.flaggedQuestionIds,
+      autoScore: effectiveAttempt.autoScore,
+      manualScore: effectiveAttempt.manualScore,
+      totalScore: effectiveAttempt.totalScore,
+      violationCount: effectiveAttempt.violationCount,
+      answers: effectiveAttempt.answers,
     },
     now
   );

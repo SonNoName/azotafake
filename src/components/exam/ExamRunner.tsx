@@ -792,10 +792,13 @@ export default function ExamRunner({
         clearTimeout(autoSubmitTimerRef.current);
         autoSubmitTimerRef.current = null;
       }
-      if (!frozenSubmitAnswersRef.current) {
+      const shouldFreeze = isAutoSubmit || isTimeUpRef.current;
+      if (shouldFreeze && !frozenSubmitAnswersRef.current) {
         frozenSubmitAnswersRef.current = { ...answersRef.current };
       }
-      const submitSnapshot = frozenSubmitAnswersRef.current;
+      const submitSnapshot = shouldFreeze
+        ? frozenSubmitAnswersRef.current!
+        : { ...answersRef.current };
 
       submittingRef.current = true;
       setIsSubmitting(true);

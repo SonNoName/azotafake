@@ -78,6 +78,8 @@ export async function POST(req: Request) {
       durationMinutes: rawDuration,
       openAt: b.openAt ?? null,
       closeAt: b.closeAt ?? null,
+      showScoreMode: b.showScoreMode ?? "AFTER_SUBMIT",
+      showAnswerMode: b.showAnswerMode ?? "AFTER_SUBMIT",
       isPublished,
       scoringConfig,
       trueFalseScoringMode,

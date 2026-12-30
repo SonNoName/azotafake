@@ -115,10 +115,11 @@ export async function POST(
 
   const txResult = await prisma.$transaction(async (tx) => {
     const rawClient = tx as unknown as {
-      $executeRaw?: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
+      $queryRaw?: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
     };
-    if (typeof rawClient?.$executeRaw === "function") {
-      await rawClient.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`start:${exam.id}:${actorKey}`}))`;
+    if (typeof rawClient?.$queryRaw === "function") {
+      await rawClient.$queryRaw`SELECT id FROM "Exam" WHERE id = ${exam.id} FOR SHARE`;
+      await rawClient.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`start:${exam.id}:${actorKey}`}))`;
     }
 
     const attempts = await tx.examAttempt.findMany({
