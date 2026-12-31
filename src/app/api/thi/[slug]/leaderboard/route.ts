@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getGuestIdFromCookies, getSessionUser } from "@/lib/auth";
+import { finalizeExpiredAttempts } from "@/lib/attempt-finalize";
 import { prisma } from "@/lib/db";
 import { buildExamLeaderboard } from "@/lib/leaderboard";
 
@@ -18,6 +19,7 @@ export async function GET(
       showScoreMode: true,
       closeAt: true,
       totalPoints: true,
+      scoringConfig: true,
       teacherId: true,
     },
   });
@@ -38,6 +40,8 @@ export async function GET(
       { status: 401 }
     );
   }
+
+  await finalizeExpiredAttempts({ examId: exam.id });
 
   const attempts = await prisma.examAttempt.findMany({
     where: {

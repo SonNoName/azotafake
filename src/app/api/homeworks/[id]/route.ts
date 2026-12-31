@@ -87,10 +87,32 @@ export async function PATCH(
   }
 
   try {
-    const body = await req.json();
+    let body: Record<string, unknown>;
+    try {
+      const parsed = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json(
+          { error: "Dữ liệu gửi lên không hợp lệ." },
+          { status: 400 }
+        );
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json(
+        { error: "Dữ liệu gửi lên không hợp lệ." },
+        { status: 400 }
+      );
+    }
+
     const updateData: Record<string, unknown> = {};
 
-    if (typeof body.title === "string") {
+    if (body.title !== undefined) {
+      if (typeof body.title !== "string") {
+        return NextResponse.json(
+          { error: "Tiêu đề không hợp lệ." },
+          { status: 400 }
+        );
+      }
       const trimmed = body.title.trim();
       if (!trimmed) {
         return NextResponse.json(
@@ -133,6 +155,12 @@ export async function PATCH(
       if (!body.deadline) {
         updateData.deadline = null;
       } else {
+        if (typeof body.deadline !== "string" && !(body.deadline instanceof Date)) {
+          return NextResponse.json(
+            { error: "Hạn nộp bài không hợp lệ." },
+            { status: 400 }
+          );
+        }
         const parsed = new Date(body.deadline);
         if (Number.isNaN(parsed.getTime())) {
           return NextResponse.json(
@@ -151,10 +179,20 @@ export async function PATCH(
       updateData.requireLogin = body.requireLogin;
     }
     if (body.maxScore !== undefined) {
-      const num = Number(body.maxScore);
-      if (!Number.isFinite(num) || num <= 0) {
+      if (
+        typeof body.maxScore === "boolean" ||
+        body.maxScore === null ||
+        body.maxScore === ""
+      ) {
         return NextResponse.json(
-          { error: "Thang điểm phải lớn hơn 0." },
+          { error: "Thang điểm phải lớn hơn 0 và không vượt quá 1000." },
+          { status: 400 }
+        );
+      }
+      const num = Number(body.maxScore);
+      if (!Number.isFinite(num) || num <= 0 || num > 1000) {
+        return NextResponse.json(
+          { error: "Thang điểm phải lớn hơn 0 và không vượt quá 1000." },
           { status: 400 }
         );
       }
@@ -165,10 +203,10 @@ export async function PATCH(
     if (Array.isArray(body.classIds)) {
       nextClassIds = Array.from(
         new Set(
-          body.classIds.filter(
-            (cid: unknown): cid is string =>
-              typeof cid === "string" && cid.trim().length > 0
-          )
+          body.classIds
+            .filter((cid: unknown): cid is string => typeof cid === "string")
+            .map((cid) => cid.trim())
+            .filter((cid) => cid.length > 0)
         )
       );
       if (nextClassIds.length > 0) {
@@ -176,7 +214,8 @@ export async function PATCH(
           where: { id: { in: nextClassIds }, teacherId: session.userId },
           select: { id: true },
         });
-        if (owned.length !== nextClassIds.length) {
+        const ownedIds = new Set(owned.map((c) => c.id));
+        if (!nextClassIds.every((cid) => ownedIds.has(cid))) {
           return NextResponse.json(
             { error: "Lớp học không hợp lệ." },
             { status: 403 }
@@ -194,13 +233,32 @@ export async function PATCH(
     }> | null = null;
 
     if (Array.isArray(body.attachments)) {
+      if (body.attachments.length > 20) {
+        return NextResponse.json(
+          { error: "Chỉ được đính kèm tối đa 20 tệp cho mỗi bài tập." },
+          { status: 400 }
+        );
+      }
       nextAttachments = [];
       for (let i = 0; i < body.attachments.length; i++) {
-        const att = body.attachments[i];
+        const att = body.attachments[i] as Record<string, unknown> | null;
+        if (!att || typeof att !== "object") {
+          return NextResponse.json(
+            { error: "Thông tin tệp đính kèm không hợp lệ." },
+            { status: 400 }
+          );
+        }
+        const sizeBytes = Number(att.sizeBytes);
+        if (!Number.isFinite(sizeBytes) || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
+          return NextResponse.json(
+            { error: "Dung lượng tệp đính kèm không hợp lệ." },
+            { status: 400 }
+          );
+        }
         const check = validateUploadFile(
-          String(att?.fileName || ""),
-          String(att?.mimeType || ""),
-          Number(att?.sizeBytes || 0)
+          String(att.fileName || ""),
+          String(att.mimeType || ""),
+          sizeBytes
         );
         if (!check.ok) {
           return NextResponse.json({ error: check.error }, { status: 400 });
@@ -208,7 +266,7 @@ export async function PATCH(
         nextAttachments.push({
           fileName: String(att.fileName),
           mimeType: String(att.mimeType || "application/octet-stream"),
-          sizeBytes: Number(att.sizeBytes),
+          sizeBytes,
           storageKey: sanitizeStorageKey(String(att.storageKey || "")),
           orderIndex: i,
         });

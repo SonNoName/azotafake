@@ -58,16 +58,25 @@ interface SummaryCounts {
 function statusPillClass(label: string) {
   switch (label) {
     case "Đã chấm":
-      return "bg-green-100 text-green-800";
+      return "bg-green-100 text-green-800 dark:bg-emerald-950/60 dark:text-emerald-300";
     case "Đã nộp":
-      return "bg-blue-100 text-blue-800";
+      return "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-sky-300";
     case "Nộp muộn":
-      return "bg-amber-100 text-amber-800";
+      return "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300";
     case "Yêu cầu nộp lại":
-      return "bg-rose-100 text-rose-800";
+      return "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300";
     default:
-      return "bg-slate-100 text-slate-600";
+      return "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300";
   }
+}
+
+function validateHomeworkScoreInput(rawScore: string, maxScore: number): string | null {
+  if (rawScore.trim() === "") return null;
+  const parsed = Number(rawScore);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > maxScore) {
+    return `Điểm phải nằm trong khoảng 0 đến ${maxScore}.`;
+  }
+  return null;
 }
 
 export default function TeacherHomeworkDetailPage() {
@@ -179,6 +188,13 @@ export default function TeacherHomeworkDetailPage() {
   const currentDirty = currentSubmissionId
     ? Boolean(dirtyBySubmissionId[currentSubmissionId])
     : false;
+  const currentScoreError =
+    homework && currentSubmissionId
+      ? validateHomeworkScoreInput(
+          draftsBySubmissionId[currentSubmissionId]?.score ?? "",
+          homework.maxScore
+        )
+      : null;
 
   function handleSelectRow(nextKey: string) {
     if (nextKey === selectedKey) return;
@@ -192,6 +208,10 @@ export default function TeacherHomeworkDetailPage() {
 
   async function handleSaveAndSwitch() {
     if (!pendingSwitchKey) return;
+    if (currentScoreError) {
+      setRefreshError(currentScoreError);
+      return;
+    }
     setSwitchingSave(true);
     try {
       const ok = saveActionRef.current ? await saveActionRef.current() : true;
@@ -224,44 +244,56 @@ export default function TeacherHomeworkDetailPage() {
 
   async function copyLink() {
     if (!homework) return;
-    await navigator.clipboard?.writeText(`${window.location.origin}/bt/${homework.slug}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    const url = `${window.location.origin}/bt/${homework.slug}`;
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("clipboard unavailable");
+      }
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setRefreshError(`Không thể tự động sao chép liên kết: ${url}`);
+    }
   }
 
   if (loading && !homework) {
     return (
-      <main className="mx-auto max-w-7xl px-4 py-10 text-sm text-slate-500">
-        Đang tải dữ liệu...
-      </main>
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+        <main className="mx-auto max-w-7xl px-4 py-10 text-sm text-slate-500 dark:text-slate-400">
+          Đang tải dữ liệu...
+        </main>
+      </div>
     );
   }
 
   if (error || !homework) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-10">
-        <div className="rounded-xl border border-red-200 bg-white p-6 text-sm text-red-700">
-          {error || "Không tìm thấy bài tập."}
-        </div>
-      </main>
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+        <main className="mx-auto max-w-3xl px-4 py-10">
+          <div className="rounded-xl border border-red-200 bg-white p-6 text-sm text-red-700 dark:border-red-500/30 dark:bg-slate-900/70 dark:text-red-300">
+            {error || "Không tìm thấy bài tập."}
+          </div>
+        </main>
+      </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+      <header className="border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex flex-wrap items-center gap-4">
             <Link
               href="/teacher/homework"
-              className="text-sm font-medium text-slate-600 hover:text-slate-900"
+              className="inline-flex min-h-11 items-center text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
             >
               ← Bài tập
             </Link>
             <div>
-              <h1 className="text-lg font-bold text-slate-900">{homework.title}</h1>
-              <p className="text-xs text-slate-500">
-                Link nộp bài: <code>/bt/{homework.slug}</code>
+              <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">{homework.title}</h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Link nộp bài: <code className="rounded bg-slate-100 px-1 py-0.5 text-slate-800 dark:bg-slate-800 dark:text-slate-200">/bt/{homework.slug}</code>
                 {homework.deadline
                   ? ` · Hạn: ${new Date(homework.deadline).toLocaleString("vi-VN")}`
                   : ""}
@@ -274,7 +306,7 @@ export default function TeacherHomeworkDetailPage() {
             <button
               type="button"
               onClick={copyLink}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3.5 py-2 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               {copied ? "Đã sao chép link" : "Sao chép link"}
             </button>
@@ -282,7 +314,7 @@ export default function TeacherHomeworkDetailPage() {
               <button
                 type="button"
                 onClick={() => setShowAttachments((v) => !v)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+                className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3.5 py-2 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 {showAttachments
                   ? "Ẩn đề bài"
@@ -292,7 +324,7 @@ export default function TeacherHomeworkDetailPage() {
             <Link
               href={`/bt/${homework.slug}`}
               target="_blank"
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3.5 py-2 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               Mở trang học sinh
             </Link>
@@ -302,8 +334,8 @@ export default function TeacherHomeworkDetailPage() {
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-6">
         {showAttachments && homework.attachments.length > 0 && (
-          <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-            <h2 className="text-sm font-semibold text-slate-800">Tệp đề bài</h2>
+          <section className="space-y-3 rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-700/60 dark:bg-slate-900/60 dark:backdrop-blur-md">
+            <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Tệp đề bài</h2>
             {homework.attachments.map((att) => (
               <FileViewer
                 key={att.id}
@@ -317,40 +349,40 @@ export default function TeacherHomeworkDetailPage() {
 
         {summary && (
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <div className="rounded-xl border border-slate-200 bg-white p-3 text-center">
-              <p className="text-xs text-slate-500">Tổng học sinh</p>
-              <p className="text-xl font-bold text-slate-900">{summary.total}</p>
+            <div className="rounded-xl border border-slate-200 bg-white/95 p-3 text-center dark:border-slate-700/60 dark:bg-slate-900/60">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Tổng học sinh</p>
+              <p className="text-xl font-bold text-slate-900 dark:text-slate-100">{summary.total}</p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-3 text-center">
-              <p className="text-xs text-slate-500">Đã chấm</p>
-              <p className="text-xl font-bold text-green-700">{summary.graded}</p>
+            <div className="rounded-xl border border-slate-200 bg-white/95 p-3 text-center dark:border-slate-700/60 dark:bg-slate-900/60">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Đã chấm</p>
+              <p className="text-xl font-bold text-green-700 dark:text-emerald-400">{summary.graded}</p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-3 text-center">
-              <p className="text-xs text-slate-500">Đã nộp</p>
-              <p className="text-xl font-bold text-blue-700">{summary.submitted}</p>
+            <div className="rounded-xl border border-slate-200 bg-white/95 p-3 text-center dark:border-slate-700/60 dark:bg-slate-900/60">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Đã nộp</p>
+              <p className="text-xl font-bold text-blue-700 dark:text-sky-400">{summary.submitted}</p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-3 text-center">
-              <p className="text-xs text-slate-500">Nộp muộn</p>
-              <p className="text-xl font-bold text-amber-700">{summary.late}</p>
+            <div className="rounded-xl border border-slate-200 bg-white/95 p-3 text-center dark:border-slate-700/60 dark:bg-slate-900/60">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Nộp muộn</p>
+              <p className="text-xl font-bold text-amber-700 dark:text-amber-400">{summary.late}</p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-3 text-center">
-              <p className="text-xs text-slate-500">Yêu cầu nộp lại</p>
-              <p className="text-xl font-bold text-rose-700">
+            <div className="rounded-xl border border-slate-200 bg-white/95 p-3 text-center dark:border-slate-700/60 dark:bg-slate-900/60">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Yêu cầu nộp lại</p>
+              <p className="text-xl font-bold text-rose-700 dark:text-rose-400">
                 {summary.resubmitRequested}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-3 text-center">
-              <p className="text-xs text-slate-500">Chưa nộp</p>
-              <p className="text-xl font-bold text-slate-600">{summary.notSubmitted}</p>
+            <div className="rounded-xl border border-slate-200 bg-white/95 p-3 text-center dark:border-slate-700/60 dark:bg-slate-900/60">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Chưa nộp</p>
+              <p className="text-xl font-bold text-slate-600 dark:text-slate-300">{summary.notSubmitted}</p>
             </div>
           </section>
         )}
 
         <div className="grid gap-6 xl:grid-cols-[380px_1fr]">
-          <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 self-start">
+          <section className="self-start space-y-3 rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-700/60 dark:bg-slate-900/60 dark:backdrop-blur-md">
             <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-slate-900">DS nộp bài</h2>
-              <span className="text-xs text-slate-500">
+              <h2 className="font-semibold text-slate-900 dark:text-slate-100">DS nộp bài</h2>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
                 {filteredRows.length} mục
               </span>
             </div>
@@ -361,13 +393,13 @@ export default function TeacherHomeworkDetailPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm theo tên học sinh..."
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder:text-slate-400 dark:border-slate-600 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-500"
               />
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={classFilter}
                   onChange={(e) => setClassFilter(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                  className="min-h-11 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 dark:border-slate-600 dark:bg-slate-950/60 dark:text-slate-100"
                 >
                   <option value="ALL">Tất cả lớp</option>
                   {homework.classes.map((c) => (
@@ -379,7 +411,7 @@ export default function TeacherHomeworkDetailPage() {
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                  className="min-h-11 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 dark:border-slate-600 dark:bg-slate-950/60 dark:text-slate-100"
                 >
                   <option value="ALL">Tất cả trạng thái</option>
                   <option value="Đã nộp">Đã nộp</option>
@@ -391,9 +423,9 @@ export default function TeacherHomeworkDetailPage() {
               </div>
             </div>
 
-            <div className="max-h-[65vh] divide-y divide-slate-100 overflow-y-auto">
+            <div className="max-h-[65vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
               {filteredRows.length === 0 ? (
-                <p className="py-6 text-center text-xs text-slate-500">
+                <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                   Không có học sinh phù hợp.
                 </p>
               ) : (
@@ -408,24 +440,24 @@ export default function TeacherHomeworkDetailPage() {
                       type="button"
                       disabled={!row.submission}
                       onClick={() => handleSelectRow(row.key)}
-                      className={`flex w-full items-center justify-between gap-2 px-2.5 py-2.5 text-left text-sm transition ${
+                      className={`flex min-h-11 w-full items-center justify-between gap-2 px-2.5 py-2.5 text-left text-sm transition ${
                         active
-                          ? "rounded-lg bg-blue-50"
+                          ? "rounded-lg bg-blue-50 dark:bg-sky-950/45"
                           : row.submission
-                            ? "hover:bg-slate-50"
+                            ? "hover:bg-slate-50 dark:hover:bg-slate-800/60"
                             : "cursor-default opacity-70"
                       }`}
                     >
                       <div className="min-w-0">
-                        <p className="truncate font-medium text-slate-900">
+                        <p className="truncate font-medium text-slate-900 dark:text-slate-100">
                           {row.orderIndex}. {row.studentName}
                           {rowDirty && (
-                            <span className="ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                            <span className="ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                               Chưa lưu
                             </span>
                           )}
                         </p>
-                        <p className="truncate text-xs text-slate-500">
+                        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                           {row.className ? `${row.className} · ` : ""}
                           {row.submission
                             ? `Nộp lúc ${new Date(row.submission.submittedAt).toLocaleString("vi-VN")}`
@@ -440,7 +472,7 @@ export default function TeacherHomeworkDetailPage() {
                         </span>
                         {row.submission?.score !== null &&
                           row.submission?.score !== undefined && (
-                            <span className="text-xs font-bold text-slate-800">
+                            <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
                               {row.submission.score} đ
                             </span>
                           )}
@@ -452,14 +484,17 @@ export default function TeacherHomeworkDetailPage() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-4">
+          <section className="rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-700/60 dark:bg-slate-900/60 dark:backdrop-blur-md">
             {refreshError && (
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                <span>Không tải lại được danh sách mới nhất: {refreshError}</span>
+              <div
+                role="alert"
+                className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/35 dark:bg-amber-950/45 dark:text-amber-200"
+              >
+                <span>{refreshError}</span>
                 <button
                   type="button"
                   onClick={() => void load()}
-                  className="font-semibold underline"
+                  className="inline-flex min-h-11 items-center font-semibold underline"
                 >
                   Thử tải lại
                 </button>
@@ -468,8 +503,17 @@ export default function TeacherHomeworkDetailPage() {
 
             {selectedRow?.submission ? (
               <div className="space-y-4">
+                {currentScoreError && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-500/35 dark:bg-red-950/45 dark:text-red-300"
+                  >
+                    {currentScoreError}
+                  </div>
+                )}
+
                 {!selectedInFiltered && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/35 dark:bg-amber-950/45 dark:text-amber-200">
                     <span>
                       <strong>Đang chấm bài ngoài bộ lọc</strong> — học sinh này hiện đang bị ẩn bởi ô tìm kiếm hoặc bộ lọc bên trái.
                     </span>
@@ -480,7 +524,7 @@ export default function TeacherHomeworkDetailPage() {
                         setClassFilter("ALL");
                         setStatusFilter("ALL");
                       }}
-                      className="font-semibold underline"
+                      className="inline-flex min-h-11 items-center font-semibold underline"
                     >
                       Xóa bộ lọc
                     </button>
@@ -490,7 +534,7 @@ export default function TeacherHomeworkDetailPage() {
                 {pendingSwitchKey && (
                   <div
                     role="alertdialog"
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-500/35 dark:bg-amber-950/50 dark:text-amber-100"
                   >
                     <span>
                       Bài của <strong>{selectedRow.studentName}</strong> có thay đổi chưa lưu. Bạn muốn làm gì trước khi chuyển?
@@ -498,9 +542,9 @@ export default function TeacherHomeworkDetailPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        disabled={switchingSave}
+                        disabled={switchingSave || Boolean(currentScoreError)}
                         onClick={() => void handleSaveAndSwitch()}
-                        className="rounded-lg bg-blue-600 px-3 py-1.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                        className="inline-flex min-h-11 items-center rounded-lg bg-blue-600 px-3.5 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
                       >
                         {switchingSave ? "Đang lưu..." : "Lưu và chuyển"}
                       </button>
@@ -508,7 +552,7 @@ export default function TeacherHomeworkDetailPage() {
                         type="button"
                         disabled={switchingSave}
                         onClick={handleDiscardAndSwitch}
-                        className="rounded-lg border border-red-300 bg-white px-3 py-1.5 font-semibold text-red-700 hover:bg-red-50"
+                        className="inline-flex min-h-11 items-center rounded-lg border border-red-300 bg-white px-3.5 py-2 font-semibold text-red-700 hover:bg-red-50 dark:border-red-500/40 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/50"
                       >
                         Bỏ thay đổi
                       </button>
@@ -516,7 +560,7 @@ export default function TeacherHomeworkDetailPage() {
                         type="button"
                         disabled={switchingSave}
                         onClick={() => setPendingSwitchKey(null)}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
+                        className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                       >
                         Ở lại
                       </button>
@@ -524,12 +568,12 @@ export default function TeacherHomeworkDetailPage() {
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
                   <div>
-                    <h2 className="text-base font-bold text-slate-900">
+                    <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                       Chấm bài: {selectedRow.studentName}
                     </h2>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       {selectedRow.className ? `${selectedRow.className} · ` : ""}
                       Trạng thái: {selectedRow.statusLabel}
                     </p>
@@ -548,7 +592,7 @@ export default function TeacherHomeworkDetailPage() {
                 />
               </div>
             ) : (
-              <div className="py-16 text-center text-sm text-slate-500">
+              <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">
                 Chọn một học sinh đã nộp bài ở danh sách bên trái để chấm bài.
               </div>
             )}

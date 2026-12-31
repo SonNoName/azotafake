@@ -16,5 +16,6 @@ export function getStorageProvider(): StorageProvider {
   return cachedProvider;
 }
 
+export * from "./local";
 export * from "./types";
 export * from "./validate";

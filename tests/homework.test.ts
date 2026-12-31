@@ -644,4 +644,196 @@ describe("Homework submission & grading API routes", () => {
     expect(json.submission?.id).toBe("sub_guest_xyz");
     expect(json.submission?.score).toBe(9);
   });
+
+  it("validates deadline, maxScore (0..1000], owned classIds, and attachments in POST/PATCH /api/homeworks", async () => {
+    const teacherJwt = await signSessionToken({
+      userId: "teacher_1",
+      role: "TEACHER",
+      fullName: "Cô Lan",
+    });
+    mockCookieStore.set(SESSION_COOKIE_NAME, teacherJwt);
+
+    const { POST } = await import("@/app/api/homeworks/route");
+    const { PATCH } = await import("@/app/api/homeworks/[id]/route");
+
+    const badDeadline = await POST(
+      new Request("http://localhost/api/homeworks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "BT 1", deadline: "not-a-date" }),
+      })
+    );
+    expect(badDeadline.status).toBe(400);
+
+    for (const badMax of [0, -5, 1001, "abc"]) {
+      const badScoreRes = await POST(
+        new Request("http://localhost/api/homeworks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: "BT 1", maxScore: badMax }),
+        })
+      );
+      expect(badScoreRes.status).toBe(400);
+    }
+
+    mockPrisma.classroom.findMany.mockResolvedValueOnce([{ id: "cls_owned" }]);
+    const idorClassRes = await POST(
+      new Request("http://localhost/api/homeworks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "BT 1",
+          classIds: ["cls_owned", "cls_foreign"],
+        }),
+      })
+    );
+    expect(idorClassRes.status).toBe(403);
+
+    const badAttRes = await POST(
+      new Request("http://localhost/api/homeworks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "BT 1",
+          attachments: [
+            {
+              fileName: "de.pdf",
+              mimeType: "application/pdf",
+              sizeBytes: "not-a-number",
+              storageKey: "homework/de.pdf",
+            },
+          ],
+        }),
+      })
+    );
+    expect(badAttRes.status).toBe(400);
+
+    mockPrisma.homework.findUnique.mockResolvedValueOnce({
+      id: "hw_1",
+      teacherId: "teacher_1",
+      maxScore: 10,
+    });
+    const patchBadScore = await PATCH(
+      new Request("http://localhost/api/homeworks/hw_1", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ maxScore: 1500 }),
+      }),
+      { params: Promise.resolve({ id: "hw_1" }) }
+    );
+    expect(patchBadScore.status).toBe(400);
+
+    mockPrisma.homework.findUnique.mockResolvedValueOnce({
+      id: "hw_1",
+      teacherId: "teacher_1",
+      maxScore: 10,
+    });
+    mockPrisma.classroom.findMany.mockResolvedValueOnce([]);
+    const patchForeignClass = await PATCH(
+      new Request("http://localhost/api/homeworks/hw_1", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ classIds: ["cls_other_teacher"] }),
+      }),
+      { params: Promise.resolve({ id: "hw_1" }) }
+    );
+    expect(patchForeignClass.status).toBe(403);
+
+    mockPrisma.homework.findUnique.mockResolvedValueOnce({
+      id: "hw_1",
+      teacherId: "teacher_1",
+      maxScore: 10,
+    });
+    const patchNullAttachment = await PATCH(
+      new Request("http://localhost/api/homeworks/hw_1", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ attachments: [null] }),
+      }),
+      { params: Promise.resolve({ id: "hw_1" }) }
+    );
+    expect(patchNullAttachment.status).toBe(400);
+  });
+
+  it("caps submitted files at 20 and rejects non-integer or non-finite sizeBytes on POST /api/bt/[slug]/submit", async () => {
+    const { POST } = await import("@/app/api/bt/[slug]/submit/route");
+
+    const openHomework = {
+      id: "hw_open",
+      slug: "bt-open",
+      requireLogin: false,
+      deadline: null,
+      allowLateSubmission: true,
+      classes: [],
+    };
+
+    mockPrisma.homework.findUnique.mockResolvedValueOnce(openHomework);
+    const tooManyFiles = Array.from({ length: 21 }, (_, idx) => ({
+      fileName: `f${idx}.png`,
+      mimeType: "image/png",
+      sizeBytes: 1024,
+      storageKey: `submissions/f${idx}.png`,
+    }));
+    const overLimitRes = await POST(
+      new Request("http://localhost/api/bt/bt-open/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ guestName: "HS", files: tooManyFiles }),
+      }),
+      { params: Promise.resolve({ slug: "bt-open" }) }
+    );
+    expect(overLimitRes.status).toBe(400);
+
+    for (const badSize of ["abc", 1.5, -10, 0]) {
+      mockPrisma.homework.findUnique.mockResolvedValueOnce(openHomework);
+      const badSizeRes = await POST(
+        new Request("http://localhost/api/bt/bt-open/submit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            guestName: "HS",
+            files: [
+              {
+                fileName: "ans.png",
+                mimeType: "image/png",
+                sizeBytes: badSize,
+                storageKey: "submissions/ans.png",
+              },
+            ],
+          }),
+        }),
+        { params: Promise.resolve({ slug: "bt-open" }) }
+      );
+      expect(badSizeRes.status).toBe(400);
+    }
+  });
+
+  it("rejects negative, oversized, NaN, and non-numeric scores on POST /api/submissions/[id]/grade", async () => {
+    const teacherJwt = await signSessionToken({
+      userId: "teacher_1",
+      role: "TEACHER",
+      fullName: "Cô Lan",
+    });
+    mockCookieStore.set(SESSION_COOKIE_NAME, teacherJwt);
+
+    const { POST } = await import("@/app/api/submissions/[id]/grade/route");
+
+    for (const badScore of [-0.5, 10.1, "NaN", "Infinity", true]) {
+      mockPrisma.homeworkSubmission.findUnique.mockResolvedValueOnce({
+        id: "sub_1",
+        homeworkId: "hw_1",
+        homework: { id: "hw_1", teacherId: "teacher_1", maxScore: 10 },
+        files: [],
+      });
+      const res = await POST(
+        new Request("http://localhost/api/submissions/sub_1/grade", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ score: badScore }),
+        }),
+        { params: Promise.resolve({ id: "sub_1" }) }
+      );
+      expect(res.status).toBe(400);
+    }
+  });
 });

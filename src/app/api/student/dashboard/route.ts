@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { finalizeExpiredAttempts } from "@/lib/attempt-finalize";
-import { canStudentViewScore } from "@/lib/exam-visibility";
+import {
+  canStudentViewScore,
+  resolveExamMaxPoints,
+} from "@/lib/exam-visibility";
 
 export async function GET() {
   try {
@@ -148,13 +151,13 @@ export async function GET() {
         slug: ex.slug,
         title: ex.title,
         durationMinutes: ex.durationMinutes,
-        totalPoints: ex.totalPoints,
+        totalPoints: resolveExamMaxPoints(ex),
         openAt: ex.openAt,
         closeAt: ex.closeAt,
         classNames: ex.classes.map((c) => c.classroom.name),
         statusLabel,
         attemptStatus: att?.status ?? null,
-        totalScore: canViewScore ? att.totalScore : null,
+        totalScore: canViewScore && att ? att.totalScore : null,
       };
     });
 

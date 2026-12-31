@@ -53,11 +53,33 @@ export async function POST(
   }
 
   try {
-    const body = await req.json();
+    let body: Record<string, unknown>;
+    try {
+      const parsed = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json(
+          { error: "Dữ liệu nộp bài không hợp lệ." },
+          { status: 400 }
+        );
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json(
+        { error: "Dữ liệu nộp bài không hợp lệ." },
+        { status: 400 }
+      );
+    }
+
     const rawFiles = Array.isArray(body.files) ? body.files : [];
     if (rawFiles.length === 0) {
       return NextResponse.json(
         { error: "Vui lòng đính kèm ít nhất một tệp hoặc ảnh bài làm." },
+        { status: 400 }
+      );
+    }
+    if (rawFiles.length > 20) {
+      return NextResponse.json(
+        { error: "Mỗi lần nộp chỉ được đính kèm tối đa 20 tệp." },
         { status: 400 }
       );
     }
@@ -72,12 +94,24 @@ export async function POST(
     }> = [];
 
     for (let i = 0; i < rawFiles.length; i++) {
-      const f = rawFiles[i];
-      if (!f || typeof f !== "object") continue;
+      const f = rawFiles[i] as Record<string, unknown> | null;
+      if (!f || typeof f !== "object") {
+        return NextResponse.json(
+          { error: "Thông tin tệp bài làm không hợp lệ." },
+          { status: 400 }
+        );
+      }
+      const sizeBytes = Number(f.sizeBytes);
+      if (!Number.isFinite(sizeBytes) || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
+        return NextResponse.json(
+          { error: "Dung lượng tệp bài làm không hợp lệ." },
+          { status: 400 }
+        );
+      }
       const check = validateUploadFile(
         String(f.fileName || ""),
         String(f.mimeType || ""),
-        Number(f.sizeBytes || 0)
+        sizeBytes
       );
       if (!check.ok) {
         return NextResponse.json({ error: check.error }, { status: 400 });
@@ -88,7 +122,7 @@ export async function POST(
       cleanFiles.push({
         fileName: String(f.fileName),
         mimeType: String(f.mimeType || "application/octet-stream"),
-        sizeBytes: Number(f.sizeBytes),
+        sizeBytes,
         storageKey: sanitizeStorageKey(String(f.storageKey || "")),
         sourceType,
         orderIndex: i,

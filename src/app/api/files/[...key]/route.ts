@@ -22,6 +22,33 @@ const MIME_BY_EXT: Record<string, string> = {
   ".mov": "video/quicktime",
 };
 
+const INLINE_PREVIEW_EXTENSIONS = new Set([
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".webp",
+  ".pdf",
+  ".mp3",
+  ".wav",
+  ".m4a",
+  ".ogg",
+  ".mp4",
+  ".webm",
+  ".mov",
+]);
+
+function toSafeAsciiFilename(rawName: string): string {
+  const cleaned = rawName
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .replace(/[^a-zA-Z0-9._-]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return cleaned || "download";
+}
+
 export async function GET(
   _req: Request,
   context: { params: Promise<{ key: string[] }> }
@@ -38,19 +65,23 @@ export async function GET(
     const buffer = await getStorageProvider().getBuffer(joinedKey);
     const ext = path.extname(joinedKey).toLowerCase();
     const contentType = MIME_BY_EXT[ext] || "application/octet-stream";
+    const safeFileName = toSafeAsciiFilename(path.basename(joinedKey));
+    const disposition = INLINE_PREVIEW_EXTENSIONS.has(ext)
+      ? "inline"
+      : `attachment; filename="${safeFileName}"`;
 
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
         "Content-Type": contentType,
-        "Content-Disposition": "inline",
+        "Content-Disposition": disposition,
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, max-age=3600",
       },
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
-    if (msg.includes("Invalid storage key")) {
+    if (err instanceof URIError || msg.includes("Invalid storage key")) {
       return NextResponse.json({ error: "Đường dẫn không hợp lệ." }, { status: 400 });
     }
     return NextResponse.json({ error: "Không tìm thấy tệp." }, { status: 404 });

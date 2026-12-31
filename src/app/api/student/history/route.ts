@@ -103,6 +103,7 @@ export async function GET() {
           title: ex.title,
           mode: ex.mode,
           totalPoints: ex.totalPoints,
+          scoringConfig: ex.scoringConfig,
           closeAt: ex.closeAt,
           showScoreMode: ex.showScoreMode,
           showAnswerMode: ex.showAnswerMode,

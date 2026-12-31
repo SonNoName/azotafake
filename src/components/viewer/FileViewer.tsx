@@ -46,12 +46,15 @@ export default function FileViewer({
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
+    setZoom(1);
     setRot(rotationDeg);
     setNat(null);
     setHtml(null);
     setError(null);
+    setLoadError(false);
   }, [storageKey, rotationDeg]);
 
   const isImage = mimeType.startsWith("image/") || IMAGE_EXTS.has(e);
@@ -78,7 +81,7 @@ export default function FileViewer({
           const wb = XLSX.read(buf, { type: "array" });
           const out = wb.SheetNames.map(
             (n) =>
-              `<div class="mb-4"><h4 class="font-semibold text-slate-800 mb-1">${escapeHtml(n)}</h4><div class="overflow-x-auto">${XLSX.utils.sheet_to_html(wb.Sheets[n])}</div></div>`
+              `<div class="mb-4"><h4 class="font-semibold mb-1">${escapeHtml(n)}</h4><div class="overflow-x-auto">${XLSX.utils.sheet_to_html(wb.Sheets[n])}</div></div>`
           ).join("");
           if (!cancelled) setHtml(out);
         }
@@ -91,6 +94,25 @@ export default function FileViewer({
     };
   }, [url, isDocx, isXlsx]);
 
+  const renderDownloadFallback = (message: string) => (
+    <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900/70">
+      <p className="text-slate-600 dark:text-slate-300">{message}</p>
+      <a
+        href={url}
+        download={fileName}
+        className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 font-medium text-blue-600 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-sky-400 dark:hover:bg-slate-700"
+      >
+        Tải xuống {fileName}
+      </a>
+    </div>
+  );
+
+  if (loadError) {
+    return renderDownloadFallback(
+      "Không thể tải bản xem trước của tệp này. Bạn có thể tải tệp xuống để xem."
+    );
+  }
+
   if (isImage) {
     const baseW = 680;
     const dw = baseW * zoom;
@@ -102,33 +124,42 @@ export default function FileViewer({
     const anns = Array.isArray(annotations) ? annotations : [];
 
     return (
-      <div className="rounded-lg border border-slate-200 bg-slate-50">
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 text-sm">
+      <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950/70">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900/90">
           <button
             type="button"
             onClick={() => setZoom((z) => Math.max(0.25, z - 0.25))}
-            className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100"
+            aria-label="Thu nhỏ"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-300 px-2.5 py-1 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             −
           </button>
-          <span className="min-w-[48px] text-center text-slate-700">
+          <span className="min-w-[48px] text-center text-slate-700 dark:text-slate-200">
             {Math.round(zoom * 100)}%
           </span>
           <button
             type="button"
             onClick={() => setZoom((z) => Math.min(3, z + 0.25))}
-            className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100"
+            aria-label="Phóng to"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-300 px-2.5 py-1 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             +
           </button>
           <button
             type="button"
             onClick={() => setRot((r) => (r + 90) % 360)}
-            className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100"
+            className="inline-flex min-h-11 items-center rounded border border-slate-300 px-3 py-1 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             Xoay ảnh
           </button>
-          <span className="ml-auto truncate text-xs text-slate-500">{fileName}</span>
+          <a
+            href={url}
+            download={fileName}
+            className="inline-flex min-h-11 items-center rounded border border-slate-300 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-sky-400 dark:hover:bg-slate-700"
+          >
+            Tải xuống
+          </a>
+          <span className="ml-auto truncate text-xs text-slate-500 dark:text-slate-400">{fileName}</span>
         </div>
         <div className="max-h-[75vh] overflow-auto p-3">
           {anns.length > 0 ? (
@@ -147,6 +178,7 @@ export default function FileViewer({
                 <img
                   src={url}
                   alt={fileName}
+                  onError={() => setLoadError(true)}
                   onLoad={(ev) =>
                     setNat({
                       w: ev.currentTarget.naturalWidth,
@@ -209,6 +241,7 @@ export default function FileViewer({
               <img
                 src={url}
                 alt={fileName}
+                onError={() => setLoadError(true)}
                 style={{
                   width: `${zoom * 100}%`,
                   maxWidth: "none",
@@ -225,59 +258,72 @@ export default function FileViewer({
 
   if (isPdf) {
     return (
-      <iframe
-        src={url}
-        title={fileName}
-        className="h-[75vh] w-full rounded-lg border border-slate-200 bg-white"
-      />
+      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/70">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800/80">
+          <span className="truncate font-medium text-slate-700 dark:text-slate-200">{fileName}</span>
+          <a
+            href={url}
+            download={fileName}
+            className="inline-flex min-h-11 items-center font-semibold text-blue-600 underline hover:text-blue-700 dark:text-sky-400"
+          >
+            Tải xuống PDF
+          </a>
+        </div>
+        <iframe
+          src={url}
+          title={fileName}
+          className="h-[75vh] w-full bg-white"
+        />
+      </div>
     );
   }
 
   if (isAudio) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
-        <p className="mb-2 text-sm font-medium text-slate-700">{fileName}</p>
-        <audio controls src={url} className="w-full" />
+      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900/70">
+        <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">{fileName}</p>
+        <audio controls src={url} onError={() => setLoadError(true)} className="w-full" />
       </div>
     );
   }
 
   if (isVideo) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-black p-2">
-        <video controls src={url} className="max-h-[75vh] w-full rounded" />
+      <div className="rounded-lg border border-slate-200 bg-black p-2 dark:border-slate-700">
+        <video controls src={url} onError={() => setLoadError(true)} className="max-h-[75vh] w-full rounded" />
       </div>
     );
   }
 
   if ((isDocx || isXlsx) && !error) {
     return html === null ? (
-      <div className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-500">
+      <div className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-400">
         Đang tải bản xem trước {fileName}...
       </div>
     ) : (
-      <div
-        className="max-h-[75vh] overflow-auto rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-800 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1"
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
+      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/70">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800/80">
+          <span className="truncate font-medium text-slate-700 dark:text-slate-200">{fileName}</span>
+          <a
+            href={url}
+            download={fileName}
+            className="inline-flex min-h-11 items-center font-semibold text-blue-600 underline hover:text-blue-700 dark:text-sky-400"
+          >
+            Tải xuống {fileName}
+          </a>
+        </div>
+        <div
+          className="max-h-[75vh] overflow-auto p-4 text-sm text-slate-800 dark:text-slate-200 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1 dark:[&_td]:border-slate-700 [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1 dark:[&_th]:border-slate-700 dark:[&_th]:bg-slate-800"
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+      </div>
     );
   }
 
-  return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
-      <p className="text-slate-600">
-        {error ??
-          (e === "doc"
-            ? "Định dạng Word cũ (.doc) không hỗ trợ xem trực tiếp trên trình duyệt."
-            : "Định dạng tệp này không hỗ trợ xem trực tiếp trên trình duyệt.")}
-      </p>
-      <a
-        href={url}
-        download={fileName}
-        className="mt-2 inline-block font-medium text-blue-600 underline hover:text-blue-700"
-      >
-        Tải xuống {fileName}
-      </a>
-    </div>
+  return renderDownloadFallback(
+    error ??
+      (e === "doc"
+        ? "Định dạng Word cũ (.doc) không hỗ trợ xem trực tiếp trên trình duyệt."
+        : "Định dạng tệp này không hỗ trợ xem trực tiếp trên trình duyệt.")
   );
 }

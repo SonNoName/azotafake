@@ -1,4 +1,4 @@
-import { canStudentViewScore } from "@/lib/exam-visibility";
+import { canStudentViewScore, resolveExamMaxPoints } from "@/lib/exam-visibility";
 
 export interface LeaderboardAttemptInput {
   id: string;
@@ -86,6 +86,7 @@ function compareCandidates(a: RankedCandidate, b: RankedCandidate): number {
 export function buildExamLeaderboard(opts: {
   exam: {
     totalPoints?: number | null;
+    scoringConfig?: unknown;
     closeAt?: Date | string | null;
     showScoreMode: string;
     teacherId?: string | null;
@@ -96,7 +97,7 @@ export function buildExamLeaderboard(opts: {
   limit?: number;
 }): LeaderboardResponse {
   const { exam, attempts, viewer, now = new Date(), limit = 50 } = opts;
-  const maxPoints = exam.totalPoints ?? 10;
+  const maxPoints = resolveExamMaxPoints(exam, 10);
   const isOwner = Boolean(
     viewer?.userId && exam.teacherId && viewer.userId === exam.teacherId
   );

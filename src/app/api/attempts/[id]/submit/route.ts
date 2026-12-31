@@ -56,6 +56,7 @@ export async function POST(
       title: exam.title,
       mode: exam.mode,
       totalPoints: exam.totalPoints,
+      scoringConfig: exam.scoringConfig,
       closeAt: exam.closeAt,
       showScoreMode: exam.showScoreMode as "NEVER" | "AFTER_SUBMIT" | "AFTER_CLOSE",
       showAnswerMode: exam.showAnswerMode as

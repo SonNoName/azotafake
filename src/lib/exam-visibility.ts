@@ -1,4 +1,4 @@
-import type { QuestionType } from "@/lib/types/exam";
+import type { ExamScoringConfig, QuestionType } from "@/lib/types/exam";
 
 export type ShowScoreModeValue = "NEVER" | "AFTER_SUBMIT" | "AFTER_CLOSE";
 export type ShowAnswerModeValue =
@@ -13,12 +13,32 @@ export interface VisibilityExamConfig {
   title?: string;
   mode?: "PARSED" | "PDF_SHEET" | string;
   totalPoints?: number;
+  scoringConfig?: unknown;
   closeAt?: Date | string | null;
   showScoreMode: ShowScoreModeValue;
   showAnswerMode: ShowAnswerModeValue;
   minScoreToViewAnswer?: number | null;
   hideWrongAnswers?: boolean;
   questions?: VisibilityQuestionInput[];
+}
+
+export function resolveExamMaxPoints(
+  exam: { totalPoints?: number | null; scoringConfig?: unknown },
+  fallback = 10
+): number {
+  const cfg = (exam.scoringConfig as ExamScoringConfig | null | undefined) ?? null;
+  const scale = cfg?.targetScale;
+  if (typeof scale === "number" && Number.isFinite(scale) && scale > 0) {
+    return scale;
+  }
+  if (
+    typeof exam.totalPoints === "number" &&
+    Number.isFinite(exam.totalPoints) &&
+    exam.totalPoints > 0
+  ) {
+    return exam.totalPoints;
+  }
+  return exam.totalPoints ?? fallback;
 }
 
 export interface VisibilityQuestionInput {
@@ -226,8 +246,8 @@ export function filterAttemptResultForViewer(
   now: Date = new Date()
 ): VisibleAttemptResult {
   const questions = exam.questions ?? [];
-  const maxPoints =
-    exam.totalPoints ?? questions.reduce((sum, q) => sum + (q.points || 0), 0);
+  const rawQuestionSum = questions.reduce((sum, q) => sum + (q.points || 0), 0);
+  const maxPoints = resolveExamMaxPoints(exam, rawQuestionSum);
   const optionOrderMap = extractOptionOrderMap(attempt.optionOrder);
 
   const submittedAtStr = attempt.submittedAt

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { finalizeExpiredAttempts } from "@/lib/attempt-finalize";
+import { resolveExamMaxPoints } from "@/lib/exam-visibility";
 import {
   buildClassExamReportData,
   buildClassExamReportWorkbook,
@@ -58,6 +59,12 @@ export async function GET(req: Request, context: RouteContext) {
       ...(boundStudentIds.length > 0 ? [{ studentId: { in: boundStudentIds } }] : []),
     ];
 
+    if (attemptStudentFilters.length > 0) {
+      await finalizeExpiredAttempts({
+        OR: attemptStudentFilters,
+      } as unknown as Parameters<typeof finalizeExpiredAttempts>[0]);
+    }
+
     const exams = await prisma.exam.findMany({
       where: {
         teacherId: user.userId,
@@ -83,6 +90,7 @@ export async function GET(req: Request, context: RouteContext) {
         slug: true,
         title: true,
         totalPoints: true,
+        scoringConfig: true,
         isPublished: true,
         durationMinutes: true,
         openAt: true,
@@ -91,9 +99,6 @@ export async function GET(req: Request, context: RouteContext) {
     });
 
     const examIds = exams.map((e) => e.id);
-    if (examIds.length > 0 && attemptStudentFilters.length > 0) {
-      await finalizeExpiredAttempts({ examId: { in: examIds } });
-    }
 
     const attempts =
       examIds.length > 0 && attemptStudentFilters.length > 0
@@ -129,7 +134,10 @@ export async function GET(req: Request, context: RouteContext) {
         classCode: classroom.classCode,
       },
       rosterEntries: classroom.rosterEntries,
-      exams,
+      exams: exams.map((e) => ({
+        ...e,
+        totalPoints: resolveExamMaxPoints(e),
+      })),
       attempts,
     });
 

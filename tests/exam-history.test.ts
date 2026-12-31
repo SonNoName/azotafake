@@ -5,6 +5,7 @@ const { mockCookieStore, mockPrisma } = vi.hoisted(() => {
   const prismaObj = {
     exam: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       findMany: vi.fn(),
     },
     examAttempt: {
@@ -19,6 +20,9 @@ const { mockCookieStore, mockPrisma } = vi.hoisted(() => {
     },
     homework: {
       findMany: vi.fn(),
+    },
+    classroom: {
+      findUnique: vi.fn(),
     },
   };
   return {
@@ -52,8 +56,15 @@ import {
   signGuestToken,
   signSessionToken,
 } from "@/lib/auth";
-import { canStudentViewScore, filterAttemptResultForViewer } from "@/lib/exam-visibility";
+import {
+  canStudentViewScore,
+  filterAttemptResultForViewer,
+  resolveExamMaxPoints,
+} from "@/lib/exam-visibility";
+import { buildExamLeaderboard } from "@/lib/leaderboard";
 import { GET as getAttemptDetail } from "@/app/api/attempts/[id]/route";
+import { GET as getClassExamReport } from "@/app/api/classes/[id]/exam-report/route";
+import { GET as getExamExport } from "@/app/api/exams/[id]/export/route";
 import { GET as getStudentDashboard } from "@/app/api/student/dashboard/route";
 import { GET as getStudentHistory } from "@/app/api/student/history/route";
 import { GET as getExamLobby } from "@/app/api/thi/[slug]/route";
@@ -833,5 +844,371 @@ describe("Planfix 06, 08, 32 regression tests", () => {
     expect(result.questions).toHaveLength(1);
     expect(result.questions[0].id).toBe("q5");
     expect(result.questions[0].displayIndex).toBe(6);
+  });
+});
+
+describe("Wave 2 targetScale maxPoints and score denominator fixes", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCookieStore.clear();
+  });
+
+  it("resolveExamMaxPoints prefers positive scoringConfig.targetScale over unscaled exam.totalPoints", () => {
+    expect(
+      resolveExamMaxPoints({ totalPoints: 40, scoringConfig: { targetScale: 10 } })
+    ).toBe(10);
+    expect(resolveExamMaxPoints({ totalPoints: 40, scoringConfig: null })).toBe(40);
+    expect(
+      resolveExamMaxPoints({ totalPoints: 40, scoringConfig: { targetScale: null } })
+    ).toBe(40);
+    expect(resolveExamMaxPoints({ totalPoints: undefined, scoringConfig: null }, 20)).toBe(20);
+  });
+
+  it("uses targetScale=10 instead of totalPoints=40 across filterAttemptResultForViewer, leaderboard, dashboard, history, and attempt detail", async () => {
+    const now = new Date("2026-12-31T08:00:00Z");
+
+    // 1. filterAttemptResultForViewer
+    const scaledResult = filterAttemptResultForViewer(
+      {
+        showScoreMode: "AFTER_SUBMIT",
+        showAnswerMode: "AFTER_SUBMIT",
+        totalPoints: 40,
+        scoringConfig: { targetScale: 10 },
+        questions: sampleQuestions,
+      },
+      {
+        id: "att-scaled",
+        status: "GRADED",
+        totalScore: 9.5,
+        autoScore: 9.5,
+        submittedAt: now,
+        answers: [],
+      },
+      now
+    );
+    expect(scaledResult.maxPoints).toBe(10);
+    expect(scaledResult.totalScore).toBe(9.5);
+
+    // 2. buildExamLeaderboard & GET /api/thi/[slug]/leaderboard
+    const lb = buildExamLeaderboard({
+      exam: {
+        totalPoints: 40,
+        scoringConfig: { targetScale: 10 },
+        showScoreMode: "AFTER_SUBMIT",
+        teacherId: "tea-1",
+      },
+      attempts: [],
+      now,
+    });
+    expect(lb.maxPoints).toBe(10);
+
+    mockPrisma.exam.findUnique.mockResolvedValueOnce({
+      id: "ex-scaled",
+      isPublished: true,
+      requireLogin: false,
+      showScoreMode: "AFTER_SUBMIT",
+      closeAt: null,
+      totalPoints: 40,
+      scoringConfig: { targetScale: 10 },
+      teacherId: "tea-1",
+    });
+    mockPrisma.examAttempt.findMany.mockResolvedValueOnce([]);
+    const lbRes = await getLeaderboard(
+      new Request("http://localhost/api/thi/ex-scaled/leaderboard"),
+      { params: Promise.resolve({ slug: "ex-scaled" }) }
+    );
+    expect(lbRes.status).toBe(200);
+    expect(((await lbRes.json()) as { maxPoints: number }).maxPoints).toBe(10);
+
+    // 3. Student Dashboard, History, and Attempt Detail
+    mockCookieStore.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({ userId: "stu-1", role: "STUDENT", fullName: "HS A" })
+    );
+
+    mockPrisma.classRosterEntry.findMany.mockResolvedValueOnce([
+      {
+        id: "re-1",
+        classId: "cls-1",
+        fullName: "HS A",
+        classroom: {
+          id: "cls-1",
+          name: "11A1",
+          grade: "11",
+          academicYear: "2026",
+          classCode: "11A1XX",
+          teacher: { id: "t1", fullName: "Cô Tuyền" },
+        },
+      },
+    ]);
+    mockPrisma.homework.findMany.mockResolvedValueOnce([]);
+    mockPrisma.exam.findMany.mockResolvedValueOnce([
+      {
+        id: "ex-scaled",
+        slug: "de-scaled",
+        title: "Đề 40 điểm quy 10",
+        durationMinutes: 45,
+        totalPoints: 40,
+        scoringConfig: { targetScale: 10 },
+        openAt: null,
+        closeAt: null,
+        showScoreMode: "AFTER_SUBMIT",
+        classes: [{ classroom: { id: "cls-1", name: "11A1" } }],
+        attempts: [
+          {
+            id: "att-scaled",
+            status: "GRADED",
+            attemptNumber: 1,
+            totalScore: 9.5,
+            startedAt: now,
+            submittedAt: now,
+          },
+        ],
+      },
+    ]);
+    const dashRes = await getStudentDashboard();
+    expect(dashRes.status).toBe(200);
+    const dashJson = (await dashRes.json()) as {
+      exams: Array<{ totalPoints: number; totalScore: number | null }>;
+    };
+    expect(dashJson.exams[0]).toMatchObject({ totalPoints: 10, totalScore: 9.5 });
+
+    mockPrisma.examAttempt.findMany.mockResolvedValueOnce([
+      {
+        id: "att-scaled",
+        examCode: "101",
+        attemptNumber: 1,
+        status: "GRADED",
+        startedAt: now,
+        expiresAt: now,
+        submittedAt: now,
+        autoScore: 9.5,
+        manualScore: 0,
+        totalScore: 9.5,
+        violationCount: 0,
+        rosterEntry: null,
+        exam: {
+          id: "ex-scaled",
+          slug: "de-scaled",
+          title: "Đề 40 điểm quy 10",
+          mode: "PARSED",
+          totalPoints: 40,
+          closeAt: null,
+          showScoreMode: "AFTER_SUBMIT",
+          showAnswerMode: "AFTER_SUBMIT",
+          minScoreToViewAnswer: null,
+          hideWrongAnswers: false,
+          scoringConfig: { targetScale: 10 },
+          classes: [],
+        },
+      },
+    ]);
+    mockPrisma.homeworkSubmission.findMany.mockResolvedValueOnce([]);
+    const histRes = await getStudentHistory();
+    expect(histRes.status).toBe(200);
+    const histJson = (await histRes.json()) as {
+      examAttempts: Array<{ maxPoints: number; targetScale: number | null; totalScore: number | null }>;
+    };
+    expect(histJson.examAttempts[0]).toMatchObject({
+      maxPoints: 10,
+      targetScale: 10,
+      totalScore: 9.5,
+    });
+
+    mockPrisma.examAttempt.findUnique.mockResolvedValueOnce({
+      id: "att-scaled",
+      studentId: "stu-1",
+      guestToken: null,
+      examCode: "101",
+      attemptNumber: 1,
+      status: "GRADED",
+      startedAt: now,
+      expiresAt: now,
+      submittedAt: now,
+      questionOrder: ["q1", "q2", "q3"],
+      optionOrder: {},
+      flaggedQuestionIds: [],
+      autoScore: 9.5,
+      manualScore: 0,
+      totalScore: 9.5,
+      violationCount: 0,
+      exam: {
+        id: "ex-scaled",
+        slug: "de-scaled",
+        title: "Đề 40 điểm quy 10",
+        mode: "PARSED",
+        totalPoints: 40,
+        closeAt: null,
+        showScoreMode: "AFTER_SUBMIT",
+        showAnswerMode: "AFTER_SUBMIT",
+        minScoreToViewAnswer: null,
+        hideWrongAnswers: false,
+        scoringConfig: { targetScale: 10 },
+        questions: sampleQuestions,
+      },
+      answers: [],
+    });
+    const detailRes = await getAttemptDetail(
+      new Request("http://localhost/api/attempts/att-scaled"),
+      { params: Promise.resolve({ id: "att-scaled" }) }
+    );
+    expect(detailRes.status).toBe(200);
+    const detailJson = (await detailRes.json()) as {
+      exam: { totalPoints: number; targetScale: number | null };
+      result: { maxPoints: number; totalScore: number | null };
+    };
+    expect(detailJson.exam.totalPoints).toBe(10);
+    expect(detailJson.result.maxPoints).toBe(10);
+    expect(detailJson.result.totalScore).toBe(9.5);
+  });
+
+  it("finalizes expired direct-link attempts before querying exams in class exam-report and resolves targetScale=10, and deduplicates export", async () => {
+    const callOrder: string[] = [];
+    mockCookieStore.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({ userId: "tea-1", role: "TEACHER", fullName: "Cô Tuyền" })
+    );
+
+    (mockPrisma as Record<string, unknown>).$transaction = vi.fn(async () => ({}));
+    try {
+      mockPrisma.classroom.findUnique.mockResolvedValueOnce({
+        id: "cls-1",
+        teacherId: "tea-1",
+        name: "11A1",
+        grade: "11",
+        academicYear: "2026",
+        classCode: "11A1XX",
+        rosterEntries: [
+          { id: "re-1", orderIndex: 1, fullName: "HS A", phone: null, studentId: "stu-1" },
+        ],
+      });
+      mockPrisma.examAttempt.findMany.mockImplementationOnce(async (args: unknown) => {
+        callOrder.push("finalize_findMany");
+        expect(args).toEqual(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              OR: expect.any(Array),
+              status: "IN_PROGRESS",
+            }),
+          })
+        );
+        return [];
+      });
+      mockPrisma.exam.findMany.mockImplementationOnce(async () => {
+        callOrder.push("exam_findMany");
+        return [
+          {
+            id: "ex-direct-scaled",
+            slug: "de-direct",
+            title: "Đề link trực tiếp",
+            totalPoints: 40,
+            scoringConfig: { targetScale: 10 },
+            isPublished: true,
+            durationMinutes: 45,
+            openAt: null,
+            closeAt: null,
+          },
+        ];
+      });
+      mockPrisma.examAttempt.findMany.mockResolvedValueOnce([
+        {
+          id: "att-1",
+          examId: "ex-direct-scaled",
+          rosterEntryId: "re-1",
+          studentId: "stu-1",
+          status: "GRADED",
+          attemptNumber: 1,
+          totalScore: 8.5,
+          submittedAt: new Date("2026-12-31T08:00:00Z"),
+          violationCount: 0,
+          logs: [],
+        },
+      ]);
+
+      const reportRes = await getClassExamReport(
+        new Request("http://localhost/api/classes/cls-1/exam-report"),
+        { params: Promise.resolve({ id: "cls-1" }) }
+      );
+      expect(reportRes.status).toBe(200);
+      expect(callOrder).toEqual(["finalize_findMany", "exam_findMany"]);
+      const reportJson = (await reportRes.json()) as {
+        exams: Array<{ totalPoints: number }>;
+        students: Array<{ completedExams: Array<{ maxPoints: number; score: number | null }> }>;
+      };
+      expect(reportJson.exams[0].totalPoints).toBe(10);
+      expect(reportJson.students[0].completedExams[0]).toMatchObject({
+        score: 8.5,
+        maxPoints: 10,
+      });
+
+      // Export deduplicates multiple attempts by same studentId and resolves targetScale=10
+      mockPrisma.examAttempt.findMany.mockResolvedValueOnce([]); // finalizeExpiredAttempts pre-check
+      mockPrisma.exam.findFirst.mockResolvedValueOnce({
+        id: "ex-direct-scaled",
+        slug: "de-direct",
+        title: "Đề export",
+        totalPoints: 40,
+        scoringConfig: { targetScale: 10 },
+        questions: sampleQuestions.slice(0, 1),
+        attempts: [
+          {
+            id: "att-old",
+            studentId: "stu-1",
+            rosterEntryId: null,
+            guestToken: null,
+            guestName: null,
+            examCode: "101",
+            attemptNumber: 1,
+            status: "GRADED",
+            startedAt: new Date("2026-12-31T07:00:00Z"),
+            submittedAt: new Date("2026-12-31T07:20:00Z"),
+            autoScore: 5,
+            manualScore: 0,
+            totalScore: 5,
+            violationCount: 0,
+            student: { fullName: "HS A", email: "hsa" },
+            rosterEntry: null,
+            answers: [{ id: "a1", questionId: "q1", answerData: "A", isCorrect: false, pointsEarned: 0 }],
+            logs: [],
+          },
+          {
+            id: "att-latest",
+            studentId: "stu-1",
+            rosterEntryId: null,
+            guestToken: null,
+            guestName: null,
+            examCode: "102",
+            attemptNumber: 2,
+            status: "GRADED",
+            startedAt: new Date("2026-12-31T08:00:00Z"),
+            submittedAt: new Date("2026-12-31T08:20:00Z"),
+            autoScore: 9,
+            manualScore: 0,
+            totalScore: 9,
+            violationCount: 0,
+            student: { fullName: "HS A", email: "hsa" },
+            rosterEntry: null,
+            answers: [{ id: "a2", questionId: "q1", answerData: "B", isCorrect: true, pointsEarned: 4 }],
+            logs: [],
+          },
+        ],
+      });
+
+      const exportRes = await getExamExport(
+        new Request("http://localhost/api/exams/ex-direct-scaled/export"),
+        { params: Promise.resolve({ id: "ex-direct-scaled" }) }
+      );
+      expect(exportRes.status).toBe(200);
+      const ExcelJS = (await import("exceljs")).default;
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load((await exportRes.arrayBuffer()) as ArrayBuffer);
+      const ws = wb.getWorksheet("Bảng điểm")!;
+      expect(String(ws.getCell("A2").value)).toContain("Số lượt nộp: 1/1");
+      expect(ws.getCell("B5").value).toBe("HS A");
+      expect(ws.getCell("I5").value).toBe(9);
+      expect(ws.getCell("B6").value).toBe("Tổng cộng: 1 lượt");
+    } finally {
+      delete (mockPrisma as Record<string, unknown>).$transaction;
+    }
   });
 });

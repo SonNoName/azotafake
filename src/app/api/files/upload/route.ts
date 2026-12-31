@@ -27,6 +27,10 @@ export async function POST(req: Request) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
+    const bufferCheck = validateUploadFile(file.name, file.type, buffer.byteLength);
+    if (!bufferCheck.ok) {
+      return NextResponse.json({ error: bufferCheck.error }, { status: 400 });
+    }
     const key = `${folder}/${Date.now()}-${crypto.randomUUID()}${validation.ext}`;
     const stored = await getStorageProvider().upload(
       key,

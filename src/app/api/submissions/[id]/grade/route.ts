@@ -50,24 +50,54 @@ export async function POST(
   }
 
   try {
-    const body = await req.json();
-
-    let score: number | null = null;
-    if (body.score !== undefined && body.score !== null && body.score !== "") {
-      const parsedScore = Number(body.score);
-      if (
-        !Number.isFinite(parsedScore) ||
-        parsedScore < 0 ||
-        parsedScore > submission.homework.maxScore
-      ) {
+    let body: Record<string, unknown>;
+    try {
+      const parsed = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         return NextResponse.json(
-          {
-            error: `Điểm số phải nằm trong khoảng 0 đến ${submission.homework.maxScore}.`,
-          },
+          { error: "Dữ liệu chấm bài không hợp lệ." },
           { status: 400 }
         );
       }
-      score = Math.round(parsedScore * 100) / 100;
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json(
+        { error: "Dữ liệu chấm bài không hợp lệ." },
+        { status: 400 }
+      );
+    }
+
+    let score: number | null = null;
+    if (body.score !== undefined && body.score !== null) {
+      const isBlankString =
+        typeof body.score === "string" && body.score.trim() === "";
+      if (!isBlankString) {
+        if (
+          typeof body.score === "boolean" ||
+          (typeof body.score !== "number" && typeof body.score !== "string")
+        ) {
+          return NextResponse.json(
+            {
+              error: `Điểm số phải nằm trong khoảng 0 đến ${submission.homework.maxScore}.`,
+            },
+            { status: 400 }
+          );
+        }
+        const parsedScore = Number(body.score);
+        if (
+          !Number.isFinite(parsedScore) ||
+          parsedScore < 0 ||
+          parsedScore > submission.homework.maxScore
+        ) {
+          return NextResponse.json(
+            {
+              error: `Điểm số phải nằm trong khoảng 0 đến ${submission.homework.maxScore}.`,
+            },
+            { status: 400 }
+          );
+        }
+        score = Math.round(parsedScore * 100) / 100;
+      }
     }
 
     const teacherComment =

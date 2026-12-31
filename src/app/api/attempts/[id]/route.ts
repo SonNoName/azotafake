@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { getGuestIdFromCookies, getSessionUser } from "@/lib/auth";
 import { finalizeAttemptTx, NETWORK_GRACE_MS } from "@/lib/attempt-finalize";
 import { prisma } from "@/lib/db";
-import { filterAttemptResultForViewer } from "@/lib/exam-visibility";
+import {
+  filterAttemptResultForViewer,
+  resolveExamMaxPoints,
+} from "@/lib/exam-visibility";
 import type { ExamScoringConfig } from "@/lib/types/exam";
 
 function applyAttemptOrdering<
@@ -151,6 +154,7 @@ export async function GET(
       title: exam.title,
       mode: exam.mode,
       totalPoints: exam.totalPoints,
+      scoringConfig: exam.scoringConfig,
       closeAt: exam.closeAt,
       showScoreMode: exam.showScoreMode,
       showAnswerMode: exam.showAnswerMode,
@@ -186,7 +190,7 @@ export async function GET(
       slug: exam.slug,
       title: exam.title,
       mode: exam.mode,
-      totalPoints: exam.totalPoints,
+      totalPoints: resolveExamMaxPoints(exam),
       targetScale: scoringConfig?.targetScale ?? null,
     },
     result,

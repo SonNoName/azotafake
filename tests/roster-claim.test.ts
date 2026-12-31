@@ -307,13 +307,29 @@ vi.mock("@/lib/db", () => {
       }),
     },
     examAttempt: {
-      findMany: vi.fn(async ({ where }: { where: { examId: { in: string[] } } }) => {
-        return [...mockState.examAttempts.values()].filter(
-          (a) =>
-            where.examId.in.includes(a.examId) &&
-            (a.status === "SUBMITTED" || a.status === "GRADED")
-        );
-      }),
+      findMany: vi.fn(
+        async ({
+          where,
+        }: {
+          where?: {
+            examId?: { in?: string[] };
+            status?: string | { in?: string[] };
+          };
+        }) => {
+          return [...mockState.examAttempts.values()].filter((a) => {
+            if (where?.examId?.in && !where.examId.in.includes(a.examId)) {
+              return false;
+            }
+            if (typeof where?.status === "string") {
+              return a.status === where.status;
+            }
+            if (where?.status && typeof where.status === "object" && where.status.in) {
+              return where.status.in.includes(a.status);
+            }
+            return a.status === "SUBMITTED" || a.status === "GRADED";
+          });
+        }
+      ),
       updateMany: vi.fn(
         async ({
           where,

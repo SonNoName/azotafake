@@ -77,7 +77,23 @@ export async function POST(req: Request) {
   }
 
   try {
-    const body = await req.json();
+    let body: Record<string, unknown>;
+    try {
+      const parsed = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json(
+          { error: "Dữ liệu gửi lên không hợp lệ." },
+          { status: 400 }
+        );
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json(
+        { error: "Dữ liệu gửi lên không hợp lệ." },
+        { status: 400 }
+      );
+    }
+
     const title = typeof body.title === "string" ? body.title.trim() : "";
     if (!title) {
       return NextResponse.json(
@@ -110,7 +126,13 @@ export async function POST(req: Request) {
     }
 
     let deadline: Date | null = null;
-    if (body.deadline) {
+    if (body.deadline !== undefined && body.deadline !== null && body.deadline !== "") {
+      if (typeof body.deadline !== "string" && !(body.deadline instanceof Date)) {
+        return NextResponse.json(
+          { error: "Hạn nộp bài không hợp lệ." },
+          { status: 400 }
+        );
+      }
       const parsed = new Date(body.deadline);
       if (Number.isNaN(parsed.getTime())) {
         return NextResponse.json(
@@ -124,17 +146,31 @@ export async function POST(req: Request) {
     const allowLateSubmission = Boolean(body.allowLateSubmission);
     const requireLogin =
       typeof body.requireLogin === "boolean" ? body.requireLogin : true;
-    const rawMaxScore =
-      body.maxScore !== undefined ? Number(body.maxScore) : 10;
-    const maxScore =
-      Number.isFinite(rawMaxScore) && rawMaxScore > 0 ? rawMaxScore : 10;
+    let maxScore = 10;
+    if (body.maxScore !== undefined && body.maxScore !== null && body.maxScore !== "") {
+      if (typeof body.maxScore === "boolean") {
+        return NextResponse.json(
+          { error: "Thang điểm phải lớn hơn 0 và không vượt quá 1000." },
+          { status: 400 }
+        );
+      }
+      const parsedMaxScore = Number(body.maxScore);
+      if (!Number.isFinite(parsedMaxScore) || parsedMaxScore <= 0 || parsedMaxScore > 1000) {
+        return NextResponse.json(
+          { error: "Thang điểm phải lớn hơn 0 và không vượt quá 1000." },
+          { status: 400 }
+        );
+      }
+      maxScore = parsedMaxScore;
+    }
 
     const rawClassIds: string[] = Array.isArray(body.classIds)
       ? Array.from(
           new Set(
-            body.classIds.filter(
-              (id: unknown): id is string => typeof id === "string" && id.trim().length > 0
-            )
+            body.classIds
+              .filter((id: unknown): id is string => typeof id === "string")
+              .map((id) => id.trim())
+              .filter((id) => id.length > 0)
           )
         )
       : [];
@@ -144,7 +180,8 @@ export async function POST(req: Request) {
         where: { id: { in: rawClassIds }, teacherId: session.userId },
         select: { id: true },
       });
-      if (ownedClasses.length !== rawClassIds.length) {
+      const ownedIds = new Set(ownedClasses.map((c) => c.id));
+      if (!rawClassIds.every((cid) => ownedIds.has(cid))) {
         return NextResponse.json(
           { error: "Một hoặc nhiều lớp học không thuộc quyền quản lý của bạn." },
           { status: 403 }
@@ -153,16 +190,34 @@ export async function POST(req: Request) {
     }
 
     const rawAttachments: AttachmentInput[] = Array.isArray(body.attachments)
-      ? body.attachments
+      ? (body.attachments as AttachmentInput[])
       : [];
+    if (rawAttachments.length > 20) {
+      return NextResponse.json(
+        { error: "Chỉ được đính kèm tối đa 20 tệp cho mỗi bài tập." },
+        { status: 400 }
+      );
+    }
     const cleanAttachments: AttachmentInput[] = [];
 
     for (const att of rawAttachments) {
-      if (!att || typeof att !== "object") continue;
+      if (!att || typeof att !== "object") {
+        return NextResponse.json(
+          { error: "Thông tin tệp đính kèm không hợp lệ." },
+          { status: 400 }
+        );
+      }
+      const sizeBytes = Number(att.sizeBytes);
+      if (!Number.isFinite(sizeBytes) || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
+        return NextResponse.json(
+          { error: "Dung lượng tệp đính kèm không hợp lệ." },
+          { status: 400 }
+        );
+      }
       const check = validateUploadFile(
         String(att.fileName || ""),
         String(att.mimeType || ""),
-        Number(att.sizeBytes || 0)
+        sizeBytes
       );
       if (!check.ok) {
         return NextResponse.json({ error: check.error }, { status: 400 });
@@ -171,7 +226,7 @@ export async function POST(req: Request) {
       cleanAttachments.push({
         fileName: String(att.fileName),
         mimeType: String(att.mimeType || "application/octet-stream"),
-        sizeBytes: Number(att.sizeBytes),
+        sizeBytes,
         storageKey,
       });
     }

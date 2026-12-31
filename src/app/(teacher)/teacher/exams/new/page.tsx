@@ -419,23 +419,30 @@ export default function NewExamPage() {
     }
   }
 
+  const inputClass =
+    "mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none dark:border-white/15 dark:bg-slate-900/80 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-400";
+  const labelClass = "text-sm text-slate-700 dark:text-slate-200";
+
   return (
-    <div className="min-h-screen bg-slate-50 pb-12">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-3">
+    <div className="min-h-screen bg-slate-50 pb-12 dark:bg-slate-950">
+      <header className="border-b border-slate-200 bg-white dark:border-white/10 dark:bg-slate-950/90 dark:backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3">
           <div className="flex items-center gap-3">
-            <Link href="/teacher/exams" className="text-sm text-slate-600 hover:text-slate-900">
+            <Link
+              href="/teacher/exams"
+              className="inline-flex min-h-11 items-center text-sm text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+            >
               ← Danh sách đề thi
             </Link>
-            <span className="text-slate-300">/</span>
-            <h1 className="text-lg font-bold text-slate-900">Tạo đề thi mới</h1>
+            <span className="text-slate-300 dark:text-slate-600">/</span>
+            <h1 className="text-lg font-bold text-slate-900 dark:text-white">Tạo đề thi mới</h1>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={saving || uploading}
               onClick={() => saveExam(false)}
-              className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-white/15 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
             >
               Lưu nháp
             </button>
@@ -443,7 +450,7 @@ export default function NewExamPage() {
               type="button"
               disabled={saving || uploading}
               onClick={() => saveExam(true)}
-              className="inline-flex min-h-[42px] items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex min-h-11 items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 dark:bg-blue-500 dark:hover:bg-blue-400"
             >
               {uploading ? "Đang xử lý tệp..." : saving ? "Đang lưu..." : "Lưu & Xuất bản"}
             </button>
@@ -453,7 +460,7 @@ export default function NewExamPage() {
 
       <main className="mx-auto max-w-7xl space-y-6 p-6">
         {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300">
             {error}
           </div>
         )}
@@ -463,14 +470,14 @@ export default function NewExamPage() {
           <button
             type="button"
             onClick={() => switchFlow("WORD_PDF_PARSE")}
-            className={`rounded-xl border p-4 text-left transition ${
+            className={`min-h-11 rounded-xl border p-4 text-left transition ${
               flow === "WORD_PDF_PARSE"
-                ? "border-blue-600 bg-blue-50/70 ring-1 ring-blue-600"
-                : "border-slate-200 bg-white hover:border-slate-300"
+                ? "border-blue-600 bg-blue-50/70 ring-1 ring-blue-600 dark:border-blue-400 dark:bg-blue-500/15 dark:ring-blue-400"
+                : "border-slate-200 bg-white hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:hover:border-white/20"
             }`}
           >
-            <div className="font-semibold text-slate-900">Tạo đề từ Word/PDF (Tách câu)</div>
-            <p className="mt-1 text-xs text-slate-600">
+            <div className="font-semibold text-slate-900 dark:text-white">Tạo đề từ Word/PDF (Tách câu)</div>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
               Tự động tách câu hỏi, công thức $LaTeX$, hình ảnh, bảng đáp án từ tệp .docx hoặc .pdf.
             </p>
           </button>
@@ -478,16 +485,16 @@ export default function NewExamPage() {
           <button
             type="button"
             onClick={() => switchFlow("PDF_SHEET")}
-            className={`rounded-xl border p-4 text-left transition ${
+            className={`min-h-11 rounded-xl border p-4 text-left transition ${
               flow === "PDF_SHEET"
-                ? "border-blue-600 bg-blue-50/70 ring-1 ring-blue-600"
-                : "border-slate-200 bg-white hover:border-slate-300"
+                ? "border-blue-600 bg-blue-50/70 ring-1 ring-blue-600 dark:border-blue-400 dark:bg-blue-500/15 dark:ring-blue-400"
+                : "border-slate-200 bg-white hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:hover:border-white/20"
             }`}
           >
-            <div className="font-semibold text-slate-900">
+            <div className="font-semibold text-slate-900 dark:text-white">
               Tạo đề từ PDF nguyên bản (Phiếu trả lời chia đôi)
             </div>
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
               Giữ nguyên bản PDF bên trái và tạo phiếu đáp án trắc nghiệm / Đúng-Sai / Trả lời ngắn bên phải.
             </p>
           </button>
@@ -495,14 +502,14 @@ export default function NewExamPage() {
           <button
             type="button"
             onClick={() => switchFlow("MANUAL")}
-            className={`rounded-xl border p-4 text-left transition ${
+            className={`min-h-11 rounded-xl border p-4 text-left transition ${
               flow === "MANUAL"
-                ? "border-blue-600 bg-blue-50/70 ring-1 ring-blue-600"
-                : "border-slate-200 bg-white hover:border-slate-300"
+                ? "border-blue-600 bg-blue-50/70 ring-1 ring-blue-600 dark:border-blue-400 dark:bg-blue-500/15 dark:ring-blue-400"
+                : "border-slate-200 bg-white hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:hover:border-white/20"
             }`}
           >
-            <div className="font-semibold text-slate-900">Tạo đề thủ công (Tùy chọn số câu)</div>
-            <p className="mt-1 text-xs text-slate-600">
+            <div className="font-semibold text-slate-900 dark:text-white">Tạo đề thủ công (Tùy chọn số câu)</div>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
               Tự do tạo số lượng câu bất kỳ và soạn thảo trực tiếp với công thức Toán/Lý/Hóa.
             </p>
           </button>
@@ -510,11 +517,11 @@ export default function NewExamPage() {
 
         {/* Upload box for Word/PDF or PDF Sheet */}
         {flow === "WORD_PDF_PARSE" && (
-          <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+          <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-white/5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Tải lên đề thi (.docx hoặc .pdf)</h2>
-                <p className="text-xs text-slate-500">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Tải lên đề thi (.docx hoặc .pdf)</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Hỗ trợ nhận diện đáp án gạch chân/in đậm/chữ đỏ, ký tự * hoặc #, bảng đáp án cuối đề sau chữ HẾT.
                 </p>
               </div>
@@ -523,11 +530,11 @@ export default function NewExamPage() {
                   type="button"
                   disabled={uploading}
                   onClick={handleTrySampleParse}
-                  className="inline-flex min-h-[42px] items-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50 dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300 dark:hover:bg-blue-500/25"
                 >
                   Chạy thử nhận dạng đề mẫu 3 dạng
                 </button>
-                <label className="inline-flex min-h-[42px] cursor-pointer items-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+                <label className="inline-flex min-h-11 cursor-pointer items-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
                   {uploading ? "Đang tách đề..." : "Chọn tệp Word / PDF"}
                   <input
                     type="file"
@@ -545,7 +552,7 @@ export default function NewExamPage() {
             </div>
 
             {(sourceFileName || questions.length > 0) && (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200">
                 {sourceFileName && (
                   <span>
                     Tệp: <strong>{sourceFileName}</strong>
@@ -553,7 +560,7 @@ export default function NewExamPage() {
                 )}
                 <span>· {questions.length} câu hỏi</span>
                 {missingAnswerCount > 0 && (
-                  <span className="rounded bg-amber-100 px-2 py-0.5 font-medium text-amber-800">
+                  <span className="rounded bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
                     {missingAnswerCount} mục cần kiểm tra trước xuất bản
                   </span>
                 )}
@@ -564,12 +571,12 @@ export default function NewExamPage() {
               <button
                 type="button"
                 onClick={() => setShowFormatGuide((v) => !v)}
-                className="text-xs font-medium text-blue-700 hover:underline"
+                className="inline-flex min-h-11 items-center text-xs font-medium text-blue-700 hover:underline dark:text-blue-400"
               >
                 {showFormatGuide ? "▼ Ẩn hướng dẫn" : "▶ Hướng dẫn định dạng Word/PDF để nhận dạng chuẩn"}
               </button>
               {showFormatGuide && (
-                <div className="mt-2 grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 md:grid-cols-2">
+                <div className="mt-2 grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 md:grid-cols-2 dark:border-white/10 dark:bg-slate-900/70 dark:text-slate-300 [&_code]:rounded [&_code]:bg-slate-200/70 [&_code]:px-1 dark:[&_code]:bg-white/10">
                   <div className="space-y-1">
                     <div><span className="font-semibold">Phần / Nhóm đọc hiểu:</span> <code>Phần 1.</code>, <code>Nhóm 1.</code>, <code>Part I.</code> (đoạn văn trước câu hỏi đầu tiên tự động giữ liền mạch khi trộn đề).</div>
                     <div><span className="font-semibold">Tiêu đề câu:</span> <code>Câu 1.</code>, <code>Câu 1:</code>, <code>Bài 1.</code>, <code>Question 1.</code> hoặc <code>1.</code></div>
@@ -587,7 +594,7 @@ export default function NewExamPage() {
             </div>
 
             {parseWarnings.length > 0 && (
-              <ul className="mt-3 list-disc space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-800">
+              <ul className="mt-3 list-disc space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
                 {parseWarnings.map((w, i) => (
                   <li key={i}>{w}</li>
                 ))}
@@ -597,15 +604,15 @@ export default function NewExamPage() {
         )}
 
         {flow === "PDF_SHEET" && (
-          <section className="rounded-xl border border-slate-200 bg-white p-4">
+          <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-white/5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Tải lên tệp PDF đề thi gốc</h2>
-                <p className="text-xs text-slate-500">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Tải lên tệp PDF đề thi gốc</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Học sinh sẽ xem nguyên bản đề PDF ở nửa trái và tô đáp án ở nửa phải.
                 </p>
               </div>
-              <label className="cursor-pointer rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+              <label className="inline-flex min-h-11 cursor-pointer items-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
                 {uploading ? "Đang tải lên..." : sourceFileKey ? "Đổi tệp PDF" : "Chọn tệp PDF"}
                 <input
                   type="file"
@@ -621,7 +628,7 @@ export default function NewExamPage() {
               </label>
             </div>
             {sourceFileName && (
-              <p className="mt-2 text-xs text-slate-600">
+              <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
                 Đã tải lên: <strong>{sourceFileName}</strong> · {questions.length} câu hỏi
                 {missingAnswerCount > 0 ? ` (${missingAnswerCount} mục cần kiểm tra)` : ""}
               </p>
@@ -630,23 +637,23 @@ export default function NewExamPage() {
         )}
 
         {/* Basic Info & Settings */}
-        <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
-          <h2 className="text-base font-semibold text-slate-900">Thông tin &amp; Cấu hình thi</h2>
+        <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-white/5">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-white">Thông tin &amp; Cấu hình thi</h2>
           <div className="grid gap-4 md:grid-cols-3">
-            <label className="text-sm md:col-span-2">
+            <label className={`${labelClass} md:col-span-2`}>
               Tiêu đề đề thi *
               <input
                 type="text"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                className={inputClass}
                 placeholder="VD: Kiểm tra giữa kỳ I - Toán 12"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
             </label>
-            <label className="text-sm">
+            <label className={labelClass}>
               Thư mục
               <select
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                className={inputClass}
                 value={folderId}
                 onChange={(e) => setFolderId(e.target.value)}
               >
@@ -658,68 +665,68 @@ export default function NewExamPage() {
                 ))}
               </select>
             </label>
-            <label className="text-sm md:col-span-3">
+            <label className={`${labelClass} md:col-span-3`}>
               Mô tả / Ghi chú (tùy chọn)
               <input
                 type="text"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                className={inputClass}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
             </label>
-            <label className="text-sm">
+            <label className={labelClass}>
               Thời gian làm bài (phút)
               <input
                 type="number"
                 min={1}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                className={inputClass}
                 value={durationMinutes}
                 onChange={(e) => setDurationMinutes(e.target.value)}
               />
             </label>
-            <label className="text-sm">
+            <label className={labelClass}>
               Số lần làm tối đa (0 = không giới hạn)
               <input
                 type="number"
                 min={0}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                className={inputClass}
                 value={maxAttempts}
                 onChange={(e) =>
                   setMaxAttempts(e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)))
                 }
               />
             </label>
-            <label className="text-sm">
+            <label className={labelClass}>
               Mật khẩu vào thi (để trống nếu không cần)
               <input
                 type="text"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                className={inputClass}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
             </label>
-            <label className="text-sm">
+            <label className={labelClass}>
               Thời gian mở đề
               <input
                 type="datetime-local"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                className={`${inputClass} dark:[color-scheme:dark]`}
                 value={openAt}
                 onChange={(e) => setOpenAt(e.target.value)}
               />
             </label>
-            <label className="text-sm">
+            <label className={labelClass}>
               Thời gian đóng đề
               <input
                 type="datetime-local"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                className={`${inputClass} dark:[color-scheme:dark]`}
                 value={closeAt}
                 onChange={(e) => setCloseAt(e.target.value)}
               />
             </label>
-            <label className="text-sm">
+            <label className={labelClass}>
               Chế độ xem điểm
               <select
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                className={inputClass}
                 value={showScoreMode}
                 onChange={(e) =>
                   setShowScoreMode(e.target.value as "NEVER" | "AFTER_SUBMIT" | "AFTER_CLOSE")
@@ -730,10 +737,10 @@ export default function NewExamPage() {
                 <option value="NEVER">Không hiển thị điểm</option>
               </select>
             </label>
-            <label className="text-sm">
+            <label className={labelClass}>
               Chế độ xem đáp án &amp; lời giải
               <select
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                className={inputClass}
                 value={showAnswerMode}
                 onChange={(e) =>
                   setShowAnswerMode(
@@ -748,12 +755,12 @@ export default function NewExamPage() {
               </select>
             </label>
             {showAnswerMode === "MIN_SCORE" && (
-              <label className="text-sm">
+              <label className={labelClass}>
                 Điểm tối thiểu để xem đáp án
                 <input
                   type="number"
                   step="0.1"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                  className={inputClass}
                   value={minScoreToViewAnswer}
                   onChange={(e) => setMinScoreToViewAnswer(e.target.value)}
                 />
@@ -761,7 +768,7 @@ export default function NewExamPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap gap-x-6 gap-y-2 border-t pt-3 text-sm">
+          <div className="flex flex-wrap gap-x-6 gap-y-2 border-t border-slate-200 pt-3 text-sm text-slate-700 dark:border-white/10 dark:text-slate-200">
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -770,7 +777,7 @@ export default function NewExamPage() {
               />
               Yêu cầu đăng nhập
             </label>
-            <label className={`flex items-center gap-2 ${flow === "PDF_SHEET" ? "text-slate-400" : ""}`}>
+            <label className={`flex items-center gap-2 ${flow === "PDF_SHEET" ? "text-slate-400 dark:text-slate-500" : ""}`}>
               <input
                 type="checkbox"
                 disabled={flow === "PDF_SHEET"}
@@ -779,7 +786,7 @@ export default function NewExamPage() {
               />
               Đảo thứ tự câu hỏi
             </label>
-            <label className={`flex items-center gap-2 ${flow === "PDF_SHEET" ? "text-slate-400" : ""}`}>
+            <label className={`flex items-center gap-2 ${flow === "PDF_SHEET" ? "text-slate-400 dark:text-slate-500" : ""}`}>
               <input
                 type="checkbox"
                 disabled={flow === "PDF_SHEET"}
@@ -789,7 +796,7 @@ export default function NewExamPage() {
               Đảo thứ tự đáp án
             </label>
             {flow === "PDF_SHEET" && (
-              <span className="self-center text-xs text-amber-700">
+              <span className="self-center text-xs text-amber-700 dark:text-amber-400">
                 (Phiếu giữ nguyên thứ tự trong tệp PDF)
               </span>
             )}
@@ -819,32 +826,32 @@ export default function NewExamPage() {
             </label>
           </div>
 
-          <div className="border-t pt-3">
+          <div className="border-t border-slate-200 pt-3 dark:border-white/10">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-medium text-slate-700">
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
                 Giao cho lớp học
               </span>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
                 {classIds.length === 0
                   ? "Chỉ chia sẻ qua liên kết"
                   : `Đã chọn ${classIds.length} lớp`}
               </span>
             </div>
             {classesLoading ? (
-              <p className="text-xs text-slate-500">Đang tải danh sách lớp...</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Đang tải danh sách lớp...</p>
             ) : classesError ? (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300">
                 <span>{classesError}</span>
                 <button
                   type="button"
                   onClick={loadClasses}
-                  className="rounded border border-red-300 bg-white px-2.5 py-1 font-medium text-red-700 hover:bg-red-100"
+                  className="inline-flex min-h-11 items-center rounded-lg border border-red-300 bg-white px-3 py-1.5 font-medium text-red-700 hover:bg-red-100 dark:border-red-400/30 dark:bg-white/10 dark:text-red-200 dark:hover:bg-white/15"
                 >
                   Thử lại
                 </button>
               </div>
             ) : classes.length === 0 ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Chưa có lớp học nào. Bạn vẫn có thể lưu đề ở chế độ chỉ chia sẻ qua liên kết, hoặc tạo lớp tại Quản lý lớp.
               </p>
             ) : (
@@ -852,10 +859,10 @@ export default function NewExamPage() {
                 {classes.map((c) => (
                   <label
                     key={c.id}
-                    className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1 text-sm ${
+                    className={`flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm ${
                       classIds.includes(c.id)
-                        ? "border-blue-600 bg-blue-50 text-blue-700"
-                        : "border-slate-200 bg-white text-slate-700"
+                        ? "border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-500/20 dark:text-blue-300"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:border-white/20"
                     }`}
                   >
                     <input

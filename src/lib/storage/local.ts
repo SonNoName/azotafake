@@ -1,12 +1,27 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import type { StorageProvider, StoredObject } from "./types";
 import { sanitizeStorageKey } from "./validate";
 
+export function resolveDefaultLocalUploadDir(
+  env: Record<string, string | undefined> = process.env,
+  cwd = process.cwd()
+): string {
+  const customDir = env.LOCAL_UPLOAD_DIR?.trim();
+  if (customDir) {
+    return path.resolve(customDir);
+  }
+  if (env.VERCEL?.trim() || env.AWS_LAMBDA_FUNCTION_NAME?.trim()) {
+    return path.join(os.tmpdir(), "azuta-uploads");
+  }
+  return path.resolve(cwd, ".uploads");
+}
+
 export class LocalStorageProvider implements StorageProvider {
   private readonly rootDir: string;
 
-  constructor(rootDir = path.resolve(process.cwd(), ".uploads")) {
+  constructor(rootDir = resolveDefaultLocalUploadDir()) {
     this.rootDir = path.resolve(rootDir);
   }
 

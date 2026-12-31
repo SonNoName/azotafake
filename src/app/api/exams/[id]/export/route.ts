@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
+import { finalizeExpiredAttempts } from "@/lib/attempt-finalize";
 import { prisma } from "@/lib/db";
-import { buildExamExportWorkbook } from "@/lib/analytics";
-import type { ExamScoringConfig } from "@/lib/types/exam";
+import {
+  buildExamExportWorkbook,
+  deduplicateLatestGuestAttempts,
+} from "@/lib/analytics";
+import { resolveExamMaxPoints } from "@/lib/exam-visibility";
 
 export async function GET(
   _req: Request,
@@ -14,6 +18,8 @@ export async function GET(
   }
 
   const { id } = await context.params;
+  await finalizeExpiredAttempts({ examId: id });
+
   const exam = await prisma.exam.findFirst({
     where: { id, teacherId: session.userId },
     include: {
@@ -30,7 +36,7 @@ export async function GET(
             },
           },
           answers: true,
-          logs: { orderBy: { createdAt: "asc" } },
+          logs: { orderBy: { createdAt: "asc" }, take: 50 },
         },
       },
     },
@@ -40,11 +46,8 @@ export async function GET(
     return NextResponse.json({ error: "Không tìm thấy đề thi." }, { status: 404 });
   }
 
-  const scoringConfig = (exam.scoringConfig as ExamScoringConfig | null) ?? null;
-  const totalPoints =
-    scoringConfig?.targetScale && scoringConfig.targetScale > 0
-      ? scoringConfig.targetScale
-      : exam.totalPoints;
+  const totalPoints = resolveExamMaxPoints(exam);
+  const dedupedAttempts = deduplicateLatestGuestAttempts(exam.attempts);
 
   const buffer = await buildExamExportWorkbook(
     {
@@ -53,7 +56,7 @@ export async function GET(
       totalPoints,
       questions: exam.questions,
     },
-    exam.attempts
+    dedupedAttempts
   );
 
   const safeSlug = exam.slug.replace(/[^a-zA-Z0-9_-]/g, "") || "ket-qua-thi";

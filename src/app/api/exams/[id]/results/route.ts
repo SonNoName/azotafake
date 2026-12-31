@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
+import { finalizeExpiredAttempts } from "@/lib/attempt-finalize";
 import { prisma } from "@/lib/db";
 import {
   computeExamAnalytics,
   deduplicateLatestGuestAttempts,
   resolveStudentDisplayName,
 } from "@/lib/analytics";
+import { resolveExamMaxPoints } from "@/lib/exam-visibility";
 import type { ExamScoringConfig } from "@/lib/types/exam";
 
 export async function GET(
@@ -19,6 +21,8 @@ export async function GET(
 
   const { id } = await context.params;
   const summaryOnly = new URL(req.url).searchParams.get("summary") === "1";
+
+  await finalizeExpiredAttempts({ examId: id });
 
   const exam = await prisma.exam.findFirst({
     where: { id, teacherId: session.userId },
@@ -83,6 +87,7 @@ export async function GET(
           },
           logs: {
             orderBy: { createdAt: "desc" },
+            take: 50,
             select: {
               id: true,
               eventType: true,
@@ -102,10 +107,8 @@ export async function GET(
   }
 
   const scoringConfig = (exam.scoringConfig as ExamScoringConfig | null) ?? null;
-  const maxScale =
-    scoringConfig?.targetScale && scoringConfig.targetScale > 0
-      ? scoringConfig.targetScale
-      : exam.totalPoints || undefined;
+  const resolvedMax = resolveExamMaxPoints(exam, 0);
+  const maxScale = resolvedMax > 0 ? resolvedMax : undefined;
 
   const dedupedAttempts = deduplicateLatestGuestAttempts(exam.attempts);
   const analytics = computeExamAnalytics(dedupedAttempts, exam.questions, { maxScale });
