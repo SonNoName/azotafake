@@ -69,10 +69,15 @@ const mockState = {
   examAttempts: new Map<string, ExamAttemptRecord>(),
 };
 
-vi.mock("@/lib/auth", () => ({
-  getSessionUser: vi.fn(async () => mockState.currentUser),
-  hashPassword: vi.fn(async (plain: string) => `hashed:${plain}`),
-}));
+vi.mock("@/lib/auth", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/auth")>("@/lib/auth");
+  return {
+    ...actual,
+    getSessionUser: vi.fn(async () => mockState.currentUser),
+    hashPassword: vi.fn(async (plain: string) => `hashed:${plain}`),
+    verifyPassword: vi.fn(async (plain: string, hash: string) => hash === `hashed:${plain}`),
+  };
+});
 
 vi.mock("@/lib/db", () => {
   const prisma = {
@@ -227,6 +232,19 @@ vi.mock("@/lib/db", () => {
         Object.assign(entry, data);
         return { ...entry };
       }),
+      findMany: vi.fn(async ({ where }: { where?: { classId?: string; studentId?: string | null } }) => {
+        return [...mockState.rosterEntries.values()].filter((e) => {
+          if (where?.classId !== undefined && e.classId !== where.classId) return false;
+          if (where?.studentId !== undefined && e.studentId !== where.studentId) return false;
+          return true;
+        });
+      }),
+      delete: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const existing = mockState.rosterEntries.get(where.id);
+        if (!existing) throw new Error("Entry not found");
+        mockState.rosterEntries.delete(where.id);
+        return existing;
+      }),
     },
     user: {
       findMany: vi.fn(async ({ where }: { where?: { email?: { startsWith?: string; in?: string[] } } }) => {
@@ -296,7 +314,33 @@ vi.mock("@/lib/db", () => {
             (a.status === "SUBMITTED" || a.status === "GRADED")
         );
       }),
+      updateMany: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { rosterEntryId?: string };
+          data: Partial<ExamAttemptRecord>;
+        }) => {
+          let count = 0;
+          for (const attempt of mockState.examAttempts.values()) {
+            if (
+              where.rosterEntryId !== undefined &&
+              attempt.rosterEntryId !== where.rosterEntryId
+            ) {
+              continue;
+            }
+            Object.assign(attempt, data);
+            count += 1;
+          }
+          return { count };
+        }
+      ),
     },
+    $transaction: vi.fn(async (arg: ((tx: unknown) => Promise<unknown>) | Array<Promise<unknown>>) => {
+      if (typeof arg === "function") return arg(prisma);
+      return Promise.all(arg);
+    }),
   };
   return { prisma };
 });
@@ -307,13 +351,21 @@ import {
   buildStudentCredentialsWorkbook,
   generateClassCode,
   generateUniqueFiveCharPasswords,
+  parseQuickAccountNamesWorkbook,
   parseRosterWorkbook,
   parseRosterWorkbookWithMeta,
 } from "@/lib/parsers/roster-xlsx";
+import { verifySessionToken } from "@/lib/auth";
+import { PATCH as mePatch } from "@/app/api/auth/me/route";
 import { POST as quickAccountsPost } from "@/app/api/classes/quick-accounts/route";
 import { POST as claimPost } from "@/app/api/classes/[id]/roster/[entryId]/claim/route";
+import {
+  DELETE as rosterEntryDelete,
+  PATCH as rosterEntryPatch,
+} from "@/app/api/classes/[id]/roster/[entryId]/route";
 import { POST as unverifyPost } from "@/app/api/classes/[id]/roster/[entryId]/unverify/route";
 import { POST as importRosterPost } from "@/app/api/classes/[id]/roster/import/route";
+import { POST as syncNamesPost } from "@/app/api/classes/[id]/roster/sync-names/route";
 import { POST as generatePasswordsPost } from "@/app/api/classes/[id]/roster/generate-passwords/route";
 import { GET as examReportGet } from "@/app/api/classes/[id]/exam-report/route";
 import { GET as templateGet } from "@/app/api/classes/[id]/roster/template/route";
@@ -992,5 +1044,343 @@ describe("Class creation, .xlsx import, atomic 'Đây là tôi' claim, and teach
     expect(wsAppend.getCell("C5").value).toBe("11a1toan_06");
     expect(wsAppend.getCell("B5").value).toBe("");
     expect(wsAppend.getCell("E5").value).toBe("");
+  });
+
+  it("parses quick-account names workbook skipping blank/placeholder/summary rows and throwing on missing headers", async () => {
+    const wbBuf = await buildQuickAccountsWorkbook({
+      className: "11A1",
+      classCode: "K9P3M2",
+      entries: [
+        { orderIndex: 1, loginId: "11a1_01", password: "ABC23" },
+        { orderIndex: 2, loginId: "11a1_02", password: "XYZ89" },
+        { orderIndex: 3, loginId: "11a1_03", password: "QWE45" },
+        { orderIndex: 4, loginId: "11a1_04", password: "RTY67" },
+      ],
+    });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(wbBuf as unknown as ArrayBuffer);
+    const ws = wb.getWorksheet("TaiKhoanVaDiem")!;
+    ws.getCell("B5").value = "Nguyễn Văn An";
+    ws.getCell("F5").value = "Lớp trưởng";
+    ws.getCell("B6").value = "  Trần Thị Bình  ";
+    ws.getCell("B7").value = "<Điền họ và tên>";
+    ws.getCell("B8").value = "";
+    const summaryRow = ws.getRow(9);
+    summaryRow.getCell(2).value = "Tổng số: 4";
+    summaryRow.getCell(3).value = "summary_row";
+    const editedOut = await wb.xlsx.writeBuffer();
+    const parsed = parseQuickAccountNamesWorkbook(
+      Buffer.isBuffer(editedOut) ? editedOut : Buffer.from(editedOut)
+    );
+    expect(parsed).toEqual([
+      { loginId: "11a1_01", fullName: "Nguyễn Văn An", note: "Lớp trưởng" },
+      { loginId: "11a1_02", fullName: "Trần Thị Bình", note: null },
+    ]);
+
+    const badWs = XLSX.utils.aoa_to_sheet([["STT", "Ghi chú"], [1, "Không có cột"]]);
+    const badWb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(badWb, badWs, "Sheet1");
+    const badBuf = Buffer.from(XLSX.write(badWb, { type: "buffer", bookType: "xlsx" }));
+    expect(() => parseQuickAccountNamesWorkbook(badBuf)).toThrow(/Tài khoản/);
+  });
+
+  it("PATCH /api/auth/me validates input, syncs student roster name, updates password, and re-signs cookie", async () => {
+    mockState.currentUser = null;
+    const unauthRes = await mePatch(
+      new Request("http://localhost/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fullName: "Nguyễn Văn A" }),
+      })
+    );
+    expect(unauthRes.status).toBe(401);
+
+    mockState.users.set("stu_1", {
+      id: "stu_1",
+      fullName: "Học sinh 01",
+      email: "11a1_01",
+      phone: null,
+      passwordHash: "hashed:OLD23",
+      role: "STUDENT",
+    });
+    mockState.rosterEntries.set("entry_1", {
+      id: "entry_1",
+      classId: "cls_1",
+      orderIndex: 1,
+      fullName: "Học sinh 01",
+      phone: null,
+      dateOfBirth: null,
+      note: null,
+      studentId: "stu_1",
+      boundAt: new Date(),
+      reverifyRequestedAt: null,
+    });
+    mockState.currentUser = { userId: "stu_1", role: "STUDENT", fullName: "Học sinh 01" };
+
+    const emptyRes = await mePatch(
+      new Request("http://localhost/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      })
+    );
+    expect(emptyRes.status).toBe(400);
+
+    const badNameRes = await mePatch(
+      new Request("http://localhost/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fullName: "A" }),
+      })
+    );
+    expect(badNameRes.status).toBe(400);
+
+    const wrongPwdRes = await mePatch(
+      new Request("http://localhost/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword: "WRONG", newPassword: "NewPass99" }),
+      })
+    );
+    expect(wrongPwdRes.status).toBe(400);
+
+    const shortPwdRes = await mePatch(
+      new Request("http://localhost/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword: "OLD23", newPassword: "123" }),
+      })
+    );
+    expect(shortPwdRes.status).toBe(400);
+
+    const updateRes = await mePatch(
+      new Request("http://localhost/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: "  Nguyễn Minh Anh  ",
+          currentPassword: "OLD23",
+          newPassword: "NewPass99",
+        }),
+      })
+    );
+    expect(updateRes.status).toBe(200);
+    const updateBody = await updateRes.json();
+    expect(updateBody.user.fullName).toBe("Nguyễn Minh Anh");
+    expect(updateBody.message).toBe("Đã cập nhật thông tin tài khoản.");
+    expect(mockState.users.get("stu_1")?.passwordHash).toBe("hashed:NewPass99");
+    expect(mockState.rosterEntries.get("entry_1")?.fullName).toBe("Nguyễn Minh Anh");
+
+    const sessionCookie = updateRes.cookies.get("azota_session")?.value;
+    expect(sessionCookie).toBeTruthy();
+    const verifiedToken = await verifySessionToken(sessionCookie!);
+    expect(verifiedToken).toMatchObject({
+      userId: "stu_1",
+      role: "STUDENT",
+      fullName: "Nguyễn Minh Anh",
+    });
+  });
+
+  it("PATCH and DELETE /api/classes/[id]/roster/[entryId] syncs bound User name and unlinks ExamAttempt", async () => {
+    mockState.classrooms.set("cls_1", {
+      id: "cls_1",
+      name: "11A1",
+      grade: "11",
+      academicYear: "2025-2026",
+      classCode: "ABC123",
+      teacherId: "teacher_1",
+      createdAt: new Date(),
+    });
+    mockState.users.set("stu_1", {
+      id: "stu_1",
+      fullName: "Học sinh 01",
+      email: "11a1_01",
+      phone: null,
+      passwordHash: "hashed:ABC23",
+      role: "STUDENT",
+    });
+    mockState.rosterEntries.set("entry_1", {
+      id: "entry_1",
+      classId: "cls_1",
+      orderIndex: 1,
+      fullName: "Học sinh 01",
+      phone: null,
+      dateOfBirth: null,
+      note: null,
+      studentId: "stu_1",
+      boundAt: new Date(),
+      reverifyRequestedAt: null,
+    });
+    mockState.examAttempts.set("att_1", {
+      id: "att_1",
+      examId: "ex_1",
+      rosterEntryId: "entry_1",
+      studentId: "stu_1",
+      status: "GRADED",
+      attemptNumber: 1,
+      totalScore: 9,
+      submittedAt: new Date(),
+      violationCount: 0,
+      logs: [],
+    });
+
+    mockState.currentUser = { userId: "teacher_other", role: "TEACHER", fullName: "Thầy B" };
+    const forbidden = await rosterEntryPatch(
+      new Request("http://localhost/api/classes/cls_1/roster/entry_1", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fullName: "Lê Hoàng Nam" }),
+      }),
+      { params: Promise.resolve({ id: "cls_1", entryId: "entry_1" }) }
+    );
+    expect(forbidden.status).toBe(403);
+
+    mockState.currentUser = { userId: "teacher_1", role: "TEACHER", fullName: "Cô Lan" };
+    const patched = await rosterEntryPatch(
+      new Request("http://localhost/api/classes/cls_1/roster/entry_1", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fullName: "  Lê Hoàng Nam  ", note: "Tổ trưởng" }),
+      }),
+      { params: Promise.resolve({ id: "cls_1", entryId: "entry_1" }) }
+    );
+    expect(patched.status).toBe(200);
+    const patchBody = await patched.json();
+    expect(patchBody.entry).toMatchObject({
+      id: "entry_1",
+      fullName: "Lê Hoàng Nam",
+      note: "Tổ trưởng",
+      studentId: "stu_1",
+    });
+    expect(mockState.users.get("stu_1")?.fullName).toBe("Lê Hoàng Nam");
+
+    const deleted = await rosterEntryDelete(
+      new Request("http://localhost/api/classes/cls_1/roster/entry_1", {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ id: "cls_1", entryId: "entry_1" }) }
+    );
+    expect(deleted.status).toBe(200);
+    expect(await deleted.json()).toEqual({ ok: true });
+    expect(mockState.rosterEntries.has("entry_1")).toBe(false);
+    expect(mockState.examAttempts.get("att_1")?.rosterEntryId).toBeNull();
+  });
+
+  it("POST /api/classes/[id]/roster/sync-names batch-syncs matched loginIds and reports skipped/unmatched", async () => {
+    mockState.classrooms.set("cls_1", {
+      id: "cls_1",
+      name: "11A1",
+      grade: "11",
+      academicYear: "2025-2026",
+      classCode: "ABC123",
+      teacherId: "teacher_1",
+      createdAt: new Date(),
+    });
+    mockState.users.set("stu_1", {
+      id: "stu_1",
+      fullName: "Học sinh 01 (11A1)",
+      email: "11a1_01",
+      phone: null,
+      passwordHash: "hashed:ABC23",
+      role: "STUDENT",
+    });
+    mockState.users.set("stu_2", {
+      id: "stu_2",
+      fullName: "Trần Thị Bình",
+      email: "11a1_02",
+      phone: null,
+      passwordHash: "hashed:XYZ89",
+      role: "STUDENT",
+    });
+    mockState.rosterEntries.set("entry_1", {
+      id: "entry_1",
+      classId: "cls_1",
+      orderIndex: 1,
+      fullName: "Học sinh 01 (11A1)",
+      phone: null,
+      dateOfBirth: null,
+      note: null,
+      studentId: "stu_1",
+      boundAt: new Date(),
+      reverifyRequestedAt: null,
+    });
+    mockState.rosterEntries.set("entry_2", {
+      id: "entry_2",
+      classId: "cls_1",
+      orderIndex: 2,
+      fullName: "Trần Thị Bình",
+      phone: null,
+      dateOfBirth: null,
+      note: null,
+      studentId: "stu_2",
+      boundAt: new Date(),
+      reverifyRequestedAt: null,
+    });
+
+    mockState.currentUser = { userId: "student_1", role: "STUDENT", fullName: "HS" };
+    const badForm = new FormData();
+    badForm.append("file", new File([Buffer.from("not xlsx")], "bad.csv", { type: "text/csv" }));
+    const studentRes = await syncNamesPost(
+      new Request("http://localhost/api/classes/cls_1/roster/sync-names", {
+        method: "POST",
+        body: badForm,
+      }),
+      { params: Promise.resolve({ id: "cls_1" }) }
+    );
+    expect(studentRes.status).toBe(403);
+
+    mockState.currentUser = { userId: "teacher_1", role: "TEACHER", fullName: "Cô Lan" };
+    const badExtRes = await syncNamesPost(
+      new Request("http://localhost/api/classes/cls_1/roster/sync-names", {
+        method: "POST",
+        body: badForm,
+      }),
+      { params: Promise.resolve({ id: "cls_1" }) }
+    );
+    expect(badExtRes.status).toBe(400);
+
+    const wbBuf = await buildQuickAccountsWorkbook({
+      className: "11A1",
+      classCode: "ABC123",
+      entries: [
+        { orderIndex: 1, loginId: "11a1_01", password: "ABC23" },
+        { orderIndex: 2, loginId: "11a1_02", password: "XYZ89" },
+        { orderIndex: 3, loginId: "unknown_99", password: "QWE45" },
+      ],
+    });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(wbBuf as unknown as ArrayBuffer);
+    const ws = wb.getWorksheet("TaiKhoanVaDiem")!;
+    ws.getCell("B5").value = "Nguyễn Văn An";
+    ws.getCell("F5").value = "Bí thư";
+    ws.getCell("B6").value = "Trần Thị Bình";
+    ws.getCell("B7").value = "Học sinh lạ";
+    const editedBuf = await wb.xlsx.writeBuffer();
+
+    const fd = new FormData();
+    fd.append(
+      "file",
+      new File(
+        [Buffer.isBuffer(editedBuf) ? new Uint8Array(editedBuf) : new Uint8Array(editedBuf)],
+        "tai-khoan-nhanh-ABC123.xlsx",
+        { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }
+      )
+    );
+    const syncRes = await syncNamesPost(
+      new Request("http://localhost/api/classes/cls_1/roster/sync-names", {
+        method: "POST",
+        body: fd,
+      }),
+      { params: Promise.resolve({ id: "cls_1" }) }
+    );
+    expect(syncRes.status).toBe(200);
+    expect(await syncRes.json()).toEqual({
+      updatedCount: 1,
+      skippedCount: 2,
+      unmatchedLogins: ["unknown_99"],
+    });
+    expect(mockState.rosterEntries.get("entry_1")?.fullName).toBe("Nguyễn Văn An");
+    expect(mockState.rosterEntries.get("entry_1")?.note).toBe("Bí thư");
+    expect(mockState.users.get("stu_1")?.fullName).toBe("Nguyễn Văn An");
   });
 });

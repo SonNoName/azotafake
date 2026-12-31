@@ -21,6 +21,7 @@ export function CasioDrawer({ open, onClose }: CasioDrawerProps) {
 
   return (
     <aside
+      data-casio-drawer="true"
       aria-label="Máy tính Casio fx-880BTG"
       aria-hidden={!open}
       className={

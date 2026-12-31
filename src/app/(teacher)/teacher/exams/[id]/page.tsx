@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExamEditor } from "@/components/exam/ExamEditor";
 import { PdfSheetEditor } from "@/components/exam/PdfSheetEditor";
+import { QrShareModal } from "@/components/ui/QrShareModal";
 import {
   normalizeQuestionsShortAnswers,
   validateExamForPublish,
@@ -237,9 +238,13 @@ export default function TeacherExamDetailPage() {
 
   async function handleCopyUrl() {
     if (!examUrl) return;
-    await navigator.clipboard.writeText(examUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard?.writeText(examUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Không thể sao chép tự động. Vui lòng chọn link hoặc dùng Mã QR.");
+    }
   }
 
   async function handleReplacePdf(file: File) {
@@ -420,17 +425,24 @@ export default function TeacherExamDetailPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 pb-12">
-      <header className="border-b border-slate-200 bg-white">
+      <header className="border-b border-slate-200 bg-white dark:border-white/10 dark:bg-slate-900/75 dark:backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3">
           <div className="flex items-center gap-3">
-            <Link href="/teacher/exams" className="text-sm text-slate-600 hover:text-slate-900">
+            <Link
+              href="/teacher/exams"
+              className="text-sm text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+            >
               ← Danh sách đề thi
             </Link>
-            <span className="text-slate-300">/</span>
-            <h1 className="max-w-md truncate text-lg font-bold text-slate-900">{title || "Đề thi"}</h1>
+            <span className="text-slate-300 dark:text-slate-600">/</span>
+            <h1 className="max-w-md truncate text-lg font-bold text-slate-900 dark:text-white">
+              {title || "Đề thi"}
+            </h1>
             <span
               className={`rounded px-2 py-0.5 text-xs font-medium ${
-                isPublished ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
+                isPublished
+                  ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                  : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
               }`}
             >
               {isPublished ? "Đã xuất bản" : "Bản nháp"}
@@ -440,7 +452,7 @@ export default function TeacherExamDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href={`/teacher/exams/${id}/results`}
-              className="inline-flex min-h-[42px] items-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100"
+              className="inline-flex min-h-[42px] items-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25"
             >
               Kết quả &amp; Thống kê
             </Link>
@@ -448,7 +460,7 @@ export default function TeacherExamDetailPage() {
               type="button"
               disabled={saving || uploadingPdf}
               onClick={() => handleSave(!isPublished)}
-              className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
             >
               {isPublished ? "Chuyển về nháp" : "Xuất bản đề"}
             </button>
@@ -456,7 +468,7 @@ export default function TeacherExamDetailPage() {
               type="button"
               disabled={saving || uploadingPdf}
               onClick={() => handleSave()}
-              className="inline-flex min-h-[42px] items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex min-h-[42px] items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-500"
             >
               {uploadingPdf ? "Đang tải PDF..." : saving ? "Đang lưu..." : "Lưu thay đổi"}
             </button>
@@ -512,10 +524,12 @@ export default function TeacherExamDetailPage() {
         )}
 
         {/* Share Link & QR Code */}
-        <section className="flex flex-col items-start justify-between gap-6 rounded-xl border border-slate-200 bg-white p-5 md:flex-row md:items-center">
+        <section className="flex flex-col items-start justify-between gap-6 rounded-xl border border-slate-200 bg-white p-5 md:flex-row md:items-center dark:border-white/12 dark:bg-slate-900/70">
           <div className="flex-1 space-y-2">
-            <h2 className="text-base font-semibold text-slate-900">Chia sẻ đường dẫn &amp; Mã QR vào thi</h2>
-            <p className="text-xs text-slate-500">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+              Chia sẻ đường dẫn &amp; Mã QR vào thi
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-300">
               Gửi đường dẫn hoặc mã QR cho học sinh để vào phòng thi trực tuyến.
               {!isPublished && " (Lưu ý: Cần Xuất bản đề để học sinh có thể vào thi.)"}
             </p>
@@ -524,20 +538,27 @@ export default function TeacherExamDetailPage() {
                 type="text"
                 readOnly
                 value={examUrl}
-                className="min-w-[260px] flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-xs text-slate-700"
+                className="min-w-[260px] flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-xs text-slate-700 dark:border-white/15 dark:bg-slate-950/75 dark:text-slate-100"
               />
               <button
                 type="button"
                 onClick={handleCopyUrl}
-                className="inline-flex min-h-[42px] items-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+                className="inline-flex min-h-11 items-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600"
               >
                 {copied ? "Đã sao chép!" : "Sao chép link"}
               </button>
+              <QrShareModal
+                url={examUrl || (slug ? `/thi/${slug}` : "")}
+                title={title || "Đề thi trực tuyến"}
+                subtitle={slug ? `Đường dẫn: /thi/${slug}` : undefined}
+                fileName={`qr-${slug || id}.png`}
+                triggerLabel="Mã QR"
+              />
               {slug && (
                 <Link
                   href={`/thi/${slug}`}
                   target="_blank"
-                  className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
                 >
                   Mở trang thi ↗
                 </Link>
@@ -546,13 +567,13 @@ export default function TeacherExamDetailPage() {
           </div>
 
           {qrDataUrl && (
-            <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/12 dark:bg-slate-950/60">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={qrDataUrl} alt={`QR đề thi ${title}`} className="h-32 w-32 rounded bg-white p-1" />
               <a
                 href={qrDataUrl}
                 download={`qr-${slug || id}.png`}
-                className="inline-flex min-h-[40px] items-center rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50"
+                className="inline-flex min-h-[40px] items-center rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25"
               >
                 Tải mã QR (.png)
               </a>
@@ -561,8 +582,10 @@ export default function TeacherExamDetailPage() {
         </section>
 
         {/* Settings */}
-        <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
-          <h2 className="text-base font-semibold text-slate-900">Cài đặt đề thi &amp; Giao lớp</h2>
+        <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-white/12 dark:bg-slate-900/70">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+            Cài đặt đề thi &amp; Giao lớp
+          </h2>
           <div className="grid gap-4 md:grid-cols-3">
             <label className="text-sm md:col-span-2">
               Tiêu đề đề thi *
@@ -705,7 +728,7 @@ export default function TeacherExamDetailPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap gap-x-6 gap-y-2 border-t pt-3 text-sm">
+          <div className="flex flex-wrap gap-x-6 gap-y-2 border-t border-slate-200 pt-3 text-sm dark:border-white/10">
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -733,7 +756,7 @@ export default function TeacherExamDetailPage() {
               Đảo thứ tự đáp án
             </label>
             {mode === "PDF_SHEET" && (
-              <span className="self-center text-xs text-amber-700">
+              <span className="self-center text-xs text-amber-700 dark:text-amber-300">
                 (Phiếu giữ nguyên thứ tự trong tệp PDF)
               </span>
             )}
@@ -763,30 +786,30 @@ export default function TeacherExamDetailPage() {
             </label>
           </div>
 
-          <div className="border-t pt-3">
+          <div className="border-t border-slate-200 pt-3 dark:border-white/10">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-medium text-slate-700">
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
                 Giao cho lớp học
               </span>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
                 {classIds.length === 0
                   ? "Chỉ chia sẻ qua liên kết"
                   : `Đã chọn ${classIds.length} lớp`}
               </span>
             </div>
             {classesError ? (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-950/45 dark:text-red-300">
                 <span>{classesError}</span>
                 <button
                   type="button"
                   onClick={loadClasses}
-                  className="rounded border border-red-300 bg-white px-2.5 py-1 font-medium text-red-700 hover:bg-red-100"
+                  className="rounded border border-red-300 bg-white px-2.5 py-1 font-medium text-red-700 hover:bg-red-100 dark:border-red-400/30 dark:bg-slate-800 dark:text-red-200"
                 >
                   Thử lại
                 </button>
               </div>
             ) : classes.length === 0 ? (
-              <p className="text-xs text-slate-500">Chưa có lớp học nào.</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Chưa có lớp học nào.</p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {classes.map((c) => (
@@ -794,8 +817,8 @@ export default function TeacherExamDetailPage() {
                     key={c.id}
                     className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1 text-sm ${
                       classIds.includes(c.id)
-                        ? "border-blue-600 bg-blue-50 text-blue-700"
-                        : "border-slate-200 bg-white text-slate-700"
+                        ? "border-blue-600 bg-blue-50 text-blue-700 dark:border-sky-400/50 dark:bg-sky-500/20 dark:text-sky-200"
+                        : "border-slate-200 bg-white text-slate-700 dark:border-white/15 dark:bg-slate-800/80 dark:text-slate-200"
                     }`}
                   >
                     <input

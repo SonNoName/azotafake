@@ -13,8 +13,13 @@ import {
 import { AnswerResultDisplay } from "@/components/exam/AnswerResultDisplay";
 import {
   AttemptResultView,
+  checkPracticeAnswer,
   partitionResultQuestions,
 } from "@/components/exam/AttemptResultView";
+import ExamAnalytics, {
+  computeQuestionBreakdown,
+  type ExamAnalyticsData,
+} from "@/components/exam/ExamAnalytics";
 import type { VisibleAttemptResult } from "@/lib/exam-visibility";
 
 describe("renderLatexHtml", () => {
@@ -459,5 +464,270 @@ describe("AttemptResultView", () => {
 
     expect(resultHtml).toContain("Câu 6");
     expect(resultHtml).not.toContain("Câu 1<");
+  });
+
+  it("renders 'Luyện lại câu sai' button only when answers are shown and >= 1 missed question exists, and checks practice answers matching grading rules", () => {
+    const multiResult: VisibleAttemptResult = {
+      ...baseResult,
+      hiddenWrongCount: 0,
+      questions: [
+        baseResult.questions[0],
+        {
+          id: "q2",
+          sectionId: null,
+          orderIndex: 2,
+          type: "MCQ",
+          promptHtml: "Câu 2 sai",
+          points: 2,
+          options: [
+            { key: "A", html: "1" },
+            { key: "B", html: "2" },
+          ],
+          explanationHtml: null,
+          studentAnswer: "B",
+          correctAnswer: "A",
+          isCorrect: false,
+          pointsEarned: 0,
+          teacherFeedback: null,
+        },
+        {
+          id: "q3",
+          sectionId: null,
+          orderIndex: 3,
+          type: "TRUE_FALSE",
+          promptHtml: "Câu 3 Đúng/Sai",
+          points: 1,
+          options: [
+            { key: "a", html: "Ý a", isTrue: true },
+            { key: "b", html: "Ý b", isTrue: false },
+          ],
+          explanationHtml: null,
+          studentAnswer: { a: false, b: false },
+          correctAnswer: { a: true, b: false },
+          isCorrect: false,
+          pointsEarned: 0.5,
+          teacherFeedback: null,
+        },
+      ],
+    };
+
+    const withButtonHtml = renderToStaticMarkup(
+      React.createElement(AttemptResultView, {
+        result: multiResult,
+        examTitle: "Đề luyện tập",
+      })
+    );
+    expect(withButtonHtml).toContain("Luyện lại câu sai (2 câu)");
+
+    const allCorrectHtml = renderToStaticMarkup(
+      React.createElement(AttemptResultView, {
+        result: { ...baseResult, hiddenWrongCount: 0 },
+        examTitle: "Đề toàn đúng",
+      })
+    );
+    expect(allCorrectHtml).not.toContain("Luyện lại câu sai");
+
+    // MCQ practice check
+    expect(
+      checkPracticeAnswer({ type: "MCQ", correctAnswer: "A" }, "a").isCorrect
+    ).toBe(true);
+    expect(
+      checkPracticeAnswer({ type: "MCQ", correctAnswer: "A" }, "B").isCorrect
+    ).toBe(false);
+
+    // TRUE_FALSE practice check
+    const tfResPartial = checkPracticeAnswer(
+      {
+        type: "TRUE_FALSE",
+        options: [
+          { key: "a", html: "a", isTrue: true },
+          { key: "b", html: "b", isTrue: false },
+        ],
+        correctAnswer: { a: true, b: false },
+      },
+      { a: true, b: true }
+    );
+    expect(tfResPartial.isCorrect).toBe(false);
+    expect(tfResPartial.hint).toContain("1/2");
+    expect(
+      checkPracticeAnswer(
+        {
+          type: "TRUE_FALSE",
+          correctAnswer: { a: true, b: false },
+        },
+        { a: true, b: false }
+      ).isCorrect
+    ).toBe(true);
+
+    // SHORT_ANSWER practice check (matches src/lib/grading.ts: dot decimals, pipe/array variants, comma warning)
+    expect(
+      checkPracticeAnswer(
+        { type: "SHORT_ANSWER", correctAnswer: ["-1.25", "-5/4"] },
+        " −5/4 "
+      ).isCorrect
+    ).toBe(true);
+    expect(
+      checkPracticeAnswer(
+        { type: "SHORT_ANSWER", correctAnswer: "-1.25 | -5/4" },
+        "-1.250"
+      ).isCorrect
+    ).toBe(true);
+    const commaAttempt = checkPracticeAnswer(
+      { type: "SHORT_ANSWER", correctAnswer: ["1.5"] },
+      "1,5"
+    );
+    expect(commaAttempt.isCorrect).toBe(false);
+    expect(commaAttempt.hint).toContain("dấu chấm (.)");
+  });
+});
+
+describe("ExamAnalytics per-question breakdown (#339)", () => {
+  it("computes MCQ option distribution, TRUE_FALSE per-statement accuracy, and handles 0 submitted attempts", () => {
+    const questions = [
+      {
+        id: "q1",
+        orderIndex: 0,
+        type: "MCQ",
+        promptHtml: "Câu 1",
+        points: 1,
+        options: [
+          { key: "A", html: "A" },
+          { key: "B", html: "B" },
+          { key: "C", html: "C" },
+          { key: "D", html: "D" },
+        ],
+        correctAnswer: "B",
+      },
+      {
+        id: "q2",
+        orderIndex: 1,
+        type: "TRUE_FALSE",
+        promptHtml: "Câu 2",
+        points: 1,
+        options: [
+          { key: "a", html: "a", isTrue: true },
+          { key: "b", html: "b", isTrue: false },
+        ],
+        correctAnswer: { a: true, b: false },
+      },
+    ];
+
+    const emptyBreakdown = computeQuestionBreakdown(questions, [
+      {
+        id: "in-prog",
+        examCode: "101",
+        attemptNumber: 1,
+        status: "IN_PROGRESS",
+        startedAt: "2026-12-30T00:00:00.000Z",
+        submittedAt: null,
+        autoScore: null,
+        manualScore: null,
+        totalScore: null,
+        violationCount: 0,
+        studentName: "HS Đang Làm",
+        studentEmail: null,
+        className: null,
+        answers: [],
+        logs: [],
+      },
+    ]);
+    expect(emptyBreakdown[0].correctRate).toBe(0);
+    expect(emptyBreakdown[0].mcqOptions?.every((o) => o.percent === 0)).toBe(true);
+    expect(emptyBreakdown[1].trueFalseStatements?.every((s) => s.accuracyRate === 0)).toBe(true);
+
+    const attempts = [
+      {
+        id: "a1",
+        examCode: "101",
+        attemptNumber: 1,
+        status: "GRADED",
+        startedAt: "2026-12-30T00:00:00.000Z",
+        submittedAt: "2026-12-30T00:10:00.000Z",
+        autoScore: 2,
+        manualScore: 0,
+        totalScore: 2,
+        violationCount: 0,
+        studentName: "HS 1",
+        studentEmail: null,
+        className: "11A1",
+        answers: [
+          { id: "an1", questionId: "q1", answerData: "B", isCorrect: true, pointsEarned: 1, teacherFeedback: null },
+          { id: "an2", questionId: "q2", answerData: { a: true, b: false }, isCorrect: true, pointsEarned: 1, teacherFeedback: null },
+        ],
+        logs: [],
+      },
+      {
+        id: "a2",
+        examCode: "101",
+        attemptNumber: 1,
+        status: "GRADED",
+        startedAt: "2026-12-30T00:00:00.000Z",
+        submittedAt: "2026-12-30T00:12:00.000Z",
+        autoScore: 0.5,
+        manualScore: 0,
+        totalScore: 0.5,
+        violationCount: 0,
+        studentName: "HS 2",
+        studentEmail: null,
+        className: "11A1",
+        answers: [
+          { id: "an3", questionId: "q1", answerData: "C", isCorrect: false, pointsEarned: 0, teacherFeedback: null },
+          { id: "an4", questionId: "q2", answerData: { a: true, b: true }, isCorrect: false, pointsEarned: 0.5, teacherFeedback: null },
+        ],
+        logs: [],
+      },
+    ];
+
+    const breakdown = computeQuestionBreakdown(questions, attempts);
+    expect(breakdown[0].correctRate).toBe(50);
+    expect(breakdown[0].wrongRate).toBe(50);
+    expect(breakdown[0].mcqOptions).toEqual([
+      { key: "A", count: 0, percent: 0, isCorrect: false },
+      { key: "B", count: 1, percent: 50, isCorrect: true },
+      { key: "C", count: 1, percent: 50, isCorrect: false },
+      { key: "D", count: 0, percent: 0, isCorrect: false },
+    ]);
+    expect(breakdown[1].trueFalseStatements).toEqual([
+      { key: "a", correctCount: 2, totalAnswered: 2, accuracyRate: 100 },
+      { key: "b", correctCount: 1, totalAnswered: 2, accuracyRate: 50 },
+    ]);
+
+    const initialData: ExamAnalyticsData = {
+      exam: {
+        id: "ex1",
+        slug: "toan-11",
+        title: "Kiểm tra Toán",
+        mode: "PARSED",
+        totalPoints: 2,
+        targetScale: null,
+        enableSupervision: true,
+        requireWebcam: false,
+        questions,
+      },
+      analytics: {
+        totalAttempts: 2,
+        completedAttempts: 2,
+        inProgressAttempts: 0,
+        scaleMax: 10,
+        minScore: 0.5,
+        maxScore: 2,
+        avgScore: 1.25,
+        medianScore: 1.25,
+        histogram: [],
+        questionStats: [],
+      },
+      attempts,
+    };
+
+    const html = renderToStaticMarkup(
+      React.createElement(ExamAnalytics, { initialData })
+    );
+    expect(html).toContain("Phân tích từng câu hỏi (2 câu)");
+    expect(html).toContain("Theo thứ tự câu");
+    expect(html).toContain("Sai nhiều nhất");
+    expect(html).toContain("B:");
+    expect(html).toContain("50%");
+    expect(html).toContain("a)");
+    expect(html).toContain("100%");
   });
 });

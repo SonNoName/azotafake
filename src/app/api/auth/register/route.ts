@@ -13,8 +13,10 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const fullName = String(body.fullName ?? "").trim();
-    const email = body.email ? String(body.email).trim().toLowerCase() : null;
-    const phone = body.phone ? String(body.phone).replace(/\D/g, "") : null;
+    const rawEmail = body.email ? String(body.email).trim().toLowerCase() : "";
+    const email = rawEmail.length > 0 ? rawEmail : null;
+    const rawPhone = body.phone ? String(body.phone).replace(/\D/g, "") : "";
+    const phone = rawPhone.length > 0 ? rawPhone : null;
     const password = String(body.password ?? "");
     const role: UserRole = body.role === "TEACHER" ? "TEACHER" : "STUDENT";
     const inviteCode = String(body.inviteCode ?? "");

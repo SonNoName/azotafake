@@ -56,9 +56,14 @@ export function isCasioIframeElement(el: unknown): boolean {
 }
 
 export function shouldIgnoreCasioBlur(
-  doc?: { hidden?: boolean; activeElement?: unknown } | null
+  doc?: {
+    hidden?: boolean;
+    activeElement?: unknown;
+    hasFocus?: () => boolean;
+  } | null
 ): boolean {
   if (!doc || doc.hidden) return false;
+  if (typeof doc.hasFocus === "function" && !doc.hasFocus()) return false;
   return isCasioIframeElement(doc.activeElement);
 }
 

@@ -152,6 +152,35 @@ export function getQuestionStatus(
   return "unanswered";
 }
 
+/**
+ * Finds the next question index (wrapping around from currentIndex + 1) whose
+ * status is not "complete" (unanswered or partial TRUE_FALSE). Returns -1 if
+ * all questions are complete or the list is empty.
+ */
+export function findNextUnansweredQuestionIndex(
+  questions: RunnerQuestion[],
+  answers: Record<string, unknown>,
+  currentIndex: number
+): number {
+  const total = questions.length;
+  if (total === 0) return -1;
+
+  const normalized =
+    Number.isInteger(currentIndex) && currentIndex >= 0
+      ? currentIndex % total
+      : -1;
+  const start = normalized >= 0 ? (normalized + 1) % total : 0;
+
+  for (let offset = 0; offset < total; offset += 1) {
+    const idx = (start + offset) % total;
+    const q = questions[idx];
+    if (getQuestionStatus(q, answers[q.id]) !== "complete") {
+      return idx;
+    }
+  }
+  return -1;
+}
+
 export interface SafeStorageResult<T> {
   ok: boolean;
   value: T;
@@ -319,6 +348,11 @@ export interface ResolveExamShortcutInput {
   highlightMode: boolean;
   submitModalOpen: boolean;
   isSubmitted: boolean;
+  isSubmitting?: boolean;
+  mobilePaletteOpen?: boolean;
+  inCasioDrawer?: boolean;
+  inMathPad?: boolean;
+  isReadOnly?: boolean;
   questions: RunnerQuestion[];
   activeQuestionId: string | null;
   optionOrder: Record<string, string[]>;
@@ -352,7 +386,18 @@ export function resolveExamShortcut(
   input: ResolveExamShortcutInput
 ): ExamShortcutAction | null {
   if (input.ctrlKey || input.metaKey || input.altKey) return null;
-  if (input.highlightMode || input.submitModalOpen || input.isSubmitted) return null;
+  if (
+    input.highlightMode ||
+    input.submitModalOpen ||
+    input.isSubmitted ||
+    input.isSubmitting ||
+    input.mobilePaletteOpen ||
+    input.inCasioDrawer ||
+    input.inMathPad ||
+    input.isReadOnly
+  ) {
+    return null;
+  }
   if (input.questions.length === 0) return null;
 
   const tag = (input.targetTagName ?? "").toUpperCase();
@@ -553,6 +598,7 @@ export default function ExamRunner({
   const lastServerVersionRef = useRef<string | null>(null);
   const frozenSubmitAnswersRef = useRef<Record<string, unknown> | null>(null);
   const submittingRef = useRef<boolean>(false);
+  const submittedRef = useRef<boolean>(false);
   const autoSubmitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTouchEndRef = useRef<number>(0);
   const answersRef = useRef(answers);
@@ -630,6 +676,7 @@ export default function ExamRunner({
 
   const persistQueueLocal = useCallback(
     (nextAnswers: Record<string, unknown>, nextFlags: string[]): boolean => {
+      if (submittedRef.current) return false;
       const ok = safeStorageSet(
         storageKey,
         JSON.stringify({
@@ -649,13 +696,14 @@ export default function ExamRunner({
   );
 
   const flushToServer = useCallback(async (): Promise<boolean> => {
-    if (result) return true;
+    if (submittedRef.current || result) return true;
     if (inFlightSaveRef.current) {
       return inFlightSaveRef.current;
     }
 
     const run = (async (): Promise<boolean> => {
       while (true) {
+        if (submittedRef.current) return true;
         const seqAtStart = saveSeqRef.current;
         const sentIds = Array.from(dirtyQuestionIdsRef.current);
         const sendFlags = flagsDirtyRef.current;
@@ -684,6 +732,7 @@ export default function ExamRunner({
             keepalive: true,
             body: JSON.stringify(payload),
           });
+          if (submittedRef.current) return true;
           if (!res.ok) {
             if (res.status === 403 || res.status === 409) {
               setSaveState("error");
@@ -696,6 +745,7 @@ export default function ExamRunner({
             savedAt?: string;
             serverVersion?: string;
           };
+          if (submittedRef.current) return true;
           lastServerVersionRef.current = data.serverVersion ?? data.savedAt ?? null;
           setIsOffline(false);
           setSaveError(null);
@@ -712,6 +762,7 @@ export default function ExamRunner({
           // Newer edits arrived while PUT was in flight; serialize next flush immediately
           dirtyRef.current = true;
         } catch {
+          if (submittedRef.current) return true;
           const savedLocally = persistQueueLocal(answersRef.current, flaggedRef.current);
           if (typeof navigator !== "undefined" && !navigator.onLine) {
             setIsOffline(true);
@@ -823,6 +874,10 @@ export default function ExamRunner({
         if (data.ignoredLateEdits) {
           setLateEditsNotice(true);
         }
+        submittedRef.current = true;
+        dirtyRef.current = false;
+        dirtyQuestionIdsRef.current.clear();
+        flagsDirtyRef.current = false;
         safeStorageRemove(storageKey);
         clearSavedHighlights(highlightStorageKey);
         setHighlightMode(false);
@@ -899,7 +954,7 @@ export default function ExamRunner({
   }, [remainingMs, result, timeWarningLevel]);
 
   const updateAnswer = useCallback((questionId: string, value: unknown) => {
-    if (isTimeUpRef.current) return;
+    if (isTimeUpRef.current || submittingRef.current || submittedRef.current) return;
     saveSeqRef.current += 1;
     dirtyQuestionIdsRef.current.add(questionId);
     dirtyRef.current = true;
@@ -908,13 +963,13 @@ export default function ExamRunner({
   }, []);
 
   const clearAnswer = (q: RunnerQuestion) => {
-    if (highlightMode || isTimeUpRef.current) return;
+    if (highlightMode || isTimeUpRef.current || submittingRef.current || submittedRef.current) return;
     const emptyVal = q.type === "TRUE_FALSE" ? {} : "";
     updateAnswer(q.id, emptyVal);
   };
 
   const toggleFlag = (questionId: string) => {
-    if (isTimeUpRef.current) return;
+    if (isTimeUpRef.current || submittingRef.current || submittedRef.current) return;
     saveSeqRef.current += 1;
     flagsDirtyRef.current = true;
     dirtyRef.current = true;
@@ -1033,37 +1088,39 @@ export default function ExamRunner({
     return groups;
   }, [initialData.questions, initialData.sections.length, sectionMap]);
 
-  const { unansweredIndices, partialQuestions, answeredCount } = useMemo(() => {
-    const unanswered: number[] = [];
-    const partial: Array<{
-      q: RunnerQuestion;
-      idx: number;
-      progress: TrueFalseProgress;
-    }> = [];
-    let completeCount = 0;
+  const { unansweredIndices, partialQuestions, answeredCount, incompleteCount } =
+    useMemo(() => {
+      const unanswered: number[] = [];
+      const partial: Array<{
+        q: RunnerQuestion;
+        idx: number;
+        progress: TrueFalseProgress;
+      }> = [];
+      let completeCount = 0;
 
-    initialData.questions.forEach((q, idx) => {
-      const val = answers[q.id];
-      const status = getQuestionStatus(q, val);
-      if (status === "complete") {
-        completeCount += 1;
-      } else if (status === "partial" && q.type === "TRUE_FALSE") {
-        partial.push({
-          q,
-          idx: idx + 1,
-          progress: getTrueFalseProgress(q, val),
-        });
-      } else {
-        unanswered.push(idx + 1);
-      }
-    });
+      initialData.questions.forEach((q, idx) => {
+        const val = answers[q.id];
+        const status = getQuestionStatus(q, val);
+        if (status === "complete") {
+          completeCount += 1;
+        } else if (status === "partial" && q.type === "TRUE_FALSE") {
+          partial.push({
+            q,
+            idx: idx + 1,
+            progress: getTrueFalseProgress(q, val),
+          });
+        } else {
+          unanswered.push(idx + 1);
+        }
+      });
 
-    return {
-      unansweredIndices: unanswered,
-      partialQuestions: partial,
-      answeredCount: completeCount,
-    };
-  }, [initialData.questions, answers]);
+      return {
+        unansweredIndices: unanswered,
+        partialQuestions: partial,
+        answeredCount: completeCount,
+        incompleteCount: initialData.questions.length - completeCount,
+      };
+    }, [initialData.questions, answers]);
 
   const scrollToQuestion = useCallback((questionId: string) => {
     setActiveQuestionId(questionId);
@@ -1071,15 +1128,43 @@ export default function ExamRunner({
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
 
+  const handleJumpToNextUnanswered = useCallback(
+    (onAfterSelect?: () => void) => {
+      const currentIdx = activeQuestionId
+        ? initialData.questions.findIndex((q) => q.id === activeQuestionId)
+        : -1;
+      const nextIdx = findNextUnansweredQuestionIndex(
+        initialData.questions,
+        answersRef.current,
+        currentIdx
+      );
+      if (nextIdx < 0) return;
+      const target = initialData.questions[nextIdx];
+      if (!target) return;
+      scrollToQuestion(target.id);
+      onAfterSelect?.();
+    },
+    [activeQuestionId, initialData.questions, scrollToQuestion]
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return;
-      const activeTag =
+      const activeEl =
         typeof document !== "undefined"
-          ? (document.activeElement?.tagName ?? "").toUpperCase()
-          : "";
+          ? (document.activeElement as HTMLElement | null)
+          : null;
+      const activeTag = (activeEl?.tagName ?? "").toUpperCase();
       if (activeTag === "IFRAME") return;
       const target = e.target as HTMLElement | null;
+      const inCasioDrawer = Boolean(
+        target?.closest?.('[data-casio-drawer="true"]') ||
+          activeEl?.closest?.('[data-casio-drawer="true"]')
+      );
+      const inMathPad = Boolean(
+        target?.closest?.('[data-math-pad="true"]') ||
+          activeEl?.closest?.('[data-math-pad="true"]')
+      );
       const action = resolveExamShortcut({
         key: e.key,
         ctrlKey: e.ctrlKey,
@@ -1091,6 +1176,11 @@ export default function ExamRunner({
         highlightMode,
         submitModalOpen,
         isSubmitted: Boolean(result),
+        isSubmitting: submittingRef.current || isSubmitting,
+        mobilePaletteOpen,
+        inCasioDrawer,
+        inMathPad,
+        isReadOnly: isTimeUpRef.current,
         questions: initialData.questions,
         activeQuestionId,
         optionOrder: initialData.optionOrder,
@@ -1124,6 +1214,8 @@ export default function ExamRunner({
     highlightMode,
     submitModalOpen,
     result,
+    isSubmitting,
+    mobilePaletteOpen,
     initialData.questions,
     initialData.optionOrder,
     initialData.exam.mode,
@@ -1324,7 +1416,10 @@ export default function ExamRunner({
         <label className="mb-1.5 block text-xs font-semibold text-blue-800 dark:text-blue-300">
           Đáp án trả lời ngắn
         </label>
-        <div className={isTimeUp ? "pointer-events-none opacity-65" : ""}>
+        <div
+          data-math-pad="true"
+          className={isTimeUp ? "pointer-events-none opacity-65" : ""}
+        >
           <MathSymbolPad
             value={currentStr}
             onChange={(nextVal) => updateAnswer(q.id, nextVal)}
@@ -1339,9 +1434,25 @@ export default function ExamRunner({
 
   const renderQuestionPalette = (options?: { onAfterSelect?: () => void; mobile?: boolean }) => (
     <>
-      <p className="mb-3 text-[11px] text-slate-500 dark:text-slate-400">
+      <p className="mb-2.5 text-[11px] text-slate-500 dark:text-slate-400">
         Phím tắt: A–D chọn · ←/→ chuyển câu
       </p>
+      <button
+        type="button"
+        disabled={incompleteCount === 0}
+        onClick={() => handleJumpToNextUnanswered(options?.onAfterSelect)}
+        className={`mb-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:text-sm ${
+          incompleteCount === 0
+            ? "cursor-default border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+            : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 active:scale-[0.99] dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-900/50"
+        }`}
+      >
+        {incompleteCount === 0 ? (
+          <span>Đã hoàn thành 100%</span>
+        ) : (
+          <span>Câu chưa làm ({incompleteCount})</span>
+        )}
+      </button>
       <div className="space-y-3">
         {sidebarGroups.map((group) => (
           <div key={`${options?.mobile ? "m" : "d"}-${group.key}`}>
@@ -1455,7 +1566,7 @@ export default function ExamRunner({
         {/* Top Sticky Exam Bar */}
         <header
           ref={headerRef}
-          className="sticky top-0 z-20 mb-4 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-sm backdrop-blur sm:px-4 sm:py-2.5 dark:border-slate-700 dark:bg-slate-900/95"
+          className="sticky top-0 z-20 mb-4 flex flex-col gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white/95 px-3 pt-2 pb-3 shadow-sm backdrop-blur sm:px-4 sm:pt-2.5 sm:pb-3.5 dark:border-slate-700 dark:bg-slate-900/95"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
             <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
@@ -1740,6 +1851,32 @@ export default function ExamRunner({
               </button>
             </div>
           )}
+
+          {/* Smooth bottom-edge Exam Progress Bar */}
+          <div
+            role="progressbar"
+            aria-label="Tiến độ hoàn thành bài thi"
+            aria-valuemin={0}
+            aria-valuemax={initialData.questions.length}
+            aria-valuenow={answeredCount}
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-slate-200/80 dark:bg-slate-800"
+          >
+            <div
+              className={`h-full w-full origin-left transition-transform duration-300 ease-out ${
+                initialData.questions.length > 0 &&
+                answeredCount >= initialData.questions.length
+                  ? "bg-emerald-500 dark:bg-emerald-400"
+                  : "bg-blue-600 dark:bg-blue-500"
+              }`}
+              style={{
+                transform: `scaleX(${
+                  initialData.questions.length > 0
+                    ? Math.min(1, answeredCount / initialData.questions.length)
+                    : 0
+                })`,
+              }}
+            />
+          </div>
         </header>
 
         {/* Floating Highlighter Popover */}

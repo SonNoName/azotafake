@@ -1260,4 +1260,152 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
     expect(runnerSrc).toContain("ignoredLateEdits");
     expect(runnerSrc).toContain("còn thiếu ý");
   });
+
+  it("finds next incomplete question with wrap-around, guards shortcuts/supervision blur, and exposes progress bar & jump button", async () => {
+    const {
+      findNextUnansweredQuestionIndex,
+      resolveExamShortcut,
+    } = await import("@/components/exam/ExamRunner");
+    const { shouldIgnoreCasioBlur } = await import(
+      "@/components/exam/SupervisionGuard"
+    );
+
+    const questions = [
+      {
+        id: "q1",
+        sectionId: null,
+        orderIndex: 0,
+        type: "MCQ",
+        promptHtml: "Q1",
+        points: 1,
+        options: [
+          { key: "A", html: "A" },
+          { key: "B", html: "B" },
+        ],
+      },
+      {
+        id: "q2",
+        sectionId: null,
+        orderIndex: 1,
+        type: "TRUE_FALSE",
+        promptHtml: "Q2",
+        points: 1,
+        options: [
+          { key: "a", html: "a" },
+          { key: "b", html: "b" },
+          { key: "c", html: "c" },
+          { key: "d", html: "d" },
+        ],
+      },
+      {
+        id: "q3",
+        sectionId: null,
+        orderIndex: 2,
+        type: "SHORT_ANSWER",
+        promptHtml: "Q3",
+        points: 1,
+        options: [],
+      },
+      {
+        id: "q4",
+        sectionId: null,
+        orderIndex: 3,
+        type: "MCQ",
+        promptHtml: "Q4",
+        points: 1,
+        options: [
+          { key: "A", html: "A" },
+          { key: "B", html: "B" },
+        ],
+      },
+    ];
+
+    const partialAnswers: Record<string, unknown> = {
+      q1: "A",
+      q2: { a: true, b: false }, // partial TRUE_FALSE still counts as incomplete
+      q3: "   ", // whitespace-only SHORT_ANSWER still counts as unanswered
+      q4: "B",
+    };
+
+    // From q2 (idx 1), skips nothing completed after it -> hits q3 (idx 2)
+    expect(findNextUnansweredQuestionIndex(questions, partialAnswers, 1)).toBe(2);
+    // From q3 (idx 2), wraps around q4 -> lands on partial TRUE_FALSE q2 (idx 1)
+    expect(findNextUnansweredQuestionIndex(questions, partialAnswers, 2)).toBe(1);
+    // From negative/unknown currentIndex, searches from index 0
+    expect(findNextUnansweredQuestionIndex(questions, partialAnswers, -1)).toBe(1);
+
+    const completeAnswers: Record<string, unknown> = {
+      q1: "A",
+      q2: { a: true, b: false, c: true, d: false },
+      q3: "42",
+      q4: "B",
+    };
+    expect(findNextUnansweredQuestionIndex(questions, completeAnswers, 0)).toBe(-1);
+    expect(findNextUnansweredQuestionIndex([], completeAnswers, 0)).toBe(-1);
+
+    // Keyboard shortcut safety guards
+    const baseShortcut = {
+      key: "a",
+      highlightMode: false,
+      submitModalOpen: false,
+      isSubmitted: false,
+      questions,
+      activeQuestionId: "q1",
+      optionOrder: {},
+    };
+    expect(resolveExamShortcut({ ...baseShortcut, isSubmitting: true })).toBeNull();
+    expect(resolveExamShortcut({ ...baseShortcut, mobilePaletteOpen: true })).toBeNull();
+    expect(resolveExamShortcut({ ...baseShortcut, inCasioDrawer: true })).toBeNull();
+    expect(resolveExamShortcut({ ...baseShortcut, inMathPad: true })).toBeNull();
+    expect(resolveExamShortcut({ ...baseShortcut, isReadOnly: true })).toBeNull();
+
+    // SupervisionGuard Casio blur ignores blur only while window still has OS focus
+    const casioIframe = {
+      tagName: "IFRAME",
+      getAttribute: (name: string) =>
+        name === "data-casio-iframe" ? "true" : null,
+    };
+    expect(
+      shouldIgnoreCasioBlur({
+        hidden: false,
+        activeElement: casioIframe,
+        hasFocus: () => false,
+      })
+    ).toBe(false);
+    expect(
+      shouldIgnoreCasioBlur({
+        hidden: false,
+        activeElement: casioIframe,
+        hasFocus: () => true,
+      })
+    ).toBe(true);
+
+    // UI & bugfix source contracts
+    const runnerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/ExamRunner.tsx"),
+      "utf8"
+    );
+    expect(runnerSrc).toContain('role="progressbar"');
+    expect(runnerSrc).toContain("aria-valuemax={initialData.questions.length}");
+    expect(runnerSrc).toContain("aria-valuenow={answeredCount}");
+    expect(runnerSrc).toContain("bg-emerald-500");
+    expect(runnerSrc).toContain("Câu chưa làm ({incompleteCount})");
+    expect(runnerSrc).toContain("Đã hoàn thành 100%");
+    expect(runnerSrc).toContain("min-h-11");
+    expect(runnerSrc).toContain("submittedRef.current");
+    expect(runnerSrc).toContain('[data-casio-drawer="true"]');
+    expect(runnerSrc).toContain('[data-math-pad="true"]');
+
+    const casioSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/CasioDrawer.tsx"),
+      "utf8"
+    );
+    expect(casioSrc).toContain('data-casio-drawer="true"');
+
+    const highlighterSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/exam/ExamHighlighter.tsx"),
+      "utf8"
+    );
+    expect(highlighterSrc).toContain("border-slate-300 dark:border-slate-600");
+  });
 });

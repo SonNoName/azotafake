@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { use, useCallback, useEffect, useRef, useState } from "react";
+import { QrShareModal } from "@/components/ui/QrShareModal";
 
 type Entry = {
   id: string;
@@ -30,13 +31,20 @@ export default function TeacherClassDetailPage({
 }) {
   const { id } = use(params);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const syncNamesInputRef = useRef<HTMLInputElement | null>(null);
   const [cls, setCls] = useState<Classroom | null>(null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [pwdMode, setPwdMode] = useState<"unbound_only" | "all">("unbound_only");
   const [generatingPwds, setGeneratingPwds] = useState(false);
+  const [syncingNames, setSyncingNames] = useState(false);
   const [quickAddCount, setQuickAddCount] = useState("40");
   const [addingQuickAccounts, setAddingQuickAccounts] = useState(false);
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+  const [editFullName, setEditFullName] = useState("");
+  const [editNote, setEditNote] = useState("");
+  const [savingEntryId, setSavingEntryId] = useState<string | null>(null);
+  const [deletingEntryId, setDeletingEntryId] = useState<string | null>(null);
   const [form, setForm] = useState({
     fullName: "",
     phone: "",
@@ -45,9 +53,13 @@ export default function TeacherClassDetailPage({
   });
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/classes/${id}`, { cache: "no-store" });
-    if (res.ok) setCls((await res.json()).classroom);
-    else setErr((await res.json()).error ?? "Không tải được lớp.");
+    try {
+      const res = await fetch(`/api/classes/${id}`, { cache: "no-store" });
+      if (res.ok) setCls((await res.json()).classroom);
+      else setErr((await res.json().catch(() => ({}))).error ?? "Không tải được lớp.");
+    } catch {
+      setErr("Lỗi kết nối khi tải thông tin lớp.");
+    }
   }, [id]);
 
   useEffect(() => {
@@ -57,9 +69,13 @@ export default function TeacherClassDetailPage({
   async function copyLink() {
     if (!cls) return;
     const link = `${window.location.origin}/student/classes/join?code=${cls.classCode}`;
-    await navigator.clipboard.writeText(link);
-    setErr("");
-    setMsg("Đã sao chép liên kết mời học sinh.");
+    try {
+      await navigator.clipboard?.writeText(link);
+      setErr("");
+      setMsg("Đã sao chép liên kết mời học sinh.");
+    } catch {
+      setErr("Không thể sao chép tự động. Vui lòng dùng nút Mã QR.");
+    }
   }
 
   async function importXlsx(e: React.ChangeEvent<HTMLInputElement>) {
@@ -207,6 +223,125 @@ export default function TeacherClassDetailPage({
     }
   }
 
+  async function syncNamesFromXlsx(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErr("");
+    setMsg("");
+    setSyncingNames(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(`/api/classes/${id}/roster/sync-names`, {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(
+          typeof data.error === "string"
+            ? data.error
+            : `Đồng bộ tên thất bại (HTTP ${res.status}).`
+        );
+        return;
+      }
+      const updatedCount = Number(data.updatedCount ?? 0);
+      const skippedCount = Number(data.skippedCount ?? 0);
+      const unmatched = Array.isArray(data.unmatchedLogins)
+        ? (data.unmatchedLogins as string[])
+        : [];
+      const extraParts: string[] = [];
+      const unchangedOrInvalid = Math.max(0, skippedCount - unmatched.length);
+      if (unchangedOrInvalid > 0) {
+        extraParts.push(`bỏ qua ${unchangedOrInvalid} dòng không đổi`);
+      }
+      if (unmatched.length > 0) {
+        extraParts.push(
+          `không khớp: ${unmatched.slice(0, 5).join(", ")}${unmatched.length > 5 ? "..." : ""}`
+        );
+      }
+      setMsg(
+        `Đã đồng bộ tên cho ${updatedCount} học sinh${extraParts.length ? ` (${extraParts.join("; ")})` : ""}.`
+      );
+      await load();
+    } catch {
+      setErr("Lỗi kết nối máy chủ khi đồng bộ tên từ Excel.");
+    } finally {
+      e.target.value = "";
+      setSyncingNames(false);
+    }
+  }
+
+  function startEditEntry(entry: Entry) {
+    setEditingEntryId(entry.id);
+    setEditFullName(entry.fullName);
+    setEditNote(entry.note ?? "");
+    setErr("");
+  }
+
+  async function saveEditEntry(entryId: string) {
+    const trimmedName = editFullName.trim();
+    if (trimmedName.length < 2 || trimmedName.length > 80) {
+      setErr("Họ và tên phải có từ 2 đến 80 ký tự.");
+      return;
+    }
+    setErr("");
+    setMsg("");
+    setSavingEntryId(entryId);
+    try {
+      const res = await fetch(`/api/classes/${id}/roster/${entryId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: trimmedName,
+          note: editNote.trim() || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(data.error ?? "Không thể cập nhật thông tin học sinh.");
+        return;
+      }
+      setEditingEntryId(null);
+      setMsg(`Đã cập nhật tên học sinh thành "${trimmedName}".`);
+      await load();
+    } catch {
+      setErr("Lỗi kết nối khi cập nhật học sinh.");
+    } finally {
+      setSavingEntryId(null);
+    }
+  }
+
+  async function deleteEntry(entry: Entry) {
+    if (
+      !window.confirm(
+        `Xóa "${entry.fullName}" khỏi danh sách lớp? (Tài khoản vẫn giữ lại trong hệ thống nhưng sẽ bị gỡ khỏi lớp này.)`
+      )
+    ) {
+      return;
+    }
+    setErr("");
+    setMsg("");
+    setDeletingEntryId(entry.id);
+    try {
+      const res = await fetch(`/api/classes/${id}/roster/${entry.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(data.error ?? "Không thể xóa học sinh khỏi lớp.");
+        return;
+      }
+      if (editingEntryId === entry.id) setEditingEntryId(null);
+      setMsg(`Đã xóa "${entry.fullName}" khỏi danh sách lớp.`);
+      await load();
+    } catch {
+      setErr("Lỗi kết nối khi xóa học sinh.");
+    } finally {
+      setDeletingEntryId(null);
+    }
+  }
+
   if (!cls) {
     return (
       <main className="mx-auto max-w-5xl p-6 text-sm text-slate-600">
@@ -219,13 +354,16 @@ export default function TeacherClassDetailPage({
     <main className="mx-auto max-w-5xl space-y-5 p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link href="/teacher/classes" className="text-xs font-medium text-blue-600 hover:underline">
+          <Link
+            href="/teacher/classes"
+            className="text-xs font-medium text-blue-600 hover:underline dark:text-sky-400"
+          >
             &larr; Quay lại Quản lý lớp
           </Link>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">{cls.name}</h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{cls.name}</h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
             Mã lớp:{" "}
-            <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-base font-semibold text-slate-900">
+            <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-base font-semibold text-slate-900 dark:bg-white/10 dark:text-slate-100">
               {cls.classCode}
             </span>
             {cls.grade ? ` · Khối ${cls.grade}` : ""}
@@ -233,7 +371,7 @@ export default function TeacherClassDetailPage({
             <button
               type="button"
               onClick={copyLink}
-              className="ml-3 font-medium text-blue-600 hover:underline"
+              className="ml-3 font-medium text-blue-600 hover:underline dark:text-sky-400"
             >
               Sao chép liên kết mời
             </button>
@@ -248,28 +386,50 @@ export default function TeacherClassDetailPage({
             className="sr-only"
             onChange={importXlsx}
           />
+          <input
+            ref={syncNamesInputRef}
+            type="file"
+            accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+            className="sr-only"
+            onChange={syncNamesFromXlsx}
+          />
+          <QrShareModal
+            url={`/student/classes/join?code=${cls.classCode}`}
+            title={`Tham gia lớp ${cls.name}`}
+            subtitle={`Mã lớp: ${cls.classCode}`}
+            fileName={`qr-lop-${cls.classCode}.png`}
+            triggerLabel="Mã QR"
+          />
           <button
             type="button"
             onClick={() => importInputRef.current?.click()}
-            className="inline-flex min-h-[42px] items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            className="inline-flex min-h-11 items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 dark:bg-sky-600 dark:hover:bg-sky-500"
           >
             Nhập file .xlsx
           </button>
+          <button
+            type="button"
+            disabled={syncingNames}
+            onClick={() => syncNamesInputRef.current?.click()}
+            className="inline-flex min-h-11 items-center rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25"
+          >
+            {syncingNames ? "Đang đồng bộ..." : "Đồng bộ tên từ Excel"}
+          </button>
           <a
-            className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-800"
             href={`/api/classes/${id}/roster/template`}
           >
             Tải khung Excel của lớp
           </a>
           <a
-            className="inline-flex min-h-[42px] items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-100"
+            className="inline-flex min-h-11 items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500/25"
             href={`/api/classes/${id}/roster/template?withStudents=1`}
           >
             Xuất danh sách lớp (.xlsx)
           </a>
           <Link
             href={`/teacher/classes/${id}/exam-report`}
-            className="inline-flex min-h-[42px] items-center rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100"
+            className="inline-flex min-h-11 items-center rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-400/30 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:bg-indigo-500/25"
           >
             In DS HS đã làm đề
           </Link>
@@ -342,53 +502,59 @@ export default function TeacherClassDetailPage({
 
       <form
         onSubmit={addManual}
-        className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-4"
+        className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-4 dark:border-white/12 dark:bg-slate-900/70"
       >
         <input
-          className="flex-1 min-w-44 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+          className="min-h-11 min-w-44 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-white/15 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-400"
           placeholder="Họ và tên (*)"
           value={form.fullName}
           onChange={(e) => setForm({ ...form, fullName: e.target.value })}
           required
         />
         <input
-          className="w-36 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+          className="min-h-11 w-36 rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-white/15 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-400"
           placeholder="Số điện thoại"
           value={form.phone}
           onChange={(e) => setForm({ ...form, phone: e.target.value })}
         />
         <input
-          className="w-32 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+          className="min-h-11 w-32 rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-white/15 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-400"
           placeholder="Ngày sinh"
           value={form.dateOfBirth}
           onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
         />
         <input
-          className="w-40 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+          className="min-h-11 w-40 rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-white/15 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-400"
           placeholder="Ghi chú"
           value={form.note}
           onChange={(e) => setForm({ ...form, note: e.target.value })}
         />
-        <button className="rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100">
+        <button className="min-h-11 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100 dark:border-white/15 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700">
           + Thêm học sinh
         </button>
       </form>
 
       {err && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-950/45 dark:text-red-300"
+        >
           {err}
         </div>
       )}
       {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/45 dark:text-emerald-200"
+        >
           {msg}
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-white/12 dark:bg-slate-900/70">
         <table className="w-full border-collapse text-sm">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+            <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600 dark:border-white/10 dark:bg-slate-950/50 dark:text-slate-300">
               <th className="p-3">#</th>
               <th className="p-3">Họ và tên</th>
               <th className="p-3">Số điện thoại</th>
@@ -399,40 +565,119 @@ export default function TeacherClassDetailPage({
             </tr>
           </thead>
           <tbody>
-            {cls.rosterEntries.map((e, i) => (
-              <tr key={e.id} className="border-b border-slate-100 last:border-none">
-                <td className="p-3 text-slate-500">{i + 1}</td>
-                <td className="p-3 font-medium text-slate-900">{e.fullName}</td>
-                <td className="p-3 font-mono text-xs text-slate-700">{e.phone || "—"}</td>
-                <td className="p-3 text-slate-600">{e.dateOfBirth || "—"}</td>
-                <td className="p-3 text-slate-600">{e.note || "—"}</td>
-                <td className="p-3">
-                  {e.student ? (
-                    <span className="inline-block rounded bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                      {e.student.fullName}
-                      {e.student.email ? ` (${e.student.email})` : ""}
-                    </span>
-                  ) : e.reverifyRequestedAt ? (
-                    <span className="inline-block rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
-                      Chờ xác thực lại
-                    </span>
-                  ) : (
-                    <span className="text-xs text-slate-400">Chưa liên kết</span>
-                  )}
-                </td>
-                <td className="p-3 text-right">
-                  {e.studentId && (
-                    <button
-                      type="button"
-                      onClick={() => unverify(e.id)}
-                      className="text-xs font-medium text-red-600 hover:underline"
-                    >
-                      Yêu cầu xác thực lại
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
+            {cls.rosterEntries.map((e, i) => {
+              const isEditing = editingEntryId === e.id;
+              const isSaving = savingEntryId === e.id;
+              const isDeleting = deletingEntryId === e.id;
+              return (
+                <tr
+                  key={e.id}
+                  className="border-b border-slate-100 last:border-none dark:border-white/8"
+                >
+                  <td className="p-3 text-slate-500 dark:text-slate-400">{i + 1}</td>
+                  <td className="p-3 font-medium text-slate-900 dark:text-slate-100">
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        aria-label="Họ và tên học sinh"
+                        value={editFullName}
+                        onChange={(ev) => setEditFullName(ev.target.value)}
+                        className="min-h-10 w-full min-w-36 rounded-lg border border-blue-400 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none dark:border-sky-400/50 dark:bg-slate-950 dark:text-slate-100"
+                      />
+                    ) : (
+                      e.fullName
+                    )}
+                  </td>
+                  <td className="p-3 font-mono text-xs text-slate-700 dark:text-slate-300">
+                    {e.phone || "—"}
+                  </td>
+                  <td className="p-3 text-slate-600 dark:text-slate-300">
+                    {e.dateOfBirth || "—"}
+                  </td>
+                  <td className="p-3 text-slate-600 dark:text-slate-300">
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        aria-label="Ghi chú học sinh"
+                        value={editNote}
+                        onChange={(ev) => setEditNote(ev.target.value)}
+                        placeholder="Ghi chú..."
+                        className="min-h-10 w-full min-w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none dark:border-white/15 dark:bg-slate-950 dark:text-slate-100"
+                      />
+                    ) : (
+                      e.note || "—"
+                    )}
+                  </td>
+                  <td className="p-3">
+                    {e.student ? (
+                      <span className="inline-block rounded bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                        {e.student.fullName}
+                        {e.student.email ? ` (${e.student.email})` : ""}
+                      </span>
+                    ) : e.reverifyRequestedAt ? (
+                      <span className="inline-block rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                        Chờ xác thực lại
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-400">Chưa liên kết</span>
+                    )}
+                  </td>
+                  <td className="p-3 text-right">
+                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                      {isEditing ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={() => void saveEditEntry(e.id)}
+                            className="inline-flex min-h-11 items-center rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-500"
+                          >
+                            {isSaving ? "Đang lưu..." : "Lưu"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={() => setEditingEntryId(null)}
+                            className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                          >
+                            Hủy
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => startEditEntry(e)}
+                            className="inline-flex min-h-11 items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                          >
+                            Sửa
+                          </button>
+                          {e.studentId && (
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() => unverify(e.id)}
+                              className="inline-flex min-h-11 items-center rounded-lg px-2 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/15"
+                            >
+                              Xác thực lại
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => void deleteEntry(e)}
+                            className="inline-flex min-h-11 items-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-500/15"
+                          >
+                            {isDeleting ? "Đang xóa..." : "Xóa"}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
             {cls.rosterEntries.length === 0 && (
               <tr>
                 <td colSpan={7} className="p-6 text-center text-slate-500">

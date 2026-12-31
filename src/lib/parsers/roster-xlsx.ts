@@ -736,3 +736,124 @@ export async function buildQuickAccountsWorkbook(opts: {
   const out = await wb.xlsx.writeBuffer();
   return Buffer.isBuffer(out) ? out : Buffer.from(out);
 }
+
+export interface QuickAccountNameSyncRow {
+  loginId: string;
+  fullName: string;
+  note: string | null;
+}
+
+const LOGIN_ID_HEADERS = new Set([
+  "tai khoan",
+  "taikhoan",
+  "ten dang nhap",
+  "tendangnhap",
+  "login",
+  "login id",
+  "loginid",
+  "username",
+  "user",
+  "ma dang nhap",
+]);
+
+export function parseQuickAccountNamesWorkbook(buffer: Buffer): QuickAccountNameSyncRow[] {
+  if (!buffer || buffer.byteLength === 0) {
+    throw new Error("File Excel trống hoặc không hợp lệ.");
+  }
+
+  const workbook = XLSX.read(buffer, { type: "buffer" });
+  if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+    throw new Error("Không tìm thấy trang tính nào trong file Excel.");
+  }
+
+  let matchedMatrix: unknown[][] | null = null;
+  let headerRowIdx = -1;
+  let loginCol = -1;
+  let fullNameCol = -1;
+  let noteCol = -1;
+
+  for (const sheetName of workbook.SheetNames) {
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet) continue;
+    const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+      header: 1,
+      defval: "",
+      raw: false,
+    });
+    if (matrix.length === 0) continue;
+
+    const maxHeaderScan = Math.min(matrix.length, 30);
+    for (let r = 0; r < maxHeaderScan; r++) {
+      const row = matrix[r];
+      if (!Array.isArray(row)) continue;
+
+      let candidateLoginCol = -1;
+      let candidateNameCol = -1;
+      let candidateNoteCol = -1;
+
+      for (let c = 0; c < row.length; c++) {
+        const norm = normalizeHeaderKey(row[c]);
+        if (!norm) continue;
+        if (candidateLoginCol === -1 && LOGIN_ID_HEADERS.has(norm)) {
+          candidateLoginCol = c;
+        } else if (candidateNameCol === -1 && FULL_NAME_HEADERS.has(norm)) {
+          candidateNameCol = c;
+        } else if (candidateNoteCol === -1 && NOTE_HEADERS.has(norm)) {
+          candidateNoteCol = c;
+        }
+      }
+
+      if (candidateLoginCol !== -1 && candidateNameCol !== -1) {
+        matchedMatrix = matrix;
+        headerRowIdx = r;
+        loginCol = candidateLoginCol;
+        fullNameCol = candidateNameCol;
+        noteCol = candidateNoteCol;
+        break;
+      }
+    }
+
+    if (matchedMatrix) break;
+  }
+
+  if (!matchedMatrix || headerRowIdx === -1 || loginCol === -1 || fullNameCol === -1) {
+    throw new Error('File Excel thiếu cột bắt buộc "Tài khoản" và "Họ và tên".');
+  }
+
+  const rows: QuickAccountNameSyncRow[] = [];
+  for (let r = headerRowIdx + 1; r < matchedMatrix.length; r++) {
+    const row = matchedMatrix[r];
+    if (!Array.isArray(row)) continue;
+
+    const loginId = String(row[loginCol] ?? "").trim();
+    const fullName = String(row[fullNameCol] ?? "").trim();
+    if (!loginId || !fullName) continue;
+
+    if (/^<.*>$/.test(fullName) || /^[-_.…]+$/.test(fullName)) {
+      continue;
+    }
+
+    const normLogin = normalizeHeaderKey(loginId);
+    const normName = normalizeHeaderKey(fullName);
+    if (!normName || LOGIN_ID_HEADERS.has(normLogin) || FULL_NAME_HEADERS.has(normName)) {
+      continue;
+    }
+    if (
+      normName === "tong" ||
+      SUMMARY_NAME_PREFIXES.some((prefix) => normName === prefix || normName.startsWith(`${prefix} `))
+    ) {
+      continue;
+    }
+
+    const rawNote = noteCol !== -1 ? String(row[noteCol] ?? "").trim() : "";
+    const note = rawNote.length > 0 && !/^<.*>$/.test(rawNote) ? rawNote : null;
+
+    rows.push({
+      loginId,
+      fullName,
+      note,
+    });
+  }
+
+  return rows;
+}

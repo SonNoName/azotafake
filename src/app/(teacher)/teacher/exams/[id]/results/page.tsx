@@ -2,8 +2,13 @@ import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
+import { finalizeExpiredAttempts } from "@/lib/attempt-finalize";
 import { prisma } from "@/lib/db";
-import { computeExamAnalytics, resolveStudentDisplayName } from "@/lib/analytics";
+import {
+  computeExamAnalytics,
+  deduplicateLatestGuestAttempts,
+  resolveStudentDisplayName,
+} from "@/lib/analytics";
 import ExamAnalytics, { type ExamAnalyticsData } from "@/components/exam/ExamAnalytics";
 import type { ExamScoringConfig } from "@/lib/types/exam";
 
@@ -16,6 +21,16 @@ export default async function TeacherExamResultsPage(props: {
   }
 
   const { id } = await props.params;
+  const ownedExam = await prisma.exam.findFirst({
+    where: { id, teacherId: session.userId },
+    select: { id: true },
+  });
+  if (!ownedExam) {
+    notFound();
+  }
+
+  await finalizeExpiredAttempts({ examId: id });
+
   const exam = await prisma.exam.findFirst({
     where: { id, teacherId: session.userId },
     include: {
@@ -33,7 +48,7 @@ export default async function TeacherExamResultsPage(props: {
             },
           },
           answers: true,
-          logs: { orderBy: { createdAt: "desc" } },
+          logs: { orderBy: { createdAt: "desc" }, take: 50 },
         },
       },
     },
@@ -49,7 +64,8 @@ export default async function TeacherExamResultsPage(props: {
       ? scoringConfig.targetScale
       : exam.totalPoints || undefined;
 
-  const analytics = computeExamAnalytics(exam.attempts, exam.questions, { maxScale });
+  const dedupedAttempts = deduplicateLatestGuestAttempts(exam.attempts);
+  const analytics = computeExamAnalytics(dedupedAttempts, exam.questions, { maxScale });
 
   const initialData: ExamAnalyticsData = {
     exam: {
@@ -73,7 +89,7 @@ export default async function TeacherExamResultsPage(props: {
       })),
     },
     analytics,
-    attempts: exam.attempts.map((att) => ({
+    attempts: dedupedAttempts.map((att) => ({
       id: att.id,
       examCode: att.examCode,
       attemptNumber: att.attemptNumber,
@@ -114,7 +130,7 @@ export default async function TeacherExamResultsPage(props: {
       <div className="mb-4">
         <Link
           href="/teacher/exams"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-blue-600"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-blue-600 dark:text-slate-300 dark:hover:text-blue-400"
         >
           <ArrowLeft className="h-4 w-4" />
           Quay lại danh sách đề thi
@@ -160,7 +176,7 @@ export default async function TeacherExamResultsPage(props: {
                       <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
                         {att.className || "—"}
                       </td>
-                      <td className="px-3 py-2 font-mono text-xs">{att.examCode}</td>
+                      <td className="px-3 py-2 font-mono text-xs text-slate-700 dark:text-slate-300">{att.examCode}</td>
                       <td className="px-3 py-2">
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                           {att.violationCount} lần

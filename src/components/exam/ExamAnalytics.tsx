@@ -109,12 +109,306 @@ function isAttemptKicked(att: AnalyticsAttemptRow): boolean {
   );
 }
 
+export interface McqOptionDistribution {
+  key: string;
+  count: number;
+  percent: number;
+  isCorrect: boolean;
+}
+
+export interface TrueFalseStatementStat {
+  key: string;
+  correctCount: number;
+  totalAnswered: number;
+  accuracyRate: number;
+}
+
+export interface QuestionBreakdownItem {
+  questionId: string;
+  questionNumber: number;
+  orderIndex: number;
+  type: string;
+  points: number;
+  promptHtml: string;
+  totalSubmitted: number;
+  correctCount: number;
+  partialCount: number;
+  wrongCount: number;
+  unansweredCount: number;
+  correctRate: number;
+  wrongRate: number;
+  unansweredRate: number;
+  mcqOptions?: McqOptionDistribution[];
+  trueFalseStatements?: TrueFalseStatementStat[];
+}
+
+function extractMcqSelectionKey(raw: unknown): string {
+  if (typeof raw === "string") return raw.trim().toUpperCase();
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const rec = raw as Record<string, unknown>;
+    const candidate = rec.selected ?? rec.key ?? rec.answer ?? "";
+    return typeof candidate === "string" || typeof candidate === "number"
+      ? String(candidate).trim().toUpperCase()
+      : "";
+  }
+  return "";
+}
+
+function extractBooleanMap(raw: unknown): Record<string, boolean> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const obj = raw as Record<string, unknown>;
+  const target =
+    obj.answers && typeof obj.answers === "object" && !Array.isArray(obj.answers)
+      ? (obj.answers as Record<string, unknown>)
+      : obj;
+  const out: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(target)) {
+    if (typeof v === "boolean") out[k.trim().toLowerCase()] = v;
+  }
+  return out;
+}
+
+function isNonEmptyResponse(answerData: unknown): boolean {
+  if (answerData === null || answerData === undefined) return false;
+  if (typeof answerData === "string") return answerData.trim().length > 0;
+  if (typeof answerData === "number" || typeof answerData === "boolean") return true;
+  if (Array.isArray(answerData)) return answerData.length > 0;
+  if (typeof answerData === "object") {
+    const rec = answerData as Record<string, unknown>;
+    if ("text" in rec || "files" in rec) {
+      const hasText = typeof rec.text === "string" && rec.text.trim().length > 0;
+      const hasFiles = Array.isArray(rec.files) && rec.files.length > 0;
+      return hasText || hasFiles;
+    }
+    return Object.keys(rec).length > 0;
+  }
+  return false;
+}
+
+export function computeQuestionBreakdown(
+  questions: AnalyticsQuestionRow[],
+  attempts: AnalyticsAttemptRow[]
+): QuestionBreakdownItem[] {
+  const orderedQuestions = [...questions].sort((a, b) => a.orderIndex - b.orderIndex);
+  const submittedAttempts = attempts.filter((a) => a.status !== "IN_PROGRESS");
+  const totalSubmitted = submittedAttempts.length;
+
+  const answerLookupByAttempt = submittedAttempts.map((att) => {
+    const map = new Map<string, AnalyticsAnswerRow>();
+    for (const a of att.answers) {
+      map.set(a.questionId, a);
+    }
+    return map;
+  });
+
+  return orderedQuestions.map((q, idx) => {
+    let correctCount = 0;
+    let partialCount = 0;
+    let wrongCount = 0;
+    let unansweredCount = 0;
+
+    let mcqKeys: string[] = [];
+    const mcqCounts = new Map<string, number>();
+    let expectedMcqKey = "";
+
+    let tfKeys: string[] = [];
+    const tfExpectedMap = new Map<string, boolean>();
+    const tfCorrectCounts = new Map<string, number>();
+    const tfAnsweredCounts = new Map<string, number>();
+
+    if (q.type === "MCQ") {
+      expectedMcqKey =
+        typeof q.correctAnswer === "string"
+          ? q.correctAnswer.trim().toUpperCase()
+          : "";
+      if (Array.isArray(q.options) && q.options.length > 0) {
+        mcqKeys = q.options
+          .map((o) =>
+            o && typeof o === "object" && typeof (o as { key?: unknown }).key === "string"
+              ? (o as { key: string }).key.trim().toUpperCase()
+              : ""
+          )
+          .filter(Boolean);
+      }
+      if (mcqKeys.length === 0) {
+        mcqKeys = ["A", "B", "C", "D"];
+      }
+      for (const k of mcqKeys) mcqCounts.set(k, 0);
+    } else if (q.type === "TRUE_FALSE") {
+      const expectedFromAnswer = extractBooleanMap(q.correctAnswer);
+      if (Array.isArray(q.options)) {
+        for (const item of q.options) {
+          if (!item || typeof item !== "object") continue;
+          const rec = item as { key?: unknown; isTrue?: unknown };
+          if (typeof rec.key !== "string") continue;
+          const k = rec.key.trim().toLowerCase();
+          if (!k) continue;
+          tfKeys.push(k);
+          if (typeof expectedFromAnswer[k] === "boolean") {
+            tfExpectedMap.set(k, expectedFromAnswer[k]);
+          } else if (typeof rec.isTrue === "boolean") {
+            tfExpectedMap.set(k, rec.isTrue);
+          }
+        }
+      }
+      if (tfKeys.length === 0) {
+        tfKeys = Object.keys(expectedFromAnswer);
+        for (const k of tfKeys) tfExpectedMap.set(k, expectedFromAnswer[k]);
+      }
+      if (tfKeys.length === 0) {
+        tfKeys = ["a", "b", "c", "d"];
+      }
+      for (const k of tfKeys) {
+        tfCorrectCounts.set(k, 0);
+        tfAnsweredCounts.set(k, 0);
+      }
+    }
+
+    for (const ansMap of answerLookupByAttempt) {
+      const ans = ansMap.get(q.id);
+      if (q.type === "MCQ") {
+        const chosen = extractMcqSelectionKey(ans?.answerData);
+        if (!chosen) {
+          unansweredCount++;
+          continue;
+        }
+        mcqCounts.set(chosen, (mcqCounts.get(chosen) ?? 0) + 1);
+        if (!mcqKeys.includes(chosen)) mcqKeys.push(chosen);
+        const isRight =
+          ans?.isCorrect === true ||
+          (ans?.isCorrect == null && Boolean(expectedMcqKey) && chosen === expectedMcqKey);
+        if (isRight) {
+          correctCount++;
+        } else {
+          wrongCount++;
+        }
+      } else if (q.type === "TRUE_FALSE") {
+        const studentMap = extractBooleanMap(ans?.answerData);
+        const answeredAny = tfKeys.some((k) => typeof studentMap[k] === "boolean");
+        if (!answeredAny) {
+          unansweredCount++;
+          continue;
+        }
+
+        let matchedStatements = 0;
+        for (const k of tfKeys) {
+          if (typeof studentMap[k] === "boolean") {
+            tfAnsweredCounts.set(k, (tfAnsweredCounts.get(k) ?? 0) + 1);
+            if (tfExpectedMap.has(k) && studentMap[k] === tfExpectedMap.get(k)) {
+              matchedStatements++;
+              tfCorrectCounts.set(k, (tfCorrectCounts.get(k) ?? 0) + 1);
+            }
+          }
+        }
+
+        if (ans?.isCorrect === true || (tfExpectedMap.size > 0 && matchedStatements === tfKeys.length)) {
+          correctCount++;
+        } else if (
+          (typeof ans?.pointsEarned === "number" && ans.pointsEarned > 0) ||
+          matchedStatements > 0
+        ) {
+          partialCount++;
+        } else {
+          wrongCount++;
+        }
+      } else {
+        if (!isNonEmptyResponse(ans?.answerData)) {
+          unansweredCount++;
+          continue;
+        }
+        if (ans?.isCorrect === true) {
+          correctCount++;
+        } else if (
+          typeof ans?.pointsEarned === "number" &&
+          ans.pointsEarned > 0 &&
+          q.points > 0 &&
+          ans.pointsEarned < q.points - 1e-6
+        ) {
+          partialCount++;
+        } else {
+          wrongCount++;
+        }
+      }
+    }
+
+    const correctRate =
+      totalSubmitted > 0 ? Math.round((correctCount / totalSubmitted) * 100) : 0;
+    const wrongRate =
+      totalSubmitted > 0 ? Math.round((wrongCount / totalSubmitted) * 100) : 0;
+    const unansweredRate =
+      totalSubmitted > 0 ? Math.round((unansweredCount / totalSubmitted) * 100) : 0;
+
+    return {
+      questionId: q.id,
+      questionNumber: idx + 1,
+      orderIndex: q.orderIndex,
+      type: q.type,
+      points: q.points,
+      promptHtml: q.promptHtml,
+      totalSubmitted,
+      correctCount,
+      partialCount,
+      wrongCount,
+      unansweredCount,
+      correctRate,
+      wrongRate,
+      unansweredRate,
+      mcqOptions:
+        q.type === "MCQ"
+          ? mcqKeys.map((key) => {
+              const count = mcqCounts.get(key) ?? 0;
+              return {
+                key,
+                count,
+                percent: totalSubmitted > 0 ? Math.round((count / totalSubmitted) * 100) : 0,
+                isCorrect: Boolean(expectedMcqKey && key === expectedMcqKey),
+              };
+            })
+          : undefined,
+      trueFalseStatements:
+        q.type === "TRUE_FALSE"
+          ? tfKeys.map((key) => {
+              const stmtCorrect = tfCorrectCounts.get(key) ?? 0;
+              const stmtAnswered = tfAnsweredCounts.get(key) ?? 0;
+              return {
+                key,
+                correctCount: stmtCorrect,
+                totalAnswered: stmtAnswered,
+                accuracyRate:
+                  totalSubmitted > 0
+                    ? Math.round((stmtCorrect / totalSubmitted) * 100)
+                    : 0,
+              };
+            })
+          : undefined,
+    };
+  });
+}
+
 export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
   const data = initialData;
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [breakdownSort, setBreakdownSort] = useState<"order" | "most_wrong">("order");
+  const [breakdownOpen, setBreakdownOpen] = useState(true);
   const [selectedAttemptId, setSelectedAttemptId] = useState<string | null>(null);
   const [drawerTab, setDrawerTab] = useState<"details" | "supervision">("details");
+
+  const questionBreakdown = useMemo(
+    () => computeQuestionBreakdown(data.exam.questions, data.attempts),
+    [data.exam.questions, data.attempts]
+  );
+
+  const sortedBreakdown = useMemo(() => {
+    if (breakdownSort === "order") return questionBreakdown;
+    return [...questionBreakdown].sort((a, b) => {
+      if (a.correctRate !== b.correctRate) return a.correctRate - b.correctRate;
+      const aMiss = a.wrongCount + a.unansweredCount;
+      const bMiss = b.wrongCount + b.unansweredCount;
+      if (bMiss !== aMiss) return bMiss - aMiss;
+      return a.questionNumber - b.questionNumber;
+    });
+  }, [questionBreakdown, breakdownSort]);
 
   const selectedAttempt = useMemo(
     () => data.attempts.find((a) => a.id === selectedAttemptId) ?? null,
@@ -349,6 +643,162 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
         </div>
       </section>
 
+      {/* Per-Question Accuracy & Option Distribution */}
+      {questionBreakdown.length > 0 && (
+        <section className="rounded-xl border border-slate-200/80 bg-white/85 p-5 shadow-sm backdrop-blur-md dark:border-white/12 dark:bg-slate-900/75">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setBreakdownOpen((v) => !v)}
+              className="flex min-h-11 items-center gap-2 text-left text-base font-bold text-slate-900 dark:text-slate-100"
+            >
+              <span>Phân tích từng câu hỏi ({questionBreakdown.length} câu)</span>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {breakdownOpen ? "Thu gọn" : "Mở rộng"}
+              </span>
+            </button>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBreakdownSort("order")}
+                className={`min-h-11 rounded-xl border px-4 py-2 text-xs font-semibold transition sm:text-sm ${
+                  breakdownSort === "order"
+                    ? "border-blue-400 bg-blue-500/15 text-blue-700 dark:border-sky-400/50 dark:bg-sky-500/20 dark:text-sky-200"
+                    : "border-slate-200 bg-white/70 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800"
+                }`}
+              >
+                Theo thứ tự câu
+              </button>
+              <button
+                type="button"
+                onClick={() => setBreakdownSort("most_wrong")}
+                className={`min-h-11 rounded-xl border px-4 py-2 text-xs font-semibold transition sm:text-sm ${
+                  breakdownSort === "most_wrong"
+                    ? "border-rose-400 bg-rose-500/15 text-rose-700 dark:border-rose-400/50 dark:bg-rose-500/20 dark:text-rose-200"
+                    : "border-slate-200 bg-white/70 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800"
+                }`}
+              >
+                Sai nhiều nhất
+              </button>
+            </div>
+          </div>
+
+          {breakdownOpen && (
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              {sortedBreakdown.map((item) => {
+                const barColor =
+                  item.correctRate > 75
+                    ? "bg-emerald-500 dark:bg-emerald-400"
+                    : item.correctRate >= 40
+                      ? "bg-amber-500 dark:bg-amber-400"
+                      : "bg-rose-500 dark:bg-rose-400";
+                const rateTextColor =
+                  item.correctRate > 75
+                    ? "text-emerald-700 dark:text-emerald-300"
+                    : item.correctRate >= 40
+                      ? "text-amber-700 dark:text-amber-300"
+                      : "text-rose-700 dark:text-rose-300";
+
+                const maxWrongMcqCount = item.mcqOptions
+                  ? Math.max(
+                      0,
+                      ...item.mcqOptions.filter((o) => !o.isCorrect).map((o) => o.count)
+                    )
+                  : 0;
+
+                return (
+                  <div
+                    key={item.questionId}
+                    className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-4 dark:border-white/10 dark:bg-slate-950/55"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                          Câu {item.questionNumber}
+                        </span>
+                        <span className="rounded bg-slate-200/80 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          {TYPE_LABEL[item.type] ?? item.type}
+                        </span>
+                      </div>
+                      <span className={`text-sm font-bold ${rateTextColor}`}>
+                        Đúng {item.correctRate}% ({item.correctCount}/{item.totalSubmitted})
+                      </span>
+                    </div>
+
+                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                      <div
+                        className={`h-full rounded-full transition-all ${barColor}`}
+                        style={{ width: `${Math.min(100, Math.max(0, item.correctRate))}%` }}
+                      />
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                      <span className="text-rose-700 dark:text-rose-300">
+                        Sai: {item.wrongRate}% ({item.wrongCount})
+                      </span>
+                      {item.partialCount > 0 && (
+                        <span className="text-amber-700 dark:text-amber-300">
+                          Đúng 1 phần: {item.partialCount}
+                        </span>
+                      )}
+                      <span className="text-slate-500 dark:text-slate-400">
+                        Bỏ trống: {item.unansweredRate}% ({item.unansweredCount})
+                      </span>
+                    </div>
+
+                    {item.mcqOptions && item.mcqOptions.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {item.mcqOptions.map((opt) => {
+                          const isTopDistractor =
+                            !opt.isCorrect && maxWrongMcqCount > 0 && opt.count === maxWrongMcqCount;
+                          return (
+                            <span
+                              key={opt.key}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-xs font-semibold ${
+                                opt.isCorrect
+                                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200"
+                                  : isTopDistractor
+                                    ? "border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/60 dark:text-rose-200"
+                                    : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                              }`}
+                            >
+                              <span>{opt.key}:</span>
+                              <span>{opt.percent}%</span>
+                              <span className="text-[11px] opacity-75">({opt.count})</span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {item.trueFalseStatements && item.trueFalseStatements.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {item.trueFalseStatements.map((stmt) => (
+                          <span
+                            key={stmt.key}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-xs font-semibold ${
+                              stmt.accuracyRate > 75
+                                ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200"
+                                : stmt.accuracyRate >= 40
+                                  ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200"
+                                  : "border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/60 dark:text-rose-200"
+                            }`}
+                          >
+                            <span>{stmt.key})</span>
+                            <span>{stmt.accuracyRate}%</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Item Accuracy Table */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
         <h2 className="mb-4 text-base font-bold text-slate-900 dark:text-slate-100">
@@ -574,7 +1024,7 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                                 <div className="mt-0.5 text-slate-600 dark:text-slate-300">{l.details}</div>
                               )}
                             </div>
-                            <span className="shrink-0 text-slate-400">
+                            <span className="shrink-0 text-slate-500 dark:text-slate-400">
                               {new Date(l.createdAt).toLocaleString("vi-VN")}
                             </span>
                           </div>

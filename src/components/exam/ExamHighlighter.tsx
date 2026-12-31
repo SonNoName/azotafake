@@ -726,7 +726,7 @@ export default function ExamHighlighter({
                   className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800/70"
                 >
                   <span
-                    className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-300"
+                    className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-300 dark:border-slate-600"
                     style={{ backgroundColor: item.hex }}
                   />
                   <button

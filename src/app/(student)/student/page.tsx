@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { AccountSettingsModal } from "@/components/ui/AccountSettingsModal";
 
 interface JoinedClass {
   id: string;
@@ -57,56 +58,97 @@ export default function StudentDashboardPage() {
   const [classes, setClasses] = useState<JoinedClass[]>([]);
   const [homeworks, setHomeworks] = useState<StudentHomework[]>([]);
   const [exams, setExams] = useState<StudentExam[]>([]);
+  const [accountFullName, setAccountFullName] = useState<string | null>(null);
+  const [dismissNamePrompt, setDismissNamePrompt] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      setLoading(true);
-      setError("");
-      try {
-        const res = await fetch("/api/student/dashboard", { cache: "no-store" });
-        const data = await res.json();
-        if (!active) return;
-        if (!res.ok) {
-          setError(data.error ?? "Không tải được bảng điều khiển.");
-          return;
-        }
-        setClasses(data.classes ?? []);
-        setHomeworks(data.homeworks ?? []);
-        setExams(data.exams ?? []);
-      } catch {
-        if (active) setError("Lỗi kết nối máy chủ.");
-      } finally {
-        if (active) setLoading(false);
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [dashRes, meRes] = await Promise.all([
+        fetch("/api/student/dashboard", { cache: "no-store" }),
+        fetch("/api/auth/me", { cache: "no-store" }),
+      ]);
+      const data = await dashRes.json().catch(() => ({}));
+      const meData = await meRes.json().catch(() => ({}));
+      if (meRes.ok && meData?.user?.fullName) {
+        setAccountFullName(String(meData.user.fullName));
       }
+      if (!dashRes.ok) {
+        setError(data.error ?? "Không tải được bảng điều khiển.");
+        return;
+      }
+      setClasses(data.classes ?? []);
+      setHomeworks(data.homeworks ?? []);
+      setExams(data.exams ?? []);
+    } catch {
+      setError("Lỗi kết nối máy chủ.");
+    } finally {
+      setLoading(false);
     }
-    load();
-    return () => {
-      active = false;
-    };
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const hasPlaceholderName = Boolean(
+    accountFullName && /^Học sinh\s+\d+/i.test(accountFullName.trim())
+  );
 
   return (
     <main className="mx-auto max-w-6xl space-y-8 px-4 py-6">
+      {hasPlaceholderName && !dismissNamePrompt && accountFullName && (
+        <div className="glass-card flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-300/80 bg-amber-50/75 p-4 dark:border-amber-400/30 dark:bg-amber-950/40">
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-sm font-bold text-amber-950 dark:text-amber-100">
+              Hãy cập nhật Họ và tên thật của bạn
+            </p>
+            <p className="text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+              Tài khoản của bạn đang dùng tên mặc định (<strong>{accountFullName}</strong>). Vui lòng đổi sang{" "}
+              <strong>Họ và tên</strong> thật trước khi làm bài thi để giáo viên chấm điểm chính xác.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <AccountSettingsModal
+              initialFullName={accountFullName}
+              triggerLabel="Cập nhật Họ và tên"
+              triggerClassName="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 dark:bg-sky-600 dark:hover:bg-sky-500"
+              onUpdated={(updated) => {
+                setAccountFullName(updated.fullName);
+                void load();
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => setDismissNamePrompt(true)}
+              className="inline-flex min-h-11 items-center rounded-xl border border-amber-300 bg-white/80 px-3.5 py-2 text-sm font-medium text-amber-900 hover:bg-white dark:border-amber-400/30 dark:bg-slate-900/60 dark:text-amber-200 dark:hover:bg-slate-800"
+            >
+              Để sau
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Tổng quan Học sinh</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Tổng quan Học sinh</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-300">
             Theo dõi lớp học, bài tập về nhà và các kỳ thi trực tuyến của bạn.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/student/history"
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-800"
           >
             Lịch sử làm bài
           </Link>
           <Link
             href="/student/classes/join"
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 dark:bg-sky-600 dark:hover:bg-sky-500"
           >
             + Tham gia lớp mới
           </Link>
