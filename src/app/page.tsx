@@ -1,14 +1,24 @@
 import Link from "next/link";
 import { ArrowRight, GraduationCap } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
+import { getStudentStreak, type StreakSummary } from "@/lib/streak";
 import { QuickAccessBox } from "@/components/ui/QuickAccessBox";
 import { GreetingBanner } from "@/components/ui/GreetingBanner";
+import { StreakCard } from "@/components/ui/StreakCard";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const user = await getSessionUser();
+  let streak: StreakSummary | null = null;
+  if (user?.role === "STUDENT") {
+    try {
+      streak = await getStudentStreak(user.userId);
+    } catch {
+      streak = null;
+    }
+  }
   const dashboardHref = user?.role === "TEACHER" ? "/teacher" : "/student";
   const dashboardLabel =
     user?.role === "TEACHER" ? "Vào trang Giáo viên" : "Vào trang Học sinh";
@@ -107,6 +117,8 @@ export default async function HomePage() {
                 </Link>
               </div>
             )}
+
+            {streak ? <StreakCard streak={streak} /> : null}
           </div>
 
           <div className="lg:col-span-6">
