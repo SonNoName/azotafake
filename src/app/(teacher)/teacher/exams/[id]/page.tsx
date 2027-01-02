@@ -50,6 +50,7 @@ export default function TeacherExamDetailPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
+  const [regrading, setRegrading] = useState(false);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -298,6 +299,41 @@ export default function TeacherExamDetailPage() {
     }
   }
 
+  async function handleRegradeExam() {
+    const confirmMsg = questionsDirty
+      ? "Bạn có thay đổi đáp án/câu hỏi chưa lưu. Hệ thống chỉ chấm lại theo đáp án đã lưu hiện tại. Tiếp tục?"
+      : "Hệ thống sẽ chấm lại toàn bộ bài đã nộp theo đáp án đã lưu hiện tại. Tiếp tục?";
+    if (!window.confirm(confirmMsg)) {
+      return;
+    }
+
+    setError("");
+    setNotice("");
+    setRegrading(true);
+    try {
+      const res = await fetch(`/api/exams/${id}/regrade`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as {
+        regradedCount?: number;
+        changedScoreCount?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setError(data.error ?? "Không thể chấm lại bài đã nộp.");
+        return;
+      }
+      const reminder = questionsDirty
+        ? " (Lưu ý: các chỉnh sửa mới chưa được lưu chưa áp dụng cho lần chấm lại này.)"
+        : "";
+      setNotice(
+        `Đã chấm lại ${data.regradedCount ?? 0} bài nộp (${data.changedScoreCount ?? 0} bài thay đổi điểm).${reminder}`
+      );
+    } catch {
+      setError("Lỗi kết nối khi chấm lại bài đã nộp.");
+    } finally {
+      setRegrading(false);
+    }
+  }
+
   async function handleSave(overridePublish?: boolean) {
     if (uploadingPdf) {
       setError("Tệp PDF đang tải lên, vui lòng đợi hoàn tất.");
@@ -458,7 +494,15 @@ export default function TeacherExamDetailPage() {
             </Link>
             <button
               type="button"
-              disabled={saving || uploadingPdf}
+              disabled={saving || uploadingPdf || regrading}
+              onClick={handleRegradeExam}
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-900/50"
+            >
+              {regrading ? "Đang chấm lại..." : "Chấm lại bài đã nộp"}
+            </button>
+            <button
+              type="button"
+              disabled={saving || uploadingPdf || regrading}
               onClick={() => handleSave(!isPublished)}
               className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
             >

@@ -4,6 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 
 (globalThis as unknown as { React: typeof React }).React = React;
 vi.mock("katex/dist/katex.min.css", () => ({}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    refresh: vi.fn(),
+    push: vi.fn(),
+    replace: vi.fn(),
+    back: vi.fn(),
+  }),
+}));
 
 import {
   formatShortAnswerToLatex,
@@ -729,5 +737,111 @@ describe("ExamAnalytics per-question breakdown (#339)", () => {
     expect(html).toContain("50%");
     expect(html).toContain("a)");
     expect(html).toContain("100%");
+    expect(html).toContain("Chấm lại đề");
+    expect(html).toContain("Mở lại +15p");
+    expect(html).toContain("Xóa lượt");
+  });
+
+  it("renders regrade button and per-attempt rescue controls (+15 phút, Mở lại +15p, Xóa lượt)", () => {
+    const initialData: ExamAnalyticsData = {
+      exam: {
+        id: "exam-rescue",
+        slug: "exam-rescue",
+        title: "Đề kiểm tra cứu trợ",
+        mode: "EXAM",
+        totalPoints: 10,
+        targetScale: 10,
+        enableSupervision: true,
+        requireWebcam: false,
+        questions: [
+          {
+            id: "q1",
+            orderIndex: 0,
+            type: "MULTIPLE_CHOICE",
+            promptHtml: "<p>Câu 1</p>",
+            points: 10,
+            options: [
+              { id: "a", text: "1" },
+              { id: "b", text: "2" },
+            ],
+            correctAnswer: "a",
+          },
+        ],
+      },
+      analytics: {
+        totalAttempts: 2,
+        completedAttempts: 1,
+        inProgressAttempts: 1,
+        scaleMax: 10,
+        minScore: 10,
+        maxScore: 10,
+        avgScore: 10,
+        medianScore: 10,
+        histogram: [
+          {
+            index: 0,
+            label: "8-10",
+            min: 8,
+            max: 10,
+            count: 1,
+            percentage: 100,
+          },
+        ],
+        questionStats: [],
+      },
+      attempts: [
+        {
+          id: "att-live",
+          examCode: "001",
+          attemptNumber: 1,
+          status: "IN_PROGRESS",
+          startedAt: "2026-01-01T08:00:00.000Z",
+          submittedAt: null,
+          autoScore: null,
+          manualScore: null,
+          totalScore: null,
+          violationCount: 0,
+          studentName: "Nguyễn Văn A",
+          studentEmail: null,
+          className: "12A1",
+          answers: [],
+          logs: [],
+        },
+        {
+          id: "att-done",
+          examCode: "002",
+          attemptNumber: 1,
+          status: "GRADED",
+          startedAt: "2026-01-01T08:00:00.000Z",
+          submittedAt: "2026-01-01T08:30:00.000Z",
+          autoScore: 10,
+          manualScore: null,
+          totalScore: 10,
+          violationCount: 0,
+          studentName: "Trần Thị B",
+          studentEmail: null,
+          className: "12A1",
+          answers: [
+            {
+              id: "ans-1",
+              questionId: "q1",
+              answerData: "a",
+              isCorrect: true,
+              pointsEarned: 10,
+              teacherFeedback: null,
+            },
+          ],
+          logs: [],
+        },
+      ],
+    };
+
+    const html = renderToStaticMarkup(
+      React.createElement(ExamAnalytics, { initialData })
+    );
+    expect(html).toContain("Chấm lại đề");
+    expect(html).toContain("+15 phút");
+    expect(html).toContain("Mở lại +15p");
+    expect(html).toContain("Xóa lượt");
   });
 });

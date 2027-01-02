@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExamEditor } from "@/components/exam/ExamEditor";
 import { PdfSheetEditor } from "@/components/exam/PdfSheetEditor";
+import { QuestionBankPicker } from "@/components/exam/QuestionBankPicker";
 import {
   generateBulkQuestions,
   normalizeQuestionsShortAnswers,
@@ -16,7 +17,7 @@ import type {
   ParsedSection,
 } from "@/lib/types/exam";
 
-type CreationFlow = "WORD_PDF_PARSE" | "PDF_SHEET" | "MANUAL";
+type CreationFlow = "WORD_PDF_PARSE" | "PDF_SHEET" | "MANUAL" | "QUESTION_BANK";
 
 interface FlowDraftState {
   sourceFileKey: string | null;
@@ -51,11 +52,12 @@ export default function NewExamPage() {
   const router = useRouter();
   const [flow, setFlow] = useState<CreationFlow>("WORD_PDF_PARSE");
 
-  // Isolated per-flow source & parsed content so switching Word/PDF/Manual never leaks state
+  // Isolated per-flow source & parsed content so switching Word/PDF/Manual/Bank never leaks state
   const [flowStates, setFlowStates] = useState<Record<CreationFlow, FlowDraftState>>({
     WORD_PDF_PARSE: { ...EMPTY_FLOW_STATE },
     PDF_SHEET: { ...EMPTY_FLOW_STATE },
     MANUAL: { ...EMPTY_FLOW_STATE },
+    QUESTION_BANK: { ...EMPTY_FLOW_STATE },
   });
   const [showFormatGuide, setShowFormatGuide] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -144,6 +146,13 @@ export default function NewExamPage() {
   }, []);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("flow") === "bank") {
+        activeFlowRef.current = "QUESTION_BANK";
+        setFlow("QUESTION_BANK");
+      }
+    }
     loadClasses();
     fetch("/api/folders?type=EXAM")
       .then((r) => (r.ok ? r.json() : { folders: [] }))
@@ -466,7 +475,7 @@ export default function NewExamPage() {
         )}
 
         {/* Mode selector */}
-        <section className="grid gap-3 md:grid-cols-3">
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <button
             type="button"
             onClick={() => switchFlow("WORD_PDF_PARSE")}
@@ -511,6 +520,21 @@ export default function NewExamPage() {
             <div className="font-semibold text-slate-900 dark:text-white">Tạo đề thủ công (Tùy chọn số câu)</div>
             <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
               Tự do tạo số lượng câu bất kỳ và soạn thảo trực tiếp với công thức Toán/Lý/Hóa.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => switchFlow("QUESTION_BANK")}
+            className={`min-h-11 rounded-xl border p-4 text-left transition ${
+              flow === "QUESTION_BANK"
+                ? "border-blue-600 bg-blue-50/70 ring-1 ring-blue-600 dark:border-blue-400 dark:bg-blue-500/15 dark:ring-blue-400"
+                : "border-slate-200 bg-white hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:hover:border-white/20"
+            }`}
+          >
+            <div className="font-semibold text-slate-900 dark:text-white">Ghép từ đề cũ</div>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+              Bốc ngẫu nhiên hoặc chọn câu từ ngân hàng đề đã tạo.
             </p>
           </button>
         </section>
@@ -634,6 +658,24 @@ export default function NewExamPage() {
               </p>
             )}
           </section>
+        )}
+
+        {flow === "QUESTION_BANK" && (
+          <QuestionBankPicker
+            currentQuestionCount={questions.length}
+            onApply={({ sections: nextSections, questions: nextQuestions }) => {
+              setFlowStates((prev) => ({
+                ...prev,
+                QUESTION_BANK: {
+                  ...prev.QUESTION_BANK,
+                  sections: nextSections,
+                  questions: nextQuestions,
+                  touched: true,
+                },
+              }));
+              setError("");
+            }}
+          />
         )}
 
         {/* Basic Info & Settings */}

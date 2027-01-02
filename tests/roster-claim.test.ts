@@ -34,6 +34,26 @@ type UserRecord = {
   role: "TEACHER" | "STUDENT";
 };
 
+type ExamQuestionRecord = {
+  id: string;
+  examId: string;
+  orderIndex: number;
+  type: "MCQ" | "TRUE_FALSE" | "SHORT_ANSWER";
+  promptHtml: string;
+  points: number;
+  options: unknown;
+  correctAnswer: unknown;
+};
+
+type ExamAnswerRecord = {
+  id: string;
+  attemptId: string;
+  questionId: string;
+  answerData: unknown;
+  isCorrect: boolean | null;
+  pointsEarned: number | null;
+};
+
 type ExamRecord = {
   id: string;
   slug: string;
@@ -45,6 +65,8 @@ type ExamRecord = {
   openAt: Date | null;
   closeAt: Date | null;
   classIds: string[];
+  trueFalseScoringMode?: string;
+  scoringConfig?: unknown;
 };
 
 type ExamAttemptRecord = {
@@ -54,7 +76,10 @@ type ExamAttemptRecord = {
   studentId: string | null;
   status: "IN_PROGRESS" | "SUBMITTED" | "GRADED";
   attemptNumber: number;
+  autoScore?: number | null;
+  manualScore?: number | null;
   totalScore: number | null;
+  expiresAt?: Date;
   submittedAt: Date | null;
   violationCount: number;
   logs: Array<{ details: string | null }>;
@@ -66,7 +91,9 @@ const mockState = {
   rosterEntries: new Map<string, RosterRecord>(),
   users: new Map<string, UserRecord>(),
   exams: new Map<string, ExamRecord>(),
+  examQuestions: new Map<string, ExamQuestionRecord>(),
   examAttempts: new Map<string, ExamAttemptRecord>(),
+  examAnswers: new Map<string, ExamAnswerRecord>(),
 };
 
 vi.mock("@/lib/auth", async () => {
@@ -305,31 +332,86 @@ vi.mock("@/lib/db", () => {
       findMany: vi.fn(async ({ where }: { where: { teacherId: string } }) => {
         return [...mockState.exams.values()].filter((ex) => ex.teacherId === where.teacherId);
       }),
+      findUnique: vi.fn(async ({ where, select, include }: { where: { id: string }; select?: Record<string, unknown>; include?: Record<string, unknown> }) => {
+        const found = mockState.exams.get(where.id);
+        if (!found) return null;
+        const needQuestions = Boolean(select?.questions || include?.questions);
+        if (needQuestions) {
+          const questions = [...mockState.examQuestions.values()]
+            .filter((q) => q.examId === found.id)
+            .sort((a, b) => a.orderIndex - b.orderIndex);
+          return { ...found, questions };
+        }
+        return { ...found };
+      }),
     },
     examAttempt: {
       findMany: vi.fn(
         async ({
           where,
+          include,
         }: {
           where?: {
-            examId?: { in?: string[] };
+            examId?: string | { in?: string[] };
             status?: string | { in?: string[] };
+            expiresAt?: { lte?: Date };
           };
+          include?: { answers?: boolean };
         }) => {
-          return [...mockState.examAttempts.values()].filter((a) => {
-            if (where?.examId?.in && !where.examId.in.includes(a.examId)) {
-              return false;
-            }
-            if (typeof where?.status === "string") {
-              return a.status === where.status;
-            }
-            if (where?.status && typeof where.status === "object" && where.status.in) {
-              return where.status.in.includes(a.status);
-            }
-            return a.status === "SUBMITTED" || a.status === "GRADED";
-          });
+          return [...mockState.examAttempts.values()]
+            .filter((a) => {
+              if (typeof where?.examId === "string" && a.examId !== where.examId) {
+                return false;
+              }
+              if (
+                where?.examId &&
+                typeof where.examId === "object" &&
+                where.examId.in &&
+                !where.examId.in.includes(a.examId)
+              ) {
+                return false;
+              }
+              if (where?.expiresAt?.lte) {
+                const expMs = a.expiresAt?.getTime() ?? Number.POSITIVE_INFINITY;
+                if (expMs > where.expiresAt.lte.getTime()) return false;
+              }
+              if (typeof where?.status === "string") {
+                return a.status === where.status;
+              }
+              if (where?.status && typeof where.status === "object" && where.status.in) {
+                return where.status.in.includes(a.status);
+              }
+              return a.status === "SUBMITTED" || a.status === "GRADED";
+            })
+            .map((a) =>
+              include?.answers
+                ? {
+                    ...a,
+                    answers: [...mockState.examAnswers.values()].filter(
+                      (ans) => ans.attemptId === a.id
+                    ),
+                  }
+                : { ...a }
+            );
         }
       ),
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const found = mockState.examAttempts.get(where.id);
+        return found ? { ...found } : null;
+      }),
+      update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<ExamAttemptRecord> }) => {
+        const existing = mockState.examAttempts.get(where.id);
+        if (!existing) throw new Error("Attempt not found");
+        const updated = { ...existing, ...data };
+        mockState.examAttempts.set(where.id, updated);
+        return { ...updated };
+      }),
+      delete: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const existing = mockState.examAttempts.get(where.id);
+        if (!existing) throw new Error("Attempt not found");
+        mockState.examAttempts.delete(where.id);
+        return existing;
+      }),
       updateMany: vi.fn(
         async ({
           where,
@@ -350,6 +432,33 @@ vi.mock("@/lib/db", () => {
             count += 1;
           }
           return { count };
+        }
+      ),
+    },
+    examAnswer: {
+      upsert: vi.fn(
+        async ({
+          where,
+          create,
+          update,
+        }: {
+          where: { attemptId_questionId: { attemptId: string; questionId: string } };
+          create: Omit<ExamAnswerRecord, "id">;
+          update: Partial<ExamAnswerRecord>;
+        }) => {
+          const key = `${where.attemptId_questionId.attemptId}:${where.attemptId_questionId.questionId}`;
+          const existing = mockState.examAnswers.get(key);
+          if (existing) {
+            const next = { ...existing, ...update };
+            mockState.examAnswers.set(key, next);
+            return next;
+          }
+          const created: ExamAnswerRecord = {
+            id: `ans_${mockState.examAnswers.size + 1}`,
+            ...create,
+          };
+          mockState.examAnswers.set(key, created);
+          return created;
         }
       ),
     },
@@ -383,6 +492,12 @@ import { POST as unverifyPost } from "@/app/api/classes/[id]/roster/[entryId]/un
 import { POST as importRosterPost } from "@/app/api/classes/[id]/roster/import/route";
 import { POST as syncNamesPost } from "@/app/api/classes/[id]/roster/sync-names/route";
 import { POST as generatePasswordsPost } from "@/app/api/classes/[id]/roster/generate-passwords/route";
+import { POST as resetPasswordPost } from "@/app/api/classes/[id]/roster/[entryId]/reset-password/route";
+import { POST as regradePost } from "@/app/api/exams/[id]/regrade/route";
+import {
+  DELETE as examAttemptDelete,
+  PATCH as examAttemptPatch,
+} from "@/app/api/exams/[id]/attempts/[attemptId]/route";
 import { GET as examReportGet } from "@/app/api/classes/[id]/exam-report/route";
 import { GET as templateGet } from "@/app/api/classes/[id]/roster/template/route";
 import { GET as globalTemplateGet } from "@/app/api/classes/roster-template/route";
@@ -491,7 +606,9 @@ describe("Class creation, .xlsx import, atomic 'Đây là tôi' claim, and teach
     mockState.rosterEntries.clear();
     mockState.users.clear();
     mockState.exams.clear();
+    mockState.examQuestions.clear();
     mockState.examAttempts.clear();
+    mockState.examAnswers.clear();
     mockState.currentUser = {
       userId: "teacher_1",
       role: "TEACHER",
@@ -1398,5 +1515,373 @@ describe("Class creation, .xlsx import, atomic 'Đây là tôi' claim, and teach
     expect(mockState.rosterEntries.get("entry_1")?.fullName).toBe("Nguyễn Văn An");
     expect(mockState.rosterEntries.get("entry_1")?.note).toBe("Bí thư");
     expect(mockState.users.get("stu_1")?.fullName).toBe("Nguyễn Văn An");
+  });
+
+  it("resets or issues 1-click 5-char student password via POST /api/classes/[id]/roster/[entryId]/reset-password", async () => {
+    mockState.currentUser = null;
+    const unauth = await resetPasswordPost(
+      new Request("http://localhost/api/classes/cls_1/roster/entry_1/reset-password", {
+        method: "POST",
+      }),
+      { params: Promise.resolve({ id: "cls_1", entryId: "entry_1" }) }
+    );
+    expect(unauth.status).toBe(401);
+
+    mockState.currentUser = { userId: "teacher_other", role: "TEACHER", fullName: "GV khác" };
+    const forbidden = await resetPasswordPost(
+      new Request("http://localhost/api/classes/cls_1/roster/entry_1/reset-password", {
+        method: "POST",
+      }),
+      { params: Promise.resolve({ id: "cls_1", entryId: "entry_1" }) }
+    );
+    expect(forbidden.status).toBe(403);
+
+    // Bound teacher guard -> 400
+    mockState.currentUser = { userId: "teacher_1", role: "TEACHER", fullName: "Cô Lan" };
+    mockState.users.set("teacher_bound", {
+      id: "teacher_bound",
+      fullName: "Thầy B",
+      email: "gv@example.com",
+      phone: null,
+      passwordHash: "hashed:secret",
+      role: "TEACHER",
+    });
+    mockState.rosterEntries.set("entry_teacher", {
+      id: "entry_teacher",
+      classId: "cls_1",
+      orderIndex: 3,
+      fullName: "Thầy B",
+      phone: null,
+      dateOfBirth: null,
+      note: null,
+      studentId: "teacher_bound",
+      boundAt: new Date(),
+      reverifyRequestedAt: null,
+    });
+    const teacherGuard = await resetPasswordPost(
+      new Request("http://localhost/api/classes/cls_1/roster/entry_teacher/reset-password", {
+        method: "POST",
+      }),
+      { params: Promise.resolve({ id: "cls_1", entryId: "entry_teacher" }) }
+    );
+    expect(teacherGuard.status).toBe(400);
+
+    // Unbound entry -> creates STUDENT user, assigns az8k2p-01 + 5-char password, binds entry
+    const createRes = await resetPasswordPost(
+      new Request("http://localhost/api/classes/cls_1/roster/entry_1/reset-password", {
+        method: "POST",
+      }),
+      { params: Promise.resolve({ id: "cls_1", entryId: "entry_1" }) }
+    );
+    expect(createRes.status).toBe(200);
+    const createBody = await createRes.json();
+    expect(createBody.entryId).toBe("entry_1");
+    expect(createBody.loginId).toBe("az8k2p-01");
+    expect(createBody.password).toMatch(/^[A-HJ-NP-Z2-9]{5}$/);
+    expect(mockState.rosterEntries.get("entry_1")?.studentId).toBe(createBody.studentId);
+    expect(mockState.users.get(createBody.studentId)?.passwordHash).toBe(
+      `hashed:${createBody.password}`
+    );
+
+    // Reset again on bound student -> reuses loginId and rotates passwordHash
+    const resetAgainRes = await resetPasswordPost(
+      new Request("http://localhost/api/classes/cls_1/roster/entry_1/reset-password", {
+        method: "POST",
+      }),
+      { params: Promise.resolve({ id: "cls_1", entryId: "entry_1" }) }
+    );
+    expect(resetAgainRes.status).toBe(200);
+    const resetAgainBody = await resetAgainRes.json();
+    expect(resetAgainBody.studentId).toBe(createBody.studentId);
+    expect(resetAgainBody.loginId).toBe("az8k2p-01");
+    expect(resetAgainBody.password).toMatch(/^[A-HJ-NP-Z2-9]{5}$/);
+    expect(mockState.users.get(createBody.studentId)?.passwordHash).toBe(
+      `hashed:${resetAgainBody.password}`
+    );
+  });
+
+  it("regrades all completed exam attempts with targetScale scaling via POST /api/exams/[id]/regrade", async () => {
+    mockState.exams.set("ex_regrade", {
+      id: "ex_regrade",
+      slug: "de-regrade",
+      title: "Đề Toán",
+      teacherId: "teacher_1",
+      totalPoints: 4,
+      isPublished: true,
+      durationMinutes: 45,
+      openAt: null,
+      closeAt: null,
+      classIds: ["cls_1"],
+      trueFalseScoringMode: "GRADUATED",
+      scoringConfig: { targetScale: 10 },
+    });
+    mockState.examQuestions.set("q1", {
+      id: "q1",
+      examId: "ex_regrade",
+      orderIndex: 1,
+      type: "MCQ",
+      promptHtml: "Câu 1",
+      points: 2,
+      options: [{ key: "A" }, { key: "B" }],
+      correctAnswer: "B", // Answer key updated from A to B
+    });
+    mockState.examQuestions.set("q2", {
+      id: "q2",
+      examId: "ex_regrade",
+      orderIndex: 2,
+      type: "MCQ",
+      promptHtml: "Câu 2",
+      points: 2,
+      options: [{ key: "C" }, { key: "D" }],
+      correctAnswer: "C",
+    });
+
+    const future = new Date(Date.now() + 30 * 60_000);
+    mockState.examAttempts.set("att_1", {
+      id: "att_1",
+      examId: "ex_regrade",
+      rosterEntryId: "entry_1",
+      studentId: "stu_1",
+      status: "GRADED",
+      attemptNumber: 1,
+      autoScore: 5,
+      manualScore: 0,
+      totalScore: 5,
+      submittedAt: new Date(),
+      violationCount: 0,
+      logs: [],
+    });
+    mockState.examAnswers.set("att_1:q1", {
+      id: "ans_1",
+      attemptId: "att_1",
+      questionId: "q1",
+      answerData: "B",
+      isCorrect: false,
+      pointsEarned: 0,
+    });
+    mockState.examAnswers.set("att_1:q2", {
+      id: "ans_2",
+      attemptId: "att_1",
+      questionId: "q2",
+      answerData: "C",
+      isCorrect: true,
+      pointsEarned: 2,
+    });
+
+    mockState.examAttempts.set("att_2", {
+      id: "att_2",
+      examId: "ex_regrade",
+      rosterEntryId: "entry_2",
+      studentId: "stu_2",
+      status: "SUBMITTED",
+      attemptNumber: 1,
+      autoScore: 10,
+      manualScore: 0,
+      totalScore: 10,
+      submittedAt: new Date(),
+      violationCount: 0,
+      logs: [],
+    });
+    mockState.examAnswers.set("att_2:q1", {
+      id: "ans_3",
+      attemptId: "att_2",
+      questionId: "q1",
+      answerData: "A",
+      isCorrect: true,
+      pointsEarned: 2,
+    });
+    mockState.examAnswers.set("att_2:q2", {
+      id: "ans_4",
+      attemptId: "att_2",
+      questionId: "q2",
+      answerData: "C",
+      isCorrect: true,
+      pointsEarned: 2,
+    });
+
+    mockState.examAttempts.set("att_3", {
+      id: "att_3",
+      examId: "ex_regrade",
+      rosterEntryId: null,
+      studentId: "stu_3",
+      status: "GRADED",
+      attemptNumber: 1,
+      autoScore: 0,
+      manualScore: 0,
+      totalScore: 0,
+      submittedAt: new Date(),
+      violationCount: 0,
+      logs: [],
+    });
+    mockState.examAnswers.set("att_3:q1", {
+      id: "ans_5",
+      attemptId: "att_3",
+      questionId: "q1",
+      answerData: "A",
+      isCorrect: false,
+      pointsEarned: 0,
+    });
+    mockState.examAnswers.set("att_3:q2", {
+      id: "ans_6",
+      attemptId: "att_3",
+      questionId: "q2",
+      answerData: "D",
+      isCorrect: false,
+      pointsEarned: 0,
+    });
+
+    // Active IN_PROGRESS attempt must not be touched by regrade
+    mockState.examAttempts.set("att_live", {
+      id: "att_live",
+      examId: "ex_regrade",
+      rosterEntryId: null,
+      studentId: "stu_4",
+      status: "IN_PROGRESS",
+      attemptNumber: 1,
+      autoScore: null,
+      manualScore: null,
+      totalScore: null,
+      expiresAt: future,
+      submittedAt: null,
+      violationCount: 0,
+      logs: [],
+    });
+
+    mockState.currentUser = { userId: "teacher_other", role: "TEACHER", fullName: "GV khác" };
+    const forbidden = await regradePost(
+      new Request("http://localhost/api/exams/ex_regrade/regrade", { method: "POST" }),
+      { params: Promise.resolve({ id: "ex_regrade" }) }
+    );
+    expect(forbidden.status).toBe(403);
+
+    mockState.currentUser = { userId: "teacher_1", role: "TEACHER", fullName: "Cô Lan" };
+    const res = await regradePost(
+      new Request("http://localhost/api/exams/ex_regrade/regrade", { method: "POST" }),
+      { params: Promise.resolve({ id: "ex_regrade" }) }
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ regradedCount: 3, changedScoreCount: 2 });
+    expect(mockState.examAttempts.get("att_1")?.totalScore).toBe(10);
+    expect(mockState.examAttempts.get("att_2")?.totalScore).toBe(5);
+    expect(mockState.examAttempts.get("att_2")?.status).toBe("GRADED");
+    expect(mockState.examAttempts.get("att_3")?.totalScore).toBe(0);
+    expect(mockState.examAttempts.get("att_live")?.status).toBe("IN_PROGRESS");
+    expect(mockState.examAnswers.get("att_1:q1")?.isCorrect).toBe(true);
+    expect(mockState.examAnswers.get("att_2:q1")?.isCorrect).toBe(false);
+  });
+
+  it("extends, reopens, and deletes an exam attempt via PATCH/DELETE /api/exams/[id]/attempts/[attemptId]", async () => {
+    mockState.exams.set("ex_1", {
+      id: "ex_1",
+      slug: "de-1",
+      title: "Đề 1",
+      teacherId: "teacher_1",
+      totalPoints: 10,
+      isPublished: true,
+      durationMinutes: 45,
+      openAt: null,
+      closeAt: null,
+      classIds: ["cls_1"],
+    });
+
+    const initialExpires = new Date(Date.now() + 10 * 60_000);
+    mockState.examAttempts.set("att_live", {
+      id: "att_live",
+      examId: "ex_1",
+      rosterEntryId: "entry_1",
+      studentId: "stu_1",
+      status: "IN_PROGRESS",
+      attemptNumber: 1,
+      totalScore: null,
+      expiresAt: initialExpires,
+      submittedAt: null,
+      violationCount: 0,
+      logs: [],
+    });
+    mockState.examAttempts.set("att_done", {
+      id: "att_done",
+      examId: "ex_1",
+      rosterEntryId: "entry_2",
+      studentId: "stu_2",
+      status: "GRADED",
+      attemptNumber: 1,
+      autoScore: 8,
+      manualScore: 0,
+      totalScore: 8,
+      expiresAt: new Date(Date.now() - 5 * 60_000),
+      submittedAt: new Date(Date.now() - 6 * 60_000),
+      violationCount: 1,
+      logs: [],
+    });
+
+    mockState.currentUser = { userId: "teacher_1", role: "TEACHER", fullName: "Cô Lan" };
+
+    // Out-of-range minutes -> 400
+    const badMinRes = await examAttemptPatch(
+      new Request("http://localhost/api/exams/ex_1/attempts/att_live", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ addMinutes: 181 }),
+      }),
+      { params: Promise.resolve({ id: "ex_1", attemptId: "att_live" }) }
+    );
+    expect(badMinRes.status).toBe(400);
+
+    // Extend IN_PROGRESS attempt by 15 mins
+    const extendRes = await examAttemptPatch(
+      new Request("http://localhost/api/exams/ex_1/attempts/att_live", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ addMinutes: 15 }),
+      }),
+      { params: Promise.resolve({ id: "ex_1", attemptId: "att_live" }) }
+    );
+    expect(extendRes.status).toBe(200);
+    const extendBody = await extendRes.json();
+    expect(extendBody.attempt.status).toBe("IN_PROGRESS");
+    expect(new Date(extendBody.attempt.expiresAt).getTime()).toBe(
+      initialExpires.getTime() + 15 * 60_000
+    );
+
+    // Completed attempt without reopen: true -> 400
+    const blockedReopen = await examAttemptPatch(
+      new Request("http://localhost/api/exams/ex_1/attempts/att_done", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ addMinutes: 15 }),
+      }),
+      { params: Promise.resolve({ id: "ex_1", attemptId: "att_done" }) }
+    );
+    expect(blockedReopen.status).toBe(400);
+
+    // Reopen completed attempt with +15 mins -> clears scores/submittedAt & sets IN_PROGRESS
+    const reopenRes = await examAttemptPatch(
+      new Request("http://localhost/api/exams/ex_1/attempts/att_done", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ addMinutes: 15, reopen: true }),
+      }),
+      { params: Promise.resolve({ id: "ex_1", attemptId: "att_done" }) }
+    );
+    expect(reopenRes.status).toBe(200);
+    const reopenBody = await reopenRes.json();
+    expect(reopenBody.attempt.status).toBe("IN_PROGRESS");
+    expect(reopenBody.attempt.submittedAt).toBeNull();
+    expect(new Date(reopenBody.attempt.expiresAt).getTime()).toBeGreaterThan(
+      Date.now() + 14 * 60_000
+    );
+    expect(mockState.examAttempts.get("att_done")?.totalScore).toBeNull();
+    expect(mockState.examAttempts.get("att_done")?.autoScore).toBeNull();
+
+    // Delete attempt
+    const deleteRes = await examAttemptDelete(
+      new Request("http://localhost/api/exams/ex_1/attempts/att_done", {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ id: "ex_1", attemptId: "att_done" }) }
+    );
+    expect(deleteRes.status).toBe(200);
+    expect(await deleteRes.json()).toEqual({ ok: true, deletedAttemptId: "att_done" });
+    expect(mockState.examAttempts.has("att_done")).toBe(false);
   });
 });

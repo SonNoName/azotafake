@@ -127,6 +127,7 @@ export async function GET() {
         statusLabel,
         submissionStatus: sub?.status ?? null,
         score: sub?.status === "GRADED" ? sub.score : null,
+        submittedAt: sub?.submittedAt ?? null,
       };
     });
 
@@ -158,6 +159,7 @@ export async function GET() {
         statusLabel,
         attemptStatus: att?.status ?? null,
         totalScore: canViewScore && att ? att.totalScore : null,
+        submittedAt: att?.submittedAt ?? null,
       };
     });
 

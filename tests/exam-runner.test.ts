@@ -21,6 +21,7 @@ const { mockCookieStore, mockStorageUpload, mockPrisma } = vi.hoisted(() => {
     exam: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
+      findMany: vi.fn(),
     },
     examAttempt: {
       findMany: vi.fn(),
@@ -1407,5 +1408,240 @@ describe("Exam Runner API Flow (Start, F5 Resume, Auto-Save, Submit, Manual Grad
       "utf8"
     );
     expect(highlighterSrc).toContain("border-slate-300 dark:border-slate-600");
+  });
+
+  it("composes question-bank exams cleanly (RANDOM/MANUAL), secures /api/exams/question-bank, and wires UI flows", async () => {
+    const { composeFromQuestionBank } = await import(
+      "@/components/exam/QuestionBankPicker"
+    );
+    const { GET: getQuestionBank } = await import(
+      "@/app/api/exams/question-bank/route"
+    );
+
+    const pool = [
+      {
+        id: "q_s1",
+        sourceExamId: "ex_1",
+        sourceExamTitle: "Đề giữa kỳ 1",
+        orderIndex: 2,
+        type: "SHORT_ANSWER" as const,
+        promptHtml: "Tính $2+3$",
+        points: 1,
+        options: null,
+        correctAnswer: ["5"],
+        explanationHtml: null,
+      },
+      {
+        id: "q_m1",
+        sourceExamId: "ex_1",
+        sourceExamTitle: "Đề giữa kỳ 1",
+        orderIndex: 0,
+        type: "MCQ" as const,
+        promptHtml: "Chọn A",
+        points: 0.25,
+        options: [
+          { key: "A", html: "Đúng" },
+          { key: "B", html: "Sai" },
+        ],
+        correctAnswer: "A",
+        explanationHtml: null,
+      },
+      {
+        id: "q_m2",
+        sourceExamId: "ex_2",
+        sourceExamTitle: "Đề cuối kỳ 1",
+        orderIndex: 0,
+        type: "MCQ" as const,
+        promptHtml: "Chọn B",
+        points: 0.25,
+        options: [
+          { key: "A", html: "1" },
+          { key: "B", html: "2" },
+        ],
+        correctAnswer: "B",
+        explanationHtml: "B = 2",
+      },
+      {
+        id: "q_tf1",
+        sourceExamId: "ex_2",
+        sourceExamTitle: "Đề cuối kỳ 1",
+        orderIndex: 1,
+        type: "TRUE_FALSE" as const,
+        promptHtml: "Mệnh đề",
+        points: 1,
+        options: [
+          { key: "a", html: "Ý a", isTrue: true },
+          { key: "b", html: "Ý b", isTrue: false },
+        ],
+        correctAnswer: { a: true, b: false },
+        explanationHtml: null,
+      },
+    ];
+
+    // 1. RANDOM mode with duplicate IDs in pool, oversized counts, and deterministic RNG
+    const randomComposed = composeFromQuestionBank(
+      [...pool, pool[1]],
+      {
+        mode: "RANDOM",
+        counts: { MCQ: 99, TRUE_FALSE: 1, SHORT_ANSWER: 0 },
+      },
+      () => 0.4
+    );
+    expect(randomComposed.selectedCountByType).toEqual({
+      MCQ: 2,
+      TRUE_FALSE: 1,
+      SHORT_ANSWER: 0,
+    });
+    expect(randomComposed.sections).toHaveLength(2);
+    expect(randomComposed.sections.map((s) => s.title)).toEqual([
+      "Phần I. Trắc nghiệm nhiều phương án lựa chọn",
+      "Phần II. Trắc nghiệm Đúng/Sai",
+    ]);
+    expect(randomComposed.sections.every((s) => s.keepTogether === false)).toBe(true);
+    expect(randomComposed.questions).toHaveLength(3);
+    expect(randomComposed.questions.map((q) => q.type)).toEqual([
+      "MCQ",
+      "MCQ",
+      "TRUE_FALSE",
+    ]);
+    expect(randomComposed.questions.map((q) => q.orderIndex)).toEqual([0, 1, 2]);
+    expect(randomComposed.questions[0].sectionTempId).toBe(
+      randomComposed.sections[0].tempId
+    );
+    expect(randomComposed.questions[2].sectionTempId).toBe(
+      randomComposed.sections[1].tempId
+    );
+    // Cloned options never mutate source pool
+    (randomComposed.questions[0].options as Array<{ html: string }>)[0].html = "MUTATED";
+    expect(pool[1].options?.[0]).not.toMatchObject({ html: "MUTATED" });
+    expect(pool[2].options?.[0]).not.toMatchObject({ html: "MUTATED" });
+
+    // 2. MANUAL mode groups selected questions cleanly: MCQ -> TRUE_FALSE -> SHORT_ANSWER
+    const manualComposed = composeFromQuestionBank(pool, {
+      mode: "MANUAL",
+      selectedIds: ["q_s1", "q_m2"],
+    });
+    expect(manualComposed.selectedCountByType).toEqual({
+      MCQ: 1,
+      TRUE_FALSE: 0,
+      SHORT_ANSWER: 1,
+    });
+    expect(manualComposed.sections.map((s) => s.title)).toEqual([
+      "Phần I. Trắc nghiệm nhiều phương án lựa chọn",
+      "Phần III. Trả lời ngắn",
+    ]);
+    expect(manualComposed.questions.map((q) => q.type)).toEqual([
+      "MCQ",
+      "SHORT_ANSWER",
+    ]);
+
+    // 3. API auth & ownership filtering
+    mockCookieStore.clear();
+    const unauthRes = await getQuestionBank(
+      new Request("http://localhost/api/exams/question-bank")
+    );
+    expect(unauthRes.status).toBe(401);
+
+    mockCookieStore.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({
+        userId: "stu_1",
+        role: "STUDENT",
+        fullName: "Học sinh",
+      })
+    );
+    const studentRes = await getQuestionBank(
+      new Request("http://localhost/api/exams/question-bank")
+    );
+    expect(studentRes.status).toBe(403);
+
+    mockCookieStore.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({
+        userId: "teacher_1",
+        role: "TEACHER",
+        fullName: "Thầy Nam",
+      })
+    );
+    mockPrisma.exam.findMany.mockResolvedValueOnce([
+      {
+        id: "ex_owned",
+        title: "Đề Toán 12",
+        createdAt: new Date("2026-12-01T00:00:00Z"),
+        questions: [
+          { type: "MCQ" },
+          { type: "MCQ" },
+          { type: "TRUE_FALSE" },
+        ],
+      },
+    ]);
+    const listOnlyRes = await getQuestionBank(
+      new Request("http://localhost/api/exams/question-bank")
+    );
+    expect(listOnlyRes.status).toBe(200);
+    const listOnlyJson = await listOnlyRes.json();
+    expect(listOnlyJson.exams).toEqual([
+      {
+        id: "ex_owned",
+        title: "Đề Toán 12",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        counts: { MCQ: 2, TRUE_FALSE: 1, SHORT_ANSWER: 0, total: 3 },
+      },
+    ]);
+    expect(listOnlyJson.questions).toEqual([]);
+
+    // Requests with mixed owned + unowned examIds only fetch owned IDs
+    mockPrisma.exam.findMany.mockResolvedValueOnce([
+      {
+        id: "ex_owned",
+        title: "Đề Toán 12",
+        createdAt: new Date("2026-12-01T00:00:00Z"),
+        questions: [{ type: "MCQ" }],
+      },
+    ]);
+    mockPrisma.examQuestion.findMany.mockResolvedValueOnce([
+      {
+        id: "q_owned_1",
+        examId: "ex_owned",
+        orderIndex: 0,
+        type: "MCQ",
+        promptHtml: "Câu 1",
+        points: 1,
+        options: [{ key: "A", html: "A" }],
+        correctAnswer: "A",
+        explanationHtml: null,
+      },
+    ]);
+    const withIdsRes = await getQuestionBank(
+      new Request("http://localhost/api/exams/question-bank?examIds=ex_owned,ex_other")
+    );
+    expect(withIdsRes.status).toBe(200);
+    expect(mockPrisma.examQuestion.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          examId: { in: ["ex_owned"] },
+        }),
+      })
+    );
+    const withIdsJson = await withIdsRes.json();
+    expect(withIdsJson.questions).toHaveLength(1);
+    expect(withIdsJson.questions[0].sourceExamTitle).toBe("Đề Toán 12");
+
+    // 4. UI wiring contracts
+    const examsListSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/app/(teacher)/teacher/exams/page.tsx"),
+      "utf8"
+    );
+    expect(examsListSrc).toContain('/teacher/exams/new?flow=bank');
+    expect(examsListSrc).toContain("Ghép từ đề cũ");
+
+    const examsNewSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/app/(teacher)/teacher/exams/new/page.tsx"),
+      "utf8"
+    );
+    expect(examsNewSrc).toContain("QUESTION_BANK");
+    expect(examsNewSrc).toContain("<QuestionBankPicker");
+    expect(examsNewSrc).toContain('params.get("flow") === "bank"');
+    expect(examsNewSrc).toContain("Ghép từ đề cũ");
   });
 });

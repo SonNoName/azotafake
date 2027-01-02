@@ -45,6 +45,15 @@ export default function TeacherClassDetailPage({
   const [editNote, setEditNote] = useState("");
   const [savingEntryId, setSavingEntryId] = useState<string | null>(null);
   const [deletingEntryId, setDeletingEntryId] = useState<string | null>(null);
+  const [resettingEntryId, setResettingEntryId] = useState<string | null>(null);
+  const [resetCred, setResetCred] = useState<{
+    entryId: string;
+    orderIndex: number;
+    fullName: string;
+    studentId: string;
+    loginId: string;
+    password: string;
+  } | null>(null);
   const [form, setForm] = useState({
     fullName: "",
     phone: "",
@@ -342,9 +351,56 @@ export default function TeacherClassDetailPage({
     }
   }
 
+  async function resetEntryPassword(entry: Entry) {
+    setErr("");
+    setMsg("");
+    setResettingEntryId(entry.id);
+    try {
+      const res = await fetch(`/api/classes/${id}/roster/${entry.id}/reset-password`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(
+          typeof data.error === "string"
+            ? data.error
+            : "Không thể đặt lại mật khẩu học sinh."
+        );
+        return;
+      }
+      setResetCred({
+        entryId: String(data.entryId ?? entry.id),
+        orderIndex: Number(data.orderIndex ?? 0),
+        fullName: String(data.fullName ?? entry.fullName),
+        studentId: String(data.studentId ?? ""),
+        loginId: String(data.loginId ?? ""),
+        password: String(data.password ?? ""),
+      });
+      setMsg(`Đã cấp mật khẩu mới cho "${String(data.fullName ?? entry.fullName)}".`);
+      await load();
+    } catch {
+      setErr("Lỗi kết nối khi đặt lại mật khẩu học sinh.");
+    } finally {
+      setResettingEntryId(null);
+    }
+  }
+
+  async function copyResetCred() {
+    if (!resetCred) return;
+    const text = `Học sinh: ${resetCred.fullName}\nTài khoản: ${resetCred.loginId}\nMật khẩu mới: ${resetCred.password}`;
+    try {
+      if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(text);
+      setErr("");
+      setMsg(`Đã sao chép tài khoản & mật khẩu của "${resetCred.fullName}".`);
+    } catch {
+      setErr("Không thể sao chép tự động. Vui lòng chép thủ công từ khung thông báo.");
+    }
+  }
+
   if (!cls) {
     return (
-      <main className="mx-auto max-w-5xl p-6 text-sm text-slate-600">
+      <main className="mx-auto max-w-5xl p-6 text-sm text-slate-600 dark:text-slate-300">
         {err || "Đang tải lớp học..."}
       </main>
     );
@@ -551,6 +607,49 @@ export default function TeacherClassDetailPage({
         </div>
       )}
 
+      {resetCred && (
+        <section
+          role="status"
+          className="glass-card flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-300/80 bg-emerald-50/85 p-4 backdrop-blur-md dark:border-emerald-400/35 dark:bg-emerald-950/45"
+        >
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <p className="text-sm font-bold text-emerald-950 dark:text-emerald-100">
+              Thông tin đăng nhập mới — {resetCred.fullName}
+            </p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-emerald-900 dark:text-emerald-200">
+              <span>
+                Tài khoản:{" "}
+                <strong className="rounded bg-white/80 px-2 py-0.5 font-mono text-slate-900 dark:bg-slate-900/75 dark:text-white">
+                  {resetCred.loginId}
+                </strong>
+              </span>
+              <span>
+                Mật khẩu mới:{" "}
+                <strong className="rounded bg-white/80 px-2 py-0.5 font-mono text-slate-900 dark:bg-slate-900/75 dark:text-white">
+                  {resetCred.password}
+                </strong>
+              </span>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void copyResetCred()}
+              className="inline-flex min-h-11 items-center rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400"
+            >
+              Sao chép TK &amp; MK
+            </button>
+            <button
+              type="button"
+              onClick={() => setResetCred(null)}
+              className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300 bg-white/80 px-3.5 py-2 text-sm font-medium text-emerald-900 hover:bg-white dark:border-emerald-400/30 dark:bg-slate-900/60 dark:text-emerald-200 dark:hover:bg-slate-800"
+            >
+              Đóng
+            </button>
+          </div>
+        </section>
+      )}
+
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-white/12 dark:bg-slate-900/70">
         <table className="w-full border-collapse text-sm">
           <thead>
@@ -569,6 +668,7 @@ export default function TeacherClassDetailPage({
               const isEditing = editingEntryId === e.id;
               const isSaving = savingEntryId === e.id;
               const isDeleting = deletingEntryId === e.id;
+              const isResetting = resettingEntryId === e.id;
               return (
                 <tr
                   key={e.id}
@@ -647,25 +747,33 @@ export default function TeacherClassDetailPage({
                         <>
                           <button
                             type="button"
-                            disabled={isDeleting}
+                            disabled={isDeleting || isResetting}
+                            onClick={() => void resetEntryPassword(e)}
+                            className="inline-flex min-h-11 items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-400/30 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:bg-indigo-500/25"
+                          >
+                            {isResetting ? "Đang đặt lại..." : "Reset MK"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isDeleting || isResetting}
                             onClick={() => startEditEntry(e)}
-                            className="inline-flex min-h-11 items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                            className="inline-flex min-h-11 items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                           >
                             Sửa
                           </button>
                           {e.studentId && (
                             <button
                               type="button"
-                              disabled={isDeleting}
+                              disabled={isDeleting || isResetting}
                               onClick={() => unverify(e.id)}
-                              className="inline-flex min-h-11 items-center rounded-lg px-2 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/15"
+                              className="inline-flex min-h-11 items-center rounded-lg px-2 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-50 dark:text-amber-300 dark:hover:bg-amber-500/15"
                             >
                               Xác thực lại
                             </button>
                           )}
                           <button
                             type="button"
-                            disabled={isDeleting}
+                            disabled={isDeleting || isResetting}
                             onClick={() => void deleteEntry(e)}
                             className="inline-flex min-h-11 items-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-500/15"
                           >
@@ -680,7 +788,7 @@ export default function TeacherClassDetailPage({
             })}
             {cls.rosterEntries.length === 0 && (
               <tr>
-                <td colSpan={7} className="p-6 text-center text-slate-500">
+                <td colSpan={7} className="p-6 text-center text-slate-500 dark:text-slate-400">
                   Chưa có học sinh nào trong lớp. Hãy nhập file .xlsx hoặc thêm thủ công.
                 </td>
               </tr>

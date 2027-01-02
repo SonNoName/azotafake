@@ -1,13 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import "katex/dist/katex.min.css";
 import {
   BarChart3,
+  Clock,
   Eye,
   FileSpreadsheet,
+  RefreshCw,
+  RotateCcw,
   Search,
   ShieldAlert,
+  Trash2,
   X,
 } from "lucide-react";
 import { AnswerResultDisplay } from "@/components/exam/AnswerResultDisplay";
@@ -386,13 +391,151 @@ export function computeQuestionBreakdown(
 }
 
 export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
-  const data = initialData;
+  const router = useRouter();
+  const [data, setData] = useState<ExamAnalyticsData>(initialData);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [breakdownSort, setBreakdownSort] = useState<"order" | "most_wrong">("order");
   const [breakdownOpen, setBreakdownOpen] = useState(true);
   const [selectedAttemptId, setSelectedAttemptId] = useState<string | null>(null);
   const [drawerTab, setDrawerTab] = useState<"details" | "supervision">("details");
+  const [regrading, setRegrading] = useState(false);
+  const [rescueBusyAttemptId, setRescueBusyAttemptId] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setData(initialData);
+  }, [initialData]);
+
+  async function refreshResults() {
+    const res = await fetch(`/api/exams/${data.exam.id}/results`, {
+      cache: "no-store",
+    });
+    if (!res.ok) return false;
+    const fresh = (await res.json()) as ExamAnalyticsData;
+    setData(fresh);
+    return true;
+  }
+
+  async function handleRegradeExam() {
+    if (
+      !window.confirm(
+        "Hệ thống sẽ chấm lại toàn bộ bài đã nộp theo đáp án đã lưu hiện tại. Tiếp tục?"
+      )
+    ) {
+      return;
+    }
+
+    setActionNotice(null);
+    setActionError(null);
+    setRegrading(true);
+    try {
+      const res = await fetch(`/api/exams/${data.exam.id}/regrade`, {
+        method: "POST",
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        regradedCount?: number;
+        changedScoreCount?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setActionError(json.error ?? "Không thể chấm lại đề.");
+        return;
+      }
+      await refreshResults();
+      router.refresh();
+      setActionNotice(
+        `Đã chấm lại ${json.regradedCount ?? 0} bài nộp (${json.changedScoreCount ?? 0} bài thay đổi điểm).`
+      );
+    } catch {
+      setActionError("Lỗi kết nối khi chấm lại đề.");
+    } finally {
+      setRegrading(false);
+    }
+  }
+
+  async function handleRescueAttempt(
+    att: AnalyticsAttemptRow,
+    options: { addMinutes: number; reopen?: boolean }
+  ) {
+    if (
+      options.reopen &&
+      !window.confirm(
+        `Mở lại bài làm của ${att.studentName} và cộng thêm ${options.addMinutes} phút để làm tiếp?`
+      )
+    ) {
+      return;
+    }
+
+    setActionNotice(null);
+    setActionError(null);
+    setRescueBusyAttemptId(att.id);
+    try {
+      const res = await fetch(
+        `/api/exams/${data.exam.id}/attempts/${att.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            addMinutes: options.addMinutes,
+            ...(options.reopen ? { reopen: true } : {}),
+          }),
+        }
+      );
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setActionError(json.error ?? "Không thể cập nhật lượt làm bài.");
+        return;
+      }
+      await refreshResults();
+      router.refresh();
+      setActionNotice(
+        options.reopen
+          ? `Đã mở lại bài làm của ${att.studentName} và cộng thêm ${options.addMinutes} phút.`
+          : `Đã cộng thêm ${options.addMinutes} phút cho ${att.studentName}.`
+      );
+    } catch {
+      setActionError("Lỗi kết nối khi cập nhật lượt làm bài.");
+    } finally {
+      setRescueBusyAttemptId(null);
+    }
+  }
+
+  async function handleDeleteAttempt(att: AnalyticsAttemptRow) {
+    if (
+      !window.confirm(
+        `Xóa lượt làm bài này của ${att.studentName} để học sinh có thể thi lại từ đầu?`
+      )
+    ) {
+      return;
+    }
+
+    setActionNotice(null);
+    setActionError(null);
+    setRescueBusyAttemptId(att.id);
+    try {
+      const res = await fetch(
+        `/api/exams/${data.exam.id}/attempts/${att.id}`,
+        { method: "DELETE" }
+      );
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setActionError(json.error ?? "Không thể xóa lượt làm bài.");
+        return;
+      }
+      if (selectedAttemptId === att.id) {
+        setSelectedAttemptId(null);
+      }
+      await refreshResults();
+      router.refresh();
+      setActionNotice(`Đã xóa lượt làm bài của ${att.studentName}.`);
+    } catch {
+      setActionError("Lỗi kết nối khi xóa lượt làm bài.");
+    } finally {
+      setRescueBusyAttemptId(null);
+    }
+  }
 
   const questionBreakdown = useMemo(
     () => computeQuestionBreakdown(data.exam.questions, data.attempts),
@@ -450,14 +593,59 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
             Tổng lượt thi: {data.analytics.totalAttempts} · Đã nộp: {data.analytics.completedAttempts} · Đang làm: {data.analytics.inProgressAttempts}
           </p>
         </div>
-        <a
-          href={`/api/exams/${data.exam.id}/export`}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
-        >
-          <FileSpreadsheet className="h-4 w-4" />
-          Xuất Excel
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRegradeExam}
+            disabled={regrading || rescueBusyAttemptId !== null}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-900/50"
+          >
+            <RefreshCw className={`h-4 w-4 ${regrading ? "animate-spin" : ""}`} />
+            {regrading ? "Đang chấm lại..." : "Chấm lại đề"}
+          </button>
+          <a
+            href={`/api/exams/${data.exam.id}/export`}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            Xuất Excel
+          </a>
+        </div>
       </div>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200"
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            aria-label="Đóng thông báo lỗi"
+            onClick={() => setActionError(null)}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/50"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {actionNotice && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-200"
+        >
+          <span>{actionNotice}</span>
+          <button
+            type="button"
+            aria-label="Đóng thông báo"
+            onClick={() => setActionNotice(null)}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -609,11 +797,11 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right">
-                      <div className="inline-flex items-center gap-2">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => openDrawer(att, "details")}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                         >
                           <Eye className="h-4 w-4" />
                           Chi tiết
@@ -621,10 +809,42 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
                         <button
                           type="button"
                           onClick={() => openDrawer(att, "supervision")}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                         >
                           <ShieldAlert className="h-4 w-4" />
                           Giám sát ({att.logs.length})
+                        </button>
+                        {att.status === "IN_PROGRESS" ? (
+                          <button
+                            type="button"
+                            disabled={regrading || rescueBusyAttemptId === att.id}
+                            onClick={() => handleRescueAttempt(att, { addMinutes: 15 })}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-medium text-sky-700 hover:bg-sky-100 disabled:opacity-50 dark:border-sky-500/30 dark:bg-sky-950/50 dark:text-sky-200 dark:hover:bg-sky-900/50"
+                          >
+                            <Clock className="h-4 w-4" />
+                            +15 phút
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={regrading || rescueBusyAttemptId === att.id}
+                            onClick={() =>
+                              handleRescueAttempt(att, { addMinutes: 15, reopen: true })
+                            }
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-500/30 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-900/50"
+                          >
+                            <RotateCcw className="h-4 w-4" />
+                            Mở lại +15p
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={regrading || rescueBusyAttemptId === att.id}
+                          onClick={() => handleDeleteAttempt(att)}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200 dark:hover:bg-rose-900/50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          Xóa lượt
                         </button>
                       </div>
                     </td>
@@ -864,10 +1084,67 @@ export default function ExamAnalytics({ initialData }: ExamAnalyticsProps) {
               </div>
               <button
                 type="button"
+                aria-label="Đóng chi tiết lượt thi"
                 onClick={() => setSelectedAttemptId(null)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
               >
                 <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/70 px-5 py-3 dark:border-slate-700 dark:bg-slate-800/60">
+              <span className="mr-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Cứu trợ lượt thi:
+              </span>
+              {selectedAttempt.status === "IN_PROGRESS" ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={regrading || rescueBusyAttemptId === selectedAttempt.id}
+                    onClick={() =>
+                      handleRescueAttempt(selectedAttempt, { addMinutes: 15 })
+                    }
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-50 dark:border-sky-500/30 dark:bg-sky-950/50 dark:text-sky-200 dark:hover:bg-sky-900/50"
+                  >
+                    <Clock className="h-3.5 w-3.5" />
+                    +15 phút
+                  </button>
+                  <button
+                    type="button"
+                    disabled={regrading || rescueBusyAttemptId === selectedAttempt.id}
+                    onClick={() =>
+                      handleRescueAttempt(selectedAttempt, { addMinutes: 30 })
+                    }
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-50 dark:border-sky-500/30 dark:bg-sky-950/50 dark:text-sky-200 dark:hover:bg-sky-900/50"
+                  >
+                    <Clock className="h-3.5 w-3.5" />
+                    +30 phút
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={regrading || rescueBusyAttemptId === selectedAttempt.id}
+                  onClick={() =>
+                    handleRescueAttempt(selectedAttempt, {
+                      addMinutes: 15,
+                      reopen: true,
+                    })
+                  }
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-500/30 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-900/50"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Mở lại +15p
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={regrading || rescueBusyAttemptId === selectedAttempt.id}
+                onClick={() => handleDeleteAttempt(selectedAttempt)}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200 dark:hover:bg-rose-900/50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Xóa lượt
               </button>
             </div>
 

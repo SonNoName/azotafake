@@ -81,7 +81,7 @@ export default function TeacherExamsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <header className="border-b border-slate-200 bg-white dark:border-white/10 dark:bg-slate-900/75 dark:backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-3">
           <nav className="flex items-center gap-6 text-sm font-medium">
@@ -104,12 +104,20 @@ export default function TeacherExamsPage() {
               Đề thi
             </Link>
           </nav>
-          <Link
-            href="/teacher/exams/new"
-            className="inline-flex min-h-11 items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 dark:bg-sky-600 dark:hover:bg-sky-500"
-          >
-            + Tạo đề thi mới
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/teacher/exams/new?flow=bank"
+              className="inline-flex min-h-11 items-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25"
+            >
+              Ghép từ đề cũ
+            </Link>
+            <Link
+              href="/teacher/exams/new"
+              className="inline-flex min-h-11 items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 dark:bg-sky-600 dark:hover:bg-sky-500"
+            >
+              + Tạo đề thi mới
+            </Link>
+          </div>
         </div>
       </header>
 
